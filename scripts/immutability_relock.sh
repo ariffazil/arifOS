@@ -63,12 +63,14 @@ REPO="${REPO:-/root/arifOS}"
 MODE=apply
 QUIET=0
 SELFTEST_DIR=""
+LOCK_MAIN_INDEX=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) REPO="${2:?--repo needs a directory}"; shift 2 ;;
     --verify) MODE=verify; shift ;;
     --self-test) MODE=self-test; shift ;;
+    --lock-main-index) LOCK_MAIN_INDEX=1; shift ;;
     --quiet) QUIET=1; shift ;;
     -h|--help) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -183,6 +185,22 @@ main_index_to_report() {
   cat <<EOF
 $COMMON/index
 EOF
+}
+
+# The one-writer guard.  Restoring it is POLICY, not hygiene, so it is
+# opt-in: a general relock script must not invent a posture it does not
+# own.  The deploy lane passes --lock-main-index when the guard is
+# supposed to be armed.
+lock_main_index_if_asked() {
+  [ "$LOCK_MAIN_INDEX" = 1 ] || return 0
+  [ "$IS_WORKTREE_GITDIR" = 1 ] && return 0
+  [ -e "$COMMON/index" ] || return 0
+  if is_locked "$COMMON/index"; then
+    say "  one-writer guard already armed: $COMMON/index"
+  else
+    chattr +i "$COMMON/index" 2>/dev/null || warn "could not arm the one-writer guard: $COMMON/index"
+    say "  one-writer guard armed: $COMMON/index"
+  fi
 }
 
 # Writable, always: git's write path.  Listed explicitly so that the
@@ -506,6 +524,7 @@ case "$MODE" in
     clear_git_hazards >/dev/null
     say "applying the posture"
     apply_posture >/dev/null
+    lock_main_index_if_asked
     verify_posture || exit 1
     positive_control "$REPO" || exit 1
     say "OK"
