@@ -24,8 +24,10 @@ mock agents (that suite is explicitly sandbox: "Test agents are in-memory and
 ephemeral"). At federation scale the numerator has no signal yet, so this script
 reports CSI as UNKNOWN and names exactly which signal is missing.
 
-READ-ONLY. Touches nothing: the SQLite store is opened `mode=ro`, and arifFlow is
-queried over its published read-only HTTP surfaces.
+READ-ONLY BY CONSTRUCTION. The SQLite stores are opened `mode=ro` (no write path
+exists here), and the arifFlow surfaces read are read-only query endpoints — but
+they are called with HTTP POST, because POST is the verb those endpoints accept.
+POST here is a read, not a mutation: nothing is ingested, written or sealed.
 
 Usage:
     python3 scripts/measure_inheritance.py            # human table
