@@ -51,6 +51,47 @@ def _get_db() -> sqlite3.Connection:
     return conn
 
 
+# ── APEX consequence snapshot (added 2026-11-29, HERMES lane) ───────────────
+# WHY: governed_events.measurement_G / measurement_C_dark were structurally zero.
+# The deliberate-judge call chain (tools/judge.py -> runtime/tools.py ->
+# record_comparison(measurement_G=0.0 default)) never supplied a measurement,
+# so thousands of governed acts were recorded with zero recorded consequence,
+# while membrane.py's docstring claimed "Real A,P,E,X,Phi values from live tool calls".
+# WHAT: fill the two columns from the actor's live APEX window when the caller
+# supplied nothing. Recording only — no verdict change, no gate change.
+_APEX_SNAPSHOT_TTL_S = 300.0
+_apex_snapshot_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def _apex_snapshot(actor_id: str = "") -> dict[str, Any]:
+    """Live APEX snapshot {G, C_dark} for an actor, cached 5 minutes.
+
+    Returns {} on any failure (fail-open: a missing measurement must never
+    break the recorder). Only numeric values are accepted; UNMEASURED
+    sentinels are dropped so the column stays numeric.
+    """
+    now = time.time()
+    key = actor_id or ""
+    hit = _apex_snapshot_cache.get(key)
+    if hit is not None and (now - hit[0]) < _APEX_SNAPSHOT_TTL_S:
+        return hit[1]
+    snap: dict[str, Any] = {}
+    try:
+        from .apex_primitives import compute_apex_from_metrics
+
+        raw = compute_apex_from_metrics(actor_id=actor_id or None) or {}
+        for k in ("G", "C_dark"):
+            v = raw.get(k)
+            if isinstance(v, bool):
+                continue
+            if isinstance(v, (int, float)):
+                snap[k] = float(v)
+    except Exception:
+        snap = {}
+    _apex_snapshot_cache[key] = (now, snap)
+    return snap
+
+
 def record_comparison(
     tool_name: str,
     governed_verdict: str,
@@ -70,6 +111,14 @@ def record_comparison(
     MUST be non-empty (fail-closed validation).
     detector_version scheme: 'sesat.v1.<YYYY-MM-DD>'
     """
+    # Consequence measurement: when the caller supplied no live measurement,
+    # take the actor's APEX snapshot so the ledger records what governance was
+    # worth, not only that it happened. Recording only — no verdict changes.
+    if measurement_G == 0.0 and measurement_C_dark == 0.0:
+        _snap = _apex_snapshot(actor_id)
+        measurement_G = _snap.get("G", measurement_G)
+        measurement_C_dark = _snap.get("C_dark", measurement_C_dark)
+
     # Fail-closed validation for sesat_detected events
     if sesat_detected:
         if not sesat_code:
