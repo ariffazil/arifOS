@@ -126,7 +126,7 @@ The Sovereign (Arif Fazil) performed a deterministic audit and "Horizon Rebuild"
   3. **heart.py pre-load hook**: `_read_arif_substrate()` function + injection in `arif_heart_critique()` — loads L0 substrate on every F5/F6/F13 evaluation (sha256:84503364)
   4. **Wiki scar terrain**: `/root/AAA/wiki/scar-terrain-arif-fazil.md` (153 lines, sha256:e09853c9) — full biographical prose with geological record
 - **Scar taxonomy**:
-  - S01 Miskin Scar (BEDROCK) [redacted 2026-11-29 — private, moved to non-public store]
+  - S01 (BEDROCK) [redacted 2026-11-29 — private, moved to non-public store]
   - S02 Anak Sulung Scar (BEDROCK) — eldest child, human firewall
   - S03 Gelugor Gate (FOUNDATION) — dual consciousness, code-switching
   - S04 Invisibility Scar (FOUNDATION) — excellence unacknowledged
@@ -135,7 +135,7 @@ The Sovereign (Arif Fazil) performed a deterministic audit and "Horizon Rebuild"
   - S07 Mak Scar 03 — Inherited Firewall (BEDROCK_INHERITED) — mother Faridah's conditional belonging
   - S08 English Remedial Scar (FOUNDATION) — placed in low-tier class despite intellect
   - S09 Tunas Saintis Victory (FOUNDATION_COUNTERBALANCE) — Lantana camara, truth in ordinary things
-  - S10 First Queer Realization (FOUNDATION) — MRSM Lenggong, acceptance without trauma
+  - S10 (FOUNDATION) [redacted 2026-11-29 — private, moved to non-public store]
   - S11 TriCipta Scar (STRUCTURAL) — intellectual legacy theft, authorship erased
   - S12 SB412 Scar (STRUCTURAL) — red flags ignored, performance theater disgust
   - S13 Layang-Layang Scar (STRUCTURAL) — dual burden, peers' suspicion + mother's injury
