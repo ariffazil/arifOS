@@ -11126,6 +11126,16 @@ def _arif_session_init(
     auth_context: dict[str, Any] | None = None,
     #   T3 grant 2026-08-07 by 888 SOVEREIGN: DPoP+registry promotion channel.
     #   Caller-supplied; cross-checked against DID registry before elevation.
+    # ── P0 MULTI-TENANT capability secret (H1 wire fix 2026-11-29) ─────────
+    #   A client presents ITS OWN tenant_id — a capability secret minted by the
+    #   root CLI, never by a model — which scopes memory compartments and is the
+    #   only key a principal read-grant matches on. Declared explicitly because
+    #   the catch-all below REFUSES unknown parameters: before this, the field
+    #   was unreachable over MCP and the 2026-07-29 P0 multi-tenant binding was
+    #   dead code on the wire (proved 2026-11-29: status=error / "unknown
+    #   parameter(s): tenant_id"). Binding an unrelated tenant_id grants nothing:
+    #   grants additionally require installation_id + a root-issued grant row.
+    tenant_id: str | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """
@@ -11163,6 +11173,8 @@ def _arif_session_init(
       declared_model_key — Optional model key (provider/family/variant) for registry binding.
       actor_signature   — Ed25519/ES256 signature over (session_id + constitution_hash + nonce)
       nonce             — Unique nonce to prevent replay attacks (recommended; required for high-security)
+      tenant_id         — Caller's own capability secret (P0 MULTI-TENANT + H1 grant key). Bind at init;
+                        a principal read-grant matches on this value plus this machine's installation_id.
       counterparty      — Counterparty type, id, display, verification status, principal (Phase 2)
       context           — Timezone, spatial context, host_id, inside/outside, memory window (Phase 2)
       evidence          — Evidence mode, Gödel lock, OBS/DER/INT/SPEC policy, uncertainty requirement (Phase 2)
@@ -11264,6 +11276,10 @@ def _arif_session_init(
                 # External-agent token (2026-11-16): forwarded to the canonical
                 # delegate so the card ceiling/allowed_tools bind at birth.
                 agent_token=agent_token,
+                # P0 MULTI-TENANT / H1 capability secret (2026-11-29): forward the
+                # client's tenant so the session RECORD carries it. Before this
+                # line the value died at this hop even when the caller sent it.
+                tenant_id=tenant_id,
             )
             # Delegate returns a Pydantic SessionManifest; callers expect a dict.
             _result_dict = (
@@ -11622,6 +11638,8 @@ def _arif_session_init(
                 # RC1 fix 2026-11-03 (FI-008, ruling 'A'): same forward on the
                 # defensive fallback lane — no silent policy drop here either.
                 agent_policy=agent_policy,
+                # P0 MULTI-TENANT / H1 (2026-11-29): same forward on the fallback.
+                tenant_id=tenant_id,
             )
             # Delegate returns a Pydantic SessionManifest; callers expect a dict.
             # Inject ATLAS333 onto the Pydantic model BEFORE dump so it survives.
