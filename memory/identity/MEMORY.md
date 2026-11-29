@@ -126,7 +126,7 @@ The Sovereign (Arif Fazil) performed a deterministic audit and "Horizon Rebuild"
   3. **heart.py pre-load hook**: `_read_arif_substrate()` function + injection in `arif_heart_critique()` — loads L0 substrate on every F5/F6/F13 evaluation (sha256:84503364)
   4. **Wiki scar terrain**: `/root/AAA/wiki/scar-terrain-arif-fazil.md` (153 lines, sha256:e09853c9) — full biographical prose with geological record
 - **Scar taxonomy**:
-  - S01 Miskin Scar (BEDROCK) — Bayan Lepas quiet poverty
+  - S01 Miskin Scar (BEDROCK) [redacted 2026-11-29 — private, moved to non-public store]
   - S02 Anak Sulung Scar (BEDROCK) — eldest child, human firewall
   - S03 Gelugor Gate (FOUNDATION) — dual consciousness, code-switching
   - S04 Invisibility Scar (FOUNDATION) — excellence unacknowledged
