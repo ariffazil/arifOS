@@ -49,7 +49,9 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 In a world where intelligence is abundant, authority becomes the scarce resource. arifOS keeps judgment independent from execution.
 
-[Documentation](#how-to-use-it) · [Live Kernel](https://arifos.arif-fazil.com) · [MCP](https://mcp.arif-fazil.com/mcp) · [MCP Registry (Glama)](https://glama.ai/mcp/connectors/io.github.ariffazil/arifos) · [PyPI](https://pypi.org/project/arifos/) · [Security](./SECURITY.md) · [Evidence](./CURRENT_VERIFIED_STATE.md)
+**Current frontier.** The governance plane is largely built — judgment, sealing, witness, receipts. The *inheritance* plane is not: whether a recorded consequence changes a **later** decision is measurable, so it is measured rather than assumed, and today it measures near zero. → [The inheritance layer](#the-inheritance-layer--what-is-not-yet-solved)
+
+[Documentation](#how-to-use-it) · [Inheritance](#the-inheritance-layer--what-is-not-yet-solved) · [Live Kernel](https://arifos.arif-fazil.com) · [MCP](https://mcp.arif-fazil.com/mcp) · [MCP Registry (Glama)](https://glama.ai/mcp/connectors/io.github.ariffazil/arifos) · [PyPI](https://pypi.org/project/arifos/) · [Security](./SECURITY.md) · [Evidence](./CURRENT_VERIFIED_STATE.md)
 
 [![PyPI](https://img.shields.io/pypi/v/arifos?style=flat-square)](https://pypi.org/project/arifos/)
 [![Python](https://img.shields.io/pypi/pyversions/arifos?style=flat-square)](https://pypi.org/project/arifos)
@@ -194,6 +196,76 @@ Every row names its own gap. Repairing a claim by substituting a stronger one is
 | Identity registry in two copies | `contracts/identity.py` ↔ `arifosmcp/contracts/identity.py` had diverged; a one-sided edit ships split-brain identity | **Partial** — Disk unified via symlink (`arifosmcp/contracts/identity.py` → `contracts/identity.py`), 31 tripwire tests pass; Python in-memory module consolidation (`sys.modules` alias or single-package migration) pending |
 
 See [SECURITY.md](./SECURITY.md) for the threat model and disclosure policy, and [docs/evidence/claims.yaml](./docs/evidence/claims.yaml) for the machine-readable claim registry.
+
+---
+
+## The inheritance layer — what is not yet solved
+
+arifOS is a **Governance Kernel**: it decides whether a consequential proposal may proceed, and it records what happened. A kernel that only judges is not yet an institution that remembers.
+
+| | Question it answers | Where the answer lives |
+|---|---|---|
+| **Governance** — largely solved | May this act proceed? | `arif_judge` → verdict → VAULT999 |
+| **Inheritance** — open | Did the last time we were wrong change what we do now? | *no surface records this* |
+
+**Storage is not transmission.** arifOS stores consequences. Whether a stored consequence *changes a later decision* is a separate question — and because it is measurable, it is measured here rather than asserted.
+
+### The chain, measured
+
+Measured **2026-11-28T19:25:16Z** by [`scripts/measure_inheritance.py`](./scripts/measure_inheritance.py) (read-only; re-run it — the instrument is the source of truth, not this table):
+
+| Link | Owner | Status | Evidence |
+|---|---|---|---|
+| Institutional scar store | arifOS | **LIVE** | 5 scars in `static/scar.json` (`SCAR_001`–`SCAR_005`) |
+| Judge recalls scars before adjudication | arifOS | **LIVE** | `P3-5_SCAR_JURISPRUDENCE` path in `arifosmcp/runtime/tools.py` |
+| Every governed act is recorded | arifOS | **LIVE** | 6,735 `governed_events` rows · 70 actors |
+| The record carries a consequence measurement | arifOS | **PARTIAL** | **20 of 6,735 rows (0.297%)** carry `measurement_G` / `measurement_C_dark` |
+| The detection names a failure *class* | arifOS | **ABSENT** | 4 detection codes, **none** of them a failure class — the most frequent (3,822 rows) is empty |
+| A receipt becomes a policy naming its enforcement surface | arifFlow | **LIVE** | 3 policies from `POST :7073/scar_policies`, all 3 naming an `enforcement_surface` |
+| The named surface consumes it and the decision changes | arifOS + A-FORGE | **ABSENT** | nothing records "a prior consequence was recalled and changed this verdict" |
+
+```text
+   record          bind             recall           change          measure
+  ───────          ────             ──────           ──────          ───────
+  governed     →   scar_binding  →  P3-5 scar    →   ???        →   ???
+  events           (3 bindings)      recall            no witness      no signal
+  6,735 rows        3 of 52,576      5 scars
+                     consequences
+
+  arifFlow ledger: 183,763 receipts · 52,576 carry a `consequence` payload
+                   3 carry a `scar_binding` · 0 carry a `governance_event`
+```
+
+**Transmission latency and revision, same snapshot**: `scar_to_policy_ms` up to **465,043 ms** (~7.8 min) · `policy_to_invoice_ms` up to **14,520,000 ms** · revision rate **5.44e-06** (1 belief superseded of 183,763 receipts).
+
+### The metric that would prove it
+
+```text
+CSI = (decisions altered by an inherited consequence)
+     / (applicable inherited consequences)
+```
+
+This is not a new invention. The identical ratio already exists in-tree as `compute_scar_effectiveness(prevented_repeat_failures, prior_sealed_failure_modes)` ([`tests/agentic_conformance/metrics.py`](./tests/agentic_conformance/metrics.py)) — where it is proven only against in-memory mock agents (that suite is explicitly sandbox: *"Test agents are in-memory and ephemeral"*).
+
+**At federation scale CSI is `UNKNOWN`, and the instrument says so.** The numerator has no signal: no surface records that a prior consequence was recalled *and* changed a verdict. The denominator is approximated by the count of recorded failure classes — currently **0**, because the detector's codes (`HOLD:G=0:C_dark=0` and siblings) name a verdict plus two zeros rather than a failure type.
+
+### The risk worth naming
+
+The failure mode is not unsafe AI. It is **governance theatre** — more receipts, more scars, more ledgers, more audits, and the same decisions. The arithmetic above is the theatre, measured: 183,763 receipts scanned, 52,576 consequence payloads, 3 scar bindings, **0 governance events**. Every node of the chain is real and the behaviour still barely changes, because the last link is unwitnessed.
+
+### Where the inheritance layer should live — not yet ratified
+
+Moving a role between organs moves authority, and authority is F13's to give. Current ceilings ([FEDERATION_CONTRACT.md §2, §5.5](./FEDERATION_CONTRACT.md)) say FRAME observes, CHRON computes, WELL reflects, AAA attends. Candidates are recorded here and deliberately left unratifed:
+
+| Role | Candidate holder | Current ceiling | Status |
+|---|---|---|---|
+| Record the scar-consultation receipt | FRAME | OBSERVE_ONLY — evidence, never a verdict | proposed |
+| Inheritance ledger — *what survived*, not *what happened* | CHRON | COMPUTE_ONLY, boundary service (not an organ) | proposed |
+| Measure adaptation, not activity | WELL | REFLECT_ONLY | proposed |
+| Route by consequence, not by document | AAA | DISPLAY_ONLY | proposed |
+| Execute with the scar consulted | A-FORGE | EXECUTE_AFTER_SEAL | partly true — policies already name A-FORGE's deploy receipt as an enforcement surface |
+
+**A capability is not an authority.** Until F13 ratifies a placement, the honest statement is that the inheritance layer has instruments but no owner.
 
 ---
 
@@ -392,6 +464,7 @@ arifOS Federation — planes and classes
 | Execution | **A-FORGE** `:7071`/`:7072` | Governed mutation — leases, gates, receipts |
 | Witness | **FRAME** `:18085` | Independent observer. Its output is evidence, never a verdict |
 | Record | **VAULT999** (in-kernel) | Immutable append-only ledger |
+| Inheritance | *(unassigned)* | Consequence transmission — scar → recalled → decision changed → measured. No owner yet; see [The inheritance layer](#the-inheritance-layer--what-is-not-yet-solved) |
 | Metabolism | **arifFlow** `:7073` | Receipt ingestion, FQ monitoring; never adjudicates |
 | Domain intelligence | **GEOX** `:8081` · **WEALTH** `:18082` · **WELL** `:18083` | Domain evidence and computation. Compute-only: no organ authorises its own action |
 | Provider gateway | **FED** `:7074` | Multi-provider model routing (advisory-only) |
@@ -431,6 +504,9 @@ not a probe. `lg:888` and `lg:999` each carry sub-nodes in the full namespace ta
 **Flow meter (does the graph move?).** `arifFlow :7073` measures that, per actor: execute vs.
 verify counts, barriers, and a diagnosis that names the next `lg:` node to take. It metabolizes
 receipts and never adjudicates — the same proposer/judge/executor/witness split as everywhere else.
+
+The **consequence** graph — whether a receipt changes a *later* decision — is the other half of
+"does the graph move?", and it is measured separately: [The inheritance layer](#the-inheritance-layer--what-is-not-yet-solved).
 
 ```bash
 curl -s http://127.0.0.1:7073/health   # FQ · diagnosis · per-actor execute/verify counts
@@ -613,7 +689,7 @@ See [SECURITY.md](./SECURITY.md) for the threat model, known vulnerabilities and
 
 ---
 
-*Revision 2026-11-22 — Added SAKSI Witness Pattern reference app (`examples/saksi-witness/`, `docs/patterns/saksi-witness.md`) demonstrating 1-shot read-only MCP runtime witnessing + 888 HMAC human circuit-breaker (`Author ≠ Judge`); reconciled `SOT-MANIFEST` and tool-count semantics (`9` wire tools = `8` canonical stage verbs `KERNEL_ABI_8` + `arif_report`) with live `/health` and `POST /mcp tools/list`; refreshed generated current-state block. Prior revision: 2026-11-18 — ClaudeRules listing badge + one-command Claude Code install; new Reality graph section binding the `lg:` stage path to organs, domains and infra; dead-link truth pass (`github.com/ariffazil/AAA`, `/WEALTH` and `AAA/FEDERATION.md` all 404; the floors badge endpoint returned 404 on the public alias, so it now renders from `raw.githubusercontent`). Prior revision: 2026-10-17 — APEX-ZEN upgrade: human story moved forward, founding context consolidated, 30-second proof elevated, duplicate "not yet proven" consolidated, "drift aligned" semantics clarified (binary matches build source, not necessarily repo HEAD). Prior revision: 2026-10-16 restructured under AGENTIC-README-DOCTRINE v1. Prior audit passes: 2026-09-21 full re-measurement · 2026-09-22 Copilot external ENTERPRISE · 2026-10-11 independent re-probe · 2026-10-17 four-probe audit (333-AGI + IrfanClaw + ChatGPT + WawaBot).*
+*Revision 2026-11-29 — Added **The inheritance layer** section: the measured consequence-inheritance chain (7 links, LIVE/PARTIAL/ABSENT per link, measured 2026-11-28 by the new read-only `scripts/measure_inheritance.py`), the Consequence Survival Index bound to its existing in-tree equivalent `compute_scar_effectiveness`, the governance-theatre risk quantified (183,763 receipts · 52,576 consequence payloads · 3 scar bindings · 0 governance events), and the candidate inheritance roles recorded as **unratified** proposals against current authority ceilings; Architecture table gained an explicit *(unassigned)* inheritance row. Prior revision: 2026-11-22 — Added SAKSI Witness Pattern reference app (`examples/saksi-witness/`, `docs/patterns/saksi-witness.md`) demonstrating 1-shot read-only MCP runtime witnessing + 888 HMAC human circuit-breaker (`Author ≠ Judge`); reconciled `SOT-MANIFEST` and tool-count semantics (`9` wire tools = `8` canonical stage verbs `KERNEL_ABI_8` + `arif_report`) with live `/health` and `POST /mcp tools/list`; refreshed generated current-state block. Prior revision: 2026-11-18 — ClaudeRules listing badge + one-command Claude Code install; new Reality graph section binding the `lg:` stage path to organs, domains and infra; dead-link truth pass (`github.com/ariffazil/AAA`, `/WEALTH` and `AAA/FEDERATION.md` all 404; the floors badge endpoint returned 404 on the public alias, so it now renders from `raw.githubusercontent`). Prior revision: 2026-10-17 — APEX-ZEN upgrade: human story moved forward, founding context consolidated, 30-second proof elevated, duplicate "not yet proven" consolidated, "drift aligned" semantics clarified (binary matches build source, not necessarily repo HEAD). Prior revision: 2026-10-16 restructured under AGENTIC-README-DOCTRINE v1. Prior audit passes: 2026-09-21 full re-measurement · 2026-09-22 Copilot external ENTERPRISE · 2026-10-11 independent re-probe · 2026-10-17 four-probe audit (333-AGI + IrfanClaw + ChatGPT + WawaBot).*
 
 **Ditempa Bukan Diberi** — Forged, Not Given.
 
