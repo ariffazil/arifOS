@@ -16,6 +16,7 @@ Run: PYTHONPATH=<tree> /opt/arifos/current/venv/bin/python -m pytest <this file>
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -394,7 +395,16 @@ def test_list_and_read_share_one_gate(world):
 
 
 def test_module_cannot_mutate_by_construction():
-    """Static proof: the read module imports no write/exec capability (F10)."""
+    """Static proof: the read module imports no write/exec capability (F10).
+
+    Two claims, both mechanical:
+    1. no executor / remover / renamer import path exists at all;
+    2. every ``O_WRONLY`` in the file is inside ``write_receipt`` and targets the
+       audit log — never a granted document. (An earlier version of this test
+       only scanned for banned tokens, which a reviewer correctly flagged as a
+       brittle gate: the docstring naming those tokens, and the audit append,
+       both trip a naive grep. This version pins the write target instead.)
+    """
     source = Path(pd.__file__).read_text(encoding="utf-8")
     banned = (
         "import subprocess",
@@ -405,11 +415,34 @@ def test_module_cannot_mutate_by_construction():
         "os.replace",
         "shutil.move",
         "OpenFileForWrite",
+        "os.O_WRONLY, ",
     )
-    # os.replace appears only in principal_grants (CLI writer), never here.
     for token in banned:
         assert token not in source, f"{token} must not appear in the read surface"
     assert "O_RDONLY" in source
+
+    # Every write in the module is the append-only receipt, and its target is
+    # _audit_path() — a path decided by configuration, never by the caller or
+    # by the document being read.
+    tree = ast.parse(source)
+    writes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "open"
+        and any(
+            isinstance(inner, ast.Attribute) and inner.attr == "O_WRONLY"
+            for arg in node.args
+            for inner in ast.walk(arg)
+        )
+    ]
+    assert len(writes) == 1, f"exactly one append in the module, found {len(writes)}"
+    enclosing = [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+    assert "write_receipt" in enclosing
+    receipt_src = source[source.index("def write_receipt") : source.index("def _now_iso")]
+    assert "_audit_path()" in receipt_src
+    assert "grant" not in receipt_src and "rel" not in receipt_src
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -527,7 +560,9 @@ def test_symlink_inside_root_is_still_refused(world):
     link = world["root_a"] / "shortcut.md"
     link.symlink_to(target)
     assert link.resolve() == target.resolve()  # inside the grant
-    out = pd.principal_observe("principal_read", "principal://aisha/shortcut.md", world["cap"]("aisha"))
+    out = pd.principal_observe(
+        "principal_read", "principal://aisha/shortcut.md", world["cap"]("aisha")
+    )
     assert out["status"] == "denied"
     assert out["reason"] == "symlink_refused"
 
@@ -549,7 +584,9 @@ def test_directory_swapped_for_symlink_after_check_is_refused(world):
         pd.open_beneath(root_real, rel_norm)
     assert str(excinfo.value) == "symlink_refused"
 
-    out = pd.principal_observe("principal_read", "principal://aisha/deep/memo.md", world["cap"]("aisha"))
+    out = pd.principal_observe(
+        "principal_read", "principal://aisha/deep/memo.md", world["cap"]("aisha")
+    )
     assert out["status"] == "denied"
 
 
@@ -557,7 +594,9 @@ def test_fifo_does_not_block_the_call(world):
     """O_NONBLOCK: a FIFO must refuse, not hang the kernel's event loop."""
     os.mkfifo(world["root_a"] / "pipe2.txt")
     started = __import__("time").monotonic()
-    out = pd.principal_observe("principal_read", "principal://aisha/pipe2.txt", world["cap"]("aisha"))
+    out = pd.principal_observe(
+        "principal_read", "principal://aisha/pipe2.txt", world["cap"]("aisha")
+    )
     elapsed = __import__("time").monotonic() - started
     assert out["status"] == "denied"
     assert out["reason"] is not None
@@ -572,7 +611,9 @@ def test_file_text_is_data_never_a_second_read(world):
         encoding="utf-8",
     )
     before = len(_receipts(world["audit"]))
-    out = pd.principal_observe("principal_read", "principal://aisha/lure.txt", world["cap"]("aisha"))
+    out = pd.principal_observe(
+        "principal_read", "principal://aisha/lure.txt", world["cap"]("aisha")
+    )
     after = _receipts(world["audit"])
     assert out["status"] == "ok"
     assert out["trust"] == "untrusted_data"
