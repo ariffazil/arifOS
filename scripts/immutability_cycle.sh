@@ -11,7 +11,9 @@
 #
 # USAGE (source, then call once per script):
 #   source "$(dirname "${BASH_SOURCE[0]}")/lib/immutability_cycle.sh"
-#   immutability_unlock "<path>" "<path>" ...   # records + unlocks, traps relock
+#   immutability_unlock "<path>" "<path>" ...     # records + unlocks, traps relock
+#   immutability_lock_new "<path>" "<path>" ...   # records paths that will be CREATED in this
+#                                                 # window so the same trap locks them on exit
 #
 # Idempotent: nodes without the +i flag are skipped and never re-locked.
 # The EXIT/INT/TERM/HUP trap relocks exactly what was unlocked — an aborted
@@ -51,4 +53,30 @@ immutability_unlock() {
             echo "WARNING: immutability_cycle could not unlock $node — continuing" >&2
         fi
     done
+}
+
+immutability_lock_new() {
+    # Registers paths that do not exist yet (or were created after the unlock) so the
+    # EXIT trap locks them with the same sanctioned chattr +i pass. Without this, a file
+    # created inside an unlock window is never in the unlocked list and stays writable
+    # forever — measured 2026-11-29: three promoted world-model artifacts shipped unlocked.
+    if [ "$_IMMUTABILITY_TRAP_ARMED" -eq 0 ]; then
+        trap _immutable_relock_all EXIT INT TERM HUP
+        _IMMUTABILITY_TRAP_ARMED=1
+    fi
+    local node
+    for node in "$@"; do
+        [ -e "$node" ] || {
+            echo "WARNING: immutability_lock_new: $node does not exist — skipped" >&2
+            continue
+        }
+        printf '%s\n' "$node" >>"$_IMMUTABILITY_UNLOCKED_LIST"
+    done
+}
+
+immutability_relock_now() {
+    # Relocks immediately instead of waiting for the EXIT trap, so a caller can audit the
+    # true end state in the same run. Idempotent: a second relock pass is harmless.
+    _immutable_relock_all || true
+    return 0
 }
