@@ -246,3 +246,182 @@ def test_absent_content_and_no_text_yields_empty_not_crash(monkeypatch):
     entries = asyncio.run(ConstitutionalMemoryStore().vector_query("q"))
     assert entries[0].content == ""
     assert entries[0].metadata["content_source"] == "content"  # no fallback fired
+
+
+# ── 2026-12-05 (FI-008, probe report P1): corpus-schema recall ──────────────
+# Defect: rag_r0_backfill.py indexes canon/receipt/skill/scar/lesson anchors with
+# title/excerpt/path — plus authority_state/tier, stamped later by the 2026-11-28
+# authority backfill, not by the indexer — and NO content/text key. 1764 of 2027
+# points in arifos_memory. The adapter read only content→text, so every corpus
+# hit came back with empty content, was dropped by the admit gate, and topped
+# the k=5 list — crowding out readable hits. Recall answered nothing for most
+# queries. Contract (extends the 2026-09-05 text-schema fallback):
+#   8. a point with excerpt (and title) is served via "excerpt_fallback"
+#   9. authority travels with the hit: state visible in content + in metadata
+#      (Evidence & Authority Plane, F13 2026-11-28: similarity discovers,
+#       authority admits; SUPERSEDED != LIVE, UNKNOWN is never upgraded)
+#  10. content > text > excerpt precedence; embedding_model names the embedder
+#      that actually ran
+
+
+def _corpus_point(pid, score, title, excerpt, **extra):
+    payload = {
+        "title": title,
+        "excerpt": excerpt,
+        "kind": "canon",
+        "path": "/root/AAA/canon/AGENTIC-FLOW-ARCHITECTURE-2026-10-05.md",
+        "source": "corpus:canon",
+        "tier": "canon",
+        "authority_state": "UNKNOWN",
+    }
+    payload.update(extra)
+    return SimpleNamespace(id=pid, score=score, payload=payload)
+
+
+def _corpus_store(monkeypatch, pts):
+    monkeypatch.setattr(cm, "_get_qdrant_client", lambda: _FakeQdrantClient(pts))
+    monkeypatch.setattr(cm, "_generate_embedding", lambda t: [0.1] * 8)
+    return ConstitutionalMemoryStore()
+
+
+def test_corpus_excerpt_point_served_via_fallback_with_authority(monkeypatch):
+    pts = [
+        _corpus_point(
+            "c1", 0.62, "AGENTIC FLOW ARCHITECTURE",
+            "Status: ACTIVE_CANONICAL — the one spine", authority_state="LIVE",
+        )
+    ]
+    entries = asyncio.run(_corpus_store(monkeypatch, pts).vector_query("agentic flow"))
+    e = entries[0]
+    assert e.score == 0.62
+    assert e.metadata["content_source"] == "excerpt_fallback"
+    assert "AGENTIC FLOW ARCHITECTURE" in e.content
+    assert "the one spine" in e.content
+    assert e.content.startswith("[LIVE")
+    assert e.metadata["authority_state"] == "LIVE"
+    assert e.metadata["path"] == "/root/AAA/canon/AGENTIC-FLOW-ARCHITECTURE-2026-10-05.md"
+
+
+def test_superseded_corpus_point_is_labelled_in_content_not_only_metadata(monkeypatch):
+    pts = [_corpus_point("c2", 0.55, "OLD CANON", "an old rule", authority_state="SUPERSEDED")]
+    e = asyncio.run(_corpus_store(monkeypatch, pts).vector_query("old rule"))[0]
+    assert e.content.startswith("[SUPERSEDED")
+    assert e.metadata["authority_state"] == "SUPERSEDED"
+
+
+def test_corpus_point_without_authority_field_is_labelled_unknown(monkeypatch):
+    pts = [_corpus_point("c3", 0.50, "NO STATE DOC", "body")]
+    del pts[0].payload["authority_state"]
+    e = asyncio.run(_corpus_store(monkeypatch, pts).vector_query("body"))[0]
+    assert e.content.startswith("[UNKNOWN")  # absent state never reads as live
+    assert "authority_state" not in e.metadata  # and is never inferred into the payload
+
+
+def test_corpus_hit_does_not_repeat_the_h1_title(monkeypatch):
+    """rag_r0_backfill opens the excerpt with the document's H1 — the title again.
+    The first ~100 chars of a hit are all an agent sees; do not spend them twice."""
+    pts = [
+        _corpus_point(
+            "c4", 0.50, "RECEIPT — M365 DEPLOY EXECUTED",
+            "# RECEIPT — M365 DEPLOY EXECUTED + TRIPWIRES · 2026-10-29 Body text here",
+        )
+    ]
+    e = asyncio.run(_corpus_store(monkeypatch, pts).vector_query("m365"))[0]
+    assert e.content.count("M365 DEPLOY EXECUTED") == 1
+    assert "Body text here" in e.content
+    assert e.content.startswith("[UNKNOWN · canon] RECEIPT — M365 DEPLOY EXECUTED\n")
+
+
+def test_content_and_text_still_win_over_excerpt(monkeypatch):
+    pts = [
+        _point("has-content", 0.90, "real content"),
+        _text_point("has-text", 0.80, "Subject", "text body"),
+    ]
+    pts[0].payload["excerpt"] = "SHOULD NOT SERVE"
+    pts[1].payload["excerpt"] = "SHOULD NOT SERVE EITHER"
+    entries = asyncio.run(_corpus_store(monkeypatch, pts).vector_query("q"))
+    assert [e.metadata["content_source"] for e in entries] == ["content", "text_fallback"]
+    assert all("SHOULD NOT SERVE" not in e.content for e in entries)
+
+
+def test_corpus_excerpt_survives_dispatch_gate(monkeypatch):
+    from arifosmcp.runtime import tools_internal as ti2
+    from arifosmcp.hexagon.memory.constitutional_memory import MemoryEntry as ME
+
+    entry = ME(
+        content="[UNKNOWN · canon] AGENTIC FLOW ARCHITECTURE\nStatus: ACTIVE_CANONICAL",
+        id="c1", score=0.6,
+        metadata={"content_source": "excerpt_fallback", "authority_state": "UNKNOWN"},
+    )
+    monkeypatch.setattr(ti2, "_constitutional_memory_store", _FakeStore([entry]))
+    env = asyncio.run(
+        engineering_memory_dispatch_impl(
+            mode="query", payload={"query": "agentic flow"},
+            auth_context=None, risk_tier="low", dry_run=False, ctx=None,
+        )
+    )
+    p = getattr(env, "payload", None) or {}
+    assert p.get("found") is True
+    assert p["results"][0]["metadata"]["content_source"] == "excerpt_fallback"
+    assert p["results"][0]["metadata"]["authority_state"] == "UNKNOWN"
+
+
+def test_embedding_model_label_is_the_embedder_that_ran(patched_store, monkeypatch):
+    """Provenance must name the model _generate_embedding actually sends — not a
+    second hardcoded default (it stamped nomic-embed-text while bge-m3 ran)."""
+    from arifosmcp.memory import vector_memory_qdrant as vq
+
+    monkeypatch.setattr(vq, "_EMBEDDING_MODEL", "truthful-embed:latest")
+    entries = asyncio.run(patched_store.vector_query("probe", limit=1))
+    assert entries[0].metadata["embedding_model"] == "truthful-embed:latest"
+
+
+# ── 2026-12-05 (FI-008): honest not-found reason ───────────────────────────
+# Defect: score-passing candidates dropped for EMPTY content were reported as
+# NO_HITS_ABOVE_THRESHOLD — a score story that sent auditors to debug the
+# threshold. Telemetry 2026-09-04..11-29: 116 of 116 such records had
+# top_score >= 0.1; none was actually below the floor. Contract:
+#  11. reason names the cause of the best-scored candidate; `dropped` counts
+#      every cause; `admit_rule` states the gate; `score_metric` when known
+
+
+def test_reason_empty_content_when_score_passes_floor(monkeypatch):
+    p = _recall(
+        monkeypatch,
+        [_entry("", 0.60, {"score_metric": "cosine"}), _entry("   ", 0.55)],
+    )
+    assert p.get("found") is False
+    assert p.get("reason") == "EMPTY_CONTENT"
+    assert p.get("top_score_raw") == 0.60
+    assert p.get("threshold") == 0.1
+    assert p.get("dropped") == {"below_floor": 0, "empty_content": 2, "score_unavailable": 0}
+    assert p.get("admit_rule") == "score >= 0.1 AND content non-empty"
+    assert p.get("score_metric") == "cosine"
+
+
+def test_dropped_breakdown_counts_every_cause_and_reason_follows_best_scored(monkeypatch):
+    p = _recall(monkeypatch, [_entry("", 0.60), _entry("far", 0.04), _entry("unscored", None)])
+    assert p.get("reason") == "EMPTY_CONTENT"  # best-scored candidate failed on content
+    assert p.get("dropped") == {"below_floor": 1, "empty_content": 1, "score_unavailable": 1}
+
+
+def test_not_found_payload_reason_precedence_unit():
+    from arifosmcp.runtime.tools_internal import _memory_not_found_payload as nf
+
+    assert nf("q", [], "qdrant", "")["reason"] == "NO_VECTOR_HITS"
+    assert nf("q", [{"score": None, "content": "x"}], "qdrant", "")["reason"] == "SCORE_UNAVAILABLE"
+    assert nf("q", [{"score": 0.6, "content": ""}], "qdrant", "")["reason"] == "EMPTY_CONTENT"
+    assert nf("q", [{"score": 0.04, "content": "x"}], "qdrant", "")["reason"] == "NO_HITS_ABOVE_THRESHOLD"
+    assert nf("q", [{"score": 0.6, "content": ""}], "qdrant", "")["score_metric"] is None
+
+
+def test_telemetry_records_the_true_cause(monkeypatch, tmp_path):
+    import json
+
+    p = _recall(monkeypatch, [_entry("", 0.60)])
+    assert p.get("reason") == "EMPTY_CONTENT"
+    lines = (tmp_path / "tel.jsonl").read_text().strip().splitlines()
+    last = json.loads(lines[-1])
+    assert last["reason"] == "EMPTY_CONTENT"
+    assert last["admitted_count"] == 0
+    assert last["top_score"] == 0.60

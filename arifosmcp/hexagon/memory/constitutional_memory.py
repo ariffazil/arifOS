@@ -6,13 +6,13 @@ DITEMPA BUKAN DIBERI — Forged, Not Given
 
 import hashlib
 import logging
-import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
 # Import the real Qdrant backend
+from arifosmcp.memory import vector_memory_qdrant as _vq
 from arifosmcp.memory.vector_memory_qdrant import (
     _QDRANT_COLLECTION,
     _ensure_collection,
@@ -21,6 +21,55 @@ from arifosmcp.memory.vector_memory_qdrant import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Corpus anchors (scripts/rag_r0_backfill.py, F13 GO 2026-11-14) carry their text
+# in `excerpt` with `title` + `path` — no `content`, no `text`. Same failure class
+# as the 2026-09-05 dossier fallback below: measured 2026-12-05, 1764 of 2027
+# points in arifos_memory were unreadable, so they came back empty, were dropped
+# by the admit gate, and crowded the k=5 list. Payload fields that travel with a
+# corpus hit so authority is never stripped from the text it admits (Evidence &
+# Authority Plane, F13 2026-11-28).
+# Provenance of the authority fields: the indexer does NOT write them. They were
+# stamped onto existing points by the 2026-11-28 authority backfill
+# (forge_work/retrieval-eval-20261128/backfill.py). A point indexed without them
+# renders UNKNOWN here until it is backfilled — never LIVE.
+_CORPUS_PROVENANCE_KEYS = (
+    "title",
+    "kind",
+    "path",
+    "source",
+    "tier",
+    "authority_state",
+    "authority_evidence",
+    "status_token",
+    "superseded_at",
+)
+
+
+def _render_corpus_hit(payload: dict[str, Any], excerpt: str) -> str:
+    """`[STATE · kind] title\\nexcerpt`.
+
+    The authority state sits in the text, not only in metadata: a reader of
+    `content` alone must not mistake SUPERSEDED — or text with no state — for
+    what currently governs. An absent state renders UNKNOWN and is never
+    upgraded (UNKNOWN != LIVE).
+    """
+    state = payload.get("authority_state")
+    tags = [state.strip().upper() if isinstance(state, str) and state.strip() else "UNKNOWN"]
+    kind = payload.get("kind")
+    if isinstance(kind, str) and kind.strip():
+        tags.append(kind.strip())
+    head = "[" + " · ".join(tags) + "]"
+    title = payload.get("title")
+    title = title.strip() if isinstance(title, str) else ""
+    body = excerpt.strip()
+    # The indexer opens the excerpt with the document's H1 — the title again.
+    flat = body.lstrip("#").lstrip()
+    if title and flat.startswith(title):
+        body = flat[len(title) :].lstrip(" \t-—·:|") or title
+    if title:
+        return f"{head} {title}\n{body}"
+    return f"{head} {body}"
 
 
 class MemoryArea(Enum):
@@ -116,7 +165,10 @@ class ConstitutionalMemoryStore:
         client = _get_qdrant_client()
         vector = _generate_embedding(query)
         query_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()[:16]
-        embedding_model = os.getenv("EMBEDDING_MODEL", "nomic-embed-text:latest")
+        # Name the embedder that actually runs — _generate_embedding sends this
+        # exact constant. A second hardcoded default here stamped every hit
+        # `nomic-embed-text` while bge-m3 produced the vectors (F2 provenance).
+        embedding_model = _vq._EMBEDDING_MODEL
 
         results = client.query_points(
             collection_name=_QDRANT_COLLECTION, query=vector, limit=limit
@@ -138,6 +190,16 @@ class ConstitutionalMemoryStore:
                     subject = payload.get("subject")
                     content = f"[{subject}] {text}" if isinstance(subject, str) and subject else text
                     content_source = "text_fallback"
+            # FIX 2026-12-05 (FI-008): corpus anchors — excerpt schema (see
+            # _CORPUS_PROVENANCE_KEYS). Precedence: content > text > excerpt.
+            if content is None or (isinstance(content, str) and not content.strip()):
+                excerpt = payload.get("excerpt")
+                if isinstance(excerpt, str) and excerpt.strip():
+                    content = _render_corpus_hit(payload, excerpt)
+                    content_source = "excerpt_fallback"
+                    for key in _CORPUS_PROVENANCE_KEYS:
+                        if key in payload:
+                            meta.setdefault(key, payload[key])
             meta["score_raw"] = raw_score
             meta["score_metric"] = "cosine"
             meta["collection"] = _QDRANT_COLLECTION
