@@ -23108,17 +23108,18 @@ def _arif_vault_seal(
             from arifosmcp.runtime.canonical_vault_chain import verify_chain as _vc_audit
 
             _vr = _vc_audit(scope="canonical")
-            if isinstance(_vr, dict):
-                _chain_valid = bool(_vr.get("verified"))
-                _gaps = _vr.get("gaps")
+            if _vr is not None:
+                _get = (lambda k, d=None: _vr.get(k, d)) if isinstance(_vr, dict) else (lambda k, d=None: getattr(_vr, k, d))
+                _chain_valid = bool(_get("verified", False))
+                _gaps = _get("gaps", [])
                 _broken_links = len(_gaps) if isinstance(_gaps, list) else int(_gaps or 0)
                 if isinstance(_gaps, list) and _gaps:
                     _g0 = _gaps[0]
-                    _first_break_idx = _g0.get("index") if isinstance(_g0, dict) else 0
+                    _first_break_idx = (_g0.get("index") if isinstance(_g0, dict) else getattr(_g0, "line_no", getattr(_g0, "seq", 0)))
                 elif _broken_links > 0:
                     _first_break_idx = 0
-                _last_hash = _vr.get("head_hash") or _vr.get("last_hash") or _vr.get("tail_hash")
-                _canonical_entries = _vr.get("canonical_entries") or _vr.get("entries_checked")
+                _last_hash = _get("head_hash") or _get("last_hash") or _get("tail_hash")
+                _canonical_entries = _get("canonical_entries") or _get("entries")
         except Exception as _vc_err:
             logger.debug("arif_seal mode=audit verify_chain soft-fail: %s", _vc_err)
         if _last_hash is None and _VAULT_LEDGER:
