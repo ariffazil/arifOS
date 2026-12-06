@@ -229,6 +229,44 @@ def expected_files() -> dict[Path, str]:
     }
 
 
+# Runtime telemetry keys written into smithery.yaml when a live :8088 kernel is reachable.
+# In offline CI (e.g. GitHub Actions, no :8088), --check compares the deterministic ABI
+# surface while still requiring all three keys to be present.
+_SMITHERY_WIRE_TELEMETRY_KEYS = (
+    "public_wire_tool_count:",
+    "public_wire_tool_count_source:",
+    "public_wire_tools:",
+)
+_UNMEASURED_WIRE_MARKER = "public_wire_tool_count_source: unmeasured"
+
+
+def _normalize_smithery_wire_telemetry(content: str) -> str:
+    """Mask live-kernel wire telemetry values when no live kernel is reachable."""
+    normalized: list[str] = []
+    for line in content.splitlines():
+        for key in _SMITHERY_WIRE_TELEMETRY_KEYS:
+            if line.startswith(key):
+                normalized.append(f"{key} <live-telemetry>")
+                break
+        else:
+            normalized.append(line)
+    return "\n".join(normalized) + ("\n" if content.endswith("\n") else "")
+
+
+def _matches_for_check(path: Path, actual: str | None, expected: str) -> bool:
+    if actual == expected:
+        return True
+    if (
+        actual is not None
+        and path == ROOT / "smithery.yaml"
+        and _UNMEASURED_WIRE_MARKER in expected
+    ):
+        return _normalize_smithery_wire_telemetry(actual) == _normalize_smithery_wire_telemetry(
+            expected
+        )
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="fail if generated files drift")
@@ -236,7 +274,8 @@ def main() -> int:
     drift: list[str] = []
     for path, expected in expected_files().items():
         actual = path.read_text(encoding="utf-8") if path.exists() else None
-        if actual != expected:
+        matched = _matches_for_check(path, actual, expected) if args.check else (actual == expected)
+        if not matched:
             drift.append(str(path.relative_to(ROOT)))
             if not args.check:
                 path.parent.mkdir(parents=True, exist_ok=True)
