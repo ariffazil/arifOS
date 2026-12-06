@@ -4647,7 +4647,11 @@ def register_rest_routes(
                 status_code=405,
                 headers={
                     "Allow": "POST, DELETE",
-                    "MCP-Protocol-Version": "2025-11-25",
+                    # Advertise the server's declared protocol version (BUILD_INFO), not a
+                    # hand-typed era. A literal here read as a legacy-era advertisement and
+                    # steered era-detection clients away from the stateless 2026-07-28 path
+                    # the same server serves.
+                    "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
                     "Cache-Control": "no-store",
                 },
             )
