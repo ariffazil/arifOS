@@ -61,3 +61,29 @@ def test_generated_artifacts_have_no_drift() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_offline_check_ignores_only_live_wire_telemetry_and_still_catches_abi_drift(
+    monkeypatch,
+) -> None:
+    import scripts.sync_kernel_abi as sync_abi
+
+    monkeypatch.setattr(sync_abi, "_live_public_wire_tools", lambda: ([], None))
+    smithery_path = ROOT / "smithery.yaml"
+    actual = smithery_path.read_text(encoding="utf-8")
+    expected = sync_abi.expected_files()[smithery_path]
+
+    # Offline CI produces unmeasured wire telemetry, while committed smithery.yaml carries
+    # live :8088 measurements — deterministic ABI check must pass.
+    assert "public_wire_tool_count_source: unmeasured" in expected
+    assert sync_abi._matches_for_check(smithery_path, actual, expected) is True
+
+    # Real ABI drift in smithery.yaml must still fail.
+    drifted_abi = actual.replace("public_tool_count: 6", "public_tool_count: 7", 1)
+    assert sync_abi._matches_for_check(smithery_path, drifted_abi, expected) is False
+
+    # Deleting a required wire telemetry key must also fail.
+    missing_wire_key = "\n".join(
+        line for line in actual.splitlines() if not line.startswith("public_wire_tools:")
+    ) + "\n"
+    assert sync_abi._matches_for_check(smithery_path, missing_wire_key, expected) is False
