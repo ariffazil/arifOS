@@ -23099,6 +23099,14 @@ def _arif_vault_seal(
         )
     if mode == "audit":
         _ensure_vault_loaded()  # P0-FIX-1
+        _audit_vault_path = _get_vault_file_path()
+        _disk_entries = None
+        try:
+            if os.path.isfile(_audit_vault_path):
+                with open(_audit_vault_path, encoding="utf-8") as _af:
+                    _disk_entries = sum(1 for _l in _af if _l.strip())
+        except Exception:
+            _disk_entries = None
         _chain_valid = None
         _first_break_idx = None
         _broken_links = None
@@ -23130,7 +23138,10 @@ def _arif_vault_seal(
             SealOutput(
                 status="OK",
                 result={
-                    "entries": len(_VAULT_LEDGER),
+                    "entries": _disk_entries if _disk_entries is not None else len(_VAULT_LEDGER),
+                    "disk_entries": _disk_entries,
+                    "ephemeral_ram_entries": max(0, len(_VAULT_LEDGER) - _disk_entries) if _disk_entries is not None else 0,
+                    "vault_file": _audit_vault_path,
                     "canonical_entries": _canonical_entries,
                     "chain_valid": _chain_valid,
                     "first_break_index": _first_break_idx,

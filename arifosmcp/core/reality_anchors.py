@@ -72,11 +72,14 @@ def probe_federation_consensus(kernel_substrate: str = "HEALTHY", ttl_s: float =
     disagreements: list[str] = []
 
     try:
-        with urllib.request.urlopen("http://127.0.0.1:18085/health", timeout=1.5) as r:
+        with urllib.request.urlopen("http://127.0.0.1:18085/frame/drift", timeout=2.0) as r:
             fd = json.loads(r.read().decode("utf-8", errors="replace"))
-            frame_state = str(fd.get("drift_status") or fd.get("status") or "UNKNOWN").upper()
+            frame_state = str(fd.get("overall_verdict") or fd.get("drift_status") or "UNKNOWN").upper()
+            _n_drifts = int(fd.get("total_drifts") or 0)
             if frame_state in ("DEGRADING", "DEGRADED", "DRIFTING", "CRITICAL"):
-                disagreements.append(f"FRAME={frame_state} vs kernel_substrate={kernel_substrate}")
+                disagreements.append(
+                    f"FRAME={frame_state} ({_n_drifts} drifts) vs kernel_substrate={kernel_substrate}"
+                )
     except Exception:
         pass
 
