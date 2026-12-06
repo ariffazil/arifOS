@@ -1461,6 +1461,24 @@ TOOL_PURPOSE_CONTRACTS: dict[str, dict[str, Any]] = {
         "decision_thresholds": DECISION_THRESHOLDS,
         "next_safe_action_default": "File with mode=report, or read peers with mode=inbox. Escalation is withheld unless verified or quorum-acked.",
     },
+    "kernel.judge": {
+        "known": True,
+        "purpose": "Final constitutional arbitration (888). Canonical alias of arif_judge rendering SEAL / HOLD / VOID / SABAR verdicts.",
+        "use_when": [
+            "After a complete observe -> think -> critique pipeline",
+            "Any action that has consequence, blast radius, or irreversibility",
+        ],
+        "do_not_use_when": ["No prior evidence + critique collected"],
+        "authority_level": "constitutional_judge",
+        "side_effect": "read_only_verdict",
+        "blast_radius": "low",
+        "requires_human_confirmation": False,
+        "output_type": "constitutional_verdict",
+        "evidence_required": True,
+        "agency_level": "L3_JUDGE",
+        "decision_thresholds": DECISION_THRESHOLDS,
+        "next_safe_action_default": "Inspect verdict and four_plane.action_disposition before proceeding.",
+    },
     # Default fallbacks for other tools
     "_default": {
         "purpose": "Tool purpose not yet declared in constitutional contract. Treat conservatively.",
@@ -23081,10 +23099,44 @@ def _arif_vault_seal(
         )
     if mode == "audit":
         _ensure_vault_loaded()  # P0-FIX-1
+        _chain_valid = None
+        _first_break_idx = None
+        _broken_links = None
+        _last_hash = None
+        _canonical_entries = None
+        try:
+            from arifosmcp.runtime.canonical_vault_chain import verify_chain as _vc_audit
+
+            _vr = _vc_audit(scope="canonical")
+            if isinstance(_vr, dict):
+                _chain_valid = bool(_vr.get("verified"))
+                _gaps = _vr.get("gaps")
+                _broken_links = len(_gaps) if isinstance(_gaps, list) else int(_gaps or 0)
+                if isinstance(_gaps, list) and _gaps:
+                    _g0 = _gaps[0]
+                    _first_break_idx = _g0.get("index") if isinstance(_g0, dict) else 0
+                elif _broken_links > 0:
+                    _first_break_idx = 0
+                _last_hash = _vr.get("head_hash") or _vr.get("last_hash") or _vr.get("tail_hash")
+                _canonical_entries = _vr.get("canonical_entries") or _vr.get("entries_checked")
+        except Exception as _vc_err:
+            logger.debug("arif_seal mode=audit verify_chain soft-fail: %s", _vc_err)
+        if _last_hash is None and _VAULT_LEDGER:
+            _last_row = _VAULT_LEDGER[-1]
+            if isinstance(_last_row, dict):
+                _last_hash = _last_row.get("hash") or _last_row.get("entry_hash") or _last_row.get("seal_hash")
         return _inject_nine_signal(
             SealOutput(
                 status="OK",
-                result={"entries": len(_VAULT_LEDGER), "last_audit": _now()},
+                result={
+                    "entries": len(_VAULT_LEDGER),
+                    "canonical_entries": _canonical_entries,
+                    "chain_valid": _chain_valid,
+                    "first_break_index": _first_break_idx,
+                    "broken_links": _broken_links,
+                    "last_hash": _last_hash,
+                    "last_audit": _now(),
+                },
                 ledger_size=len(_VAULT_LEDGER),
                 irreversibility_bond=IrreversibilityBond(
                     level=IrreversibilityLevel.REVERSIBLE,

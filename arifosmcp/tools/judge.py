@@ -39,6 +39,25 @@ from typing import Any
 
 logger = logging.getLogger("arifos.judge")
 
+def _align_four_plane_to_verdict(
+    epi: Any, auth_s: Any, disp: Any, const_v: Any, final_verdict: str
+) -> tuple[Any, Any, Any, Any]:
+    """Single-writer guard (RSI F5 2026-12-06): a non-SEAL verdict must NEVER
+    emit authority_state=AUTHORIZED or action_disposition=ELIGIBLE_FOR_EXECUTION."""
+    fv = str(final_verdict or "").upper()
+    if fv == "VOID":
+        return epi, "DENIED", "BLOCKED", "VOID"
+    if fv in ("HOLD", "888_HOLD", "HUMAN_REQUIRED"):
+        safe_auth = "OBSERVE_ONLY" if str(auth_s).upper() == "AUTHORIZED" else auth_s
+        return epi, safe_auth or "HUMAN_REQUIRED", "REQUEST_AUTHORITY", "HOLD"
+    if fv in ("SABAR", "PARTIAL"):
+        safe_auth = "OBSERVE_ONLY" if str(auth_s).upper() == "AUTHORIZED" else auth_s
+        safe_disp = "GATHER_EVIDENCE" if str(disp).upper() == "ELIGIBLE_FOR_EXECUTION" else disp
+        return epi, safe_auth, safe_disp, fv
+    return epi, auth_s, disp, const_v
+
+
+
 from arifosmcp.arifos_otel_wiring import trace_tool
 from arifosmcp.constitution.paradox_quotes import get_triggered_quotes_by_gpv
 from arifosmcp.constitution.derita_payload import (
@@ -2205,12 +2224,15 @@ async def arif_judge(
 
                 _fp_epi, _fp_auth, _fp_disp, _fp_const, _fp_rem = _efp(
                     candidate=candidate,
-                    auth_valid=True,
+                    auth_valid=(str(_code).upper() == "SEAL"),
                     actor_id=actor_id,
                     evidence=evidence,
                     reversibility_level=reversibility_level,
                     action_tier=action_tier,
                     current_verdict=str(_code),
+                )
+                _fp_epi, _fp_auth, _fp_disp, _fp_const = _align_four_plane_to_verdict(
+                    _fp_epi, _fp_auth, _fp_disp, _fp_const, str(_code)
                 )
                 _intercept_meta["four_plane"] = {
                     "epistemic_state": _fp_epi,
@@ -2683,14 +2705,18 @@ async def arif_judge(
             try:
                 from contracts.four_plane_contract import evaluate_four_planes
 
+                _out_v = str(getattr(out, "verdict", "HOLD"))
                 _epi, _auth_s, _disp, _const_v, _rem = evaluate_four_planes(
                     candidate=candidate,
-                    auth_valid=True,
+                    auth_valid=(_out_v.upper() == "SEAL"),
                     actor_id=actor_id,
                     evidence=evidence,
                     reversibility_level=reversibility_level,
                     action_tier=action_tier,
-                    current_verdict=str(getattr(out, "verdict", "HOLD")),
+                    current_verdict=_out_v,
+                )
+                _epi, _auth_s, _disp, _const_v = _align_four_plane_to_verdict(
+                    _epi, _auth_s, _disp, _const_v, _out_v
                 )
                 # PUBLIC VISIBILITY (2026-11-08, 333-AGI): the four-plane state is
                 # the judge's evidence-quality signal. The public facade projects a
