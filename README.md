@@ -15,6 +15,32 @@
 > Known gaps: [What Is Not Yet Proven](#what-is-not-yet-proven)
 <!-- GENERATED:CURRENT-STATE:END -->
 
+## Consequence inheritance — observability (2026-12-08)
+
+`arif_judge` now records the counterfactual pair at the precedent boundary:
+
+```text
+baseline_candidate → scars consulted → final_candidate → decision_effect
+```
+
+Append-only, hash-chained ledger at `/var/lib/arifos/metrics/scar_decision_receipts.jsonl`.
+Verify with `python3 -c "from arifosmcp.runtime.scar_decision_receipt import verify_ledger; print(verify_ledger())"`.
+
+`decision_effect` is **derived**, never declared:
+
+| Effect | Meaning |
+|---|---|
+| `NONE_ADVISORY` | scar read, decision unchanged |
+| `CONSTRAINT_ADDED` | scar narrowed the decision |
+| `VERDICT_CHANGED` | scar changed the verdict intent |
+
+**What this proves:** the judge can record `CSI_D` honestly, and retries cannot
+inflate it. **What it does not prove:** that a production consequence has changed
+a production verdict. Assurance rungs stay separate — `SPECIFIED ≠ UNIT_GREEN ≠
+PRODUCTION_OBSERVED ≠ INDEPENDENTLY_RECONSTRUCTED`. The loop is `BUILT_UNPROVEN`
+until one sealed `T_A → scar → T_B` pair has two resolvable receipts and an
+independent outcome witness.
+
 mcp-name: io.github.ariffazil/arifos
 
 ## Apa ni sebenarnya?
