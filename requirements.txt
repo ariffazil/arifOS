@@ -1228,20 +1228,20 @@ fastapi==0.141.1 \
     --hash=sha256:bfb91aa2d334c61cb35ba9a116fc123b3d3df31640b801cf57a7a78ec3f603b3 \
     --hash=sha256:e8822fc40db1e1858054d7a949a888695bc9bdce70139178e33bd2871a453ca1
     # via arifos
-fastmcp==4.1.8 \
-    --hash=sha256:1c2b4877472f3d3ad38ffe7f835d3316f9ac6eada801dcfa8db70b15da6054fd \
-    --hash=sha256:7b5e7f3aa1b7c372d7f7284c7ea686f5a6d3d1db96d4c609029b67848c083ba1
+fastmcp==4.2.6 \
+    --hash=sha256:828b8b34f4b0b4656ee7e2cdfc49989e30d6a2b4b3d234fd3203fe1bb3632734 \
+    --hash=sha256:df629f183202124342a2cad58b069b4058d8bb53696a015694e41b128bf21651
     # via arifos
-fastmcp-slim==4.1.8 \
-    --hash=sha256:2686ea58fe1112816101be10892ed2028aaf774c6205546c259be6e5f0c83530 \
-    --hash=sha256:e0f194baca7f5781a554d07879cb709beed1a2d0796949e3693e0a96e291506a
+fastmcp-slim==4.2.6 \
+    --hash=sha256:15467ae9bb3fc80897dec7b37eab5310b47b75066b56720e286a3c08fd469577 \
+    --hash=sha256:20fa67fd970ef806aa8b387db6a4f2a8d6fc37007186169c90f050ccb3bcec04
     # via
     #   fastmcp
     #   fastmcp-tasks
     #   pydantic-ai-slim
-fastmcp-tasks==4.1.8 \
-    --hash=sha256:23578ba4866dabcc9dd81790ec87814e276e2394da83ef3a2109006a38dbe87c \
-    --hash=sha256:c7bf66c915f605791fad035a56502794c97c1600d07dcdf40374b91dc1eb3f2d
+fastmcp-tasks==4.2.6 \
+    --hash=sha256:893f4caf331f7bd5f7927fac1c60c8b5ecfe3573a245c53baeeeee30ef307975 \
+    --hash=sha256:f37c6a26c44115f3885675c085d1d89d655b57822fdeacacb304d02b29450595
     # via fastmcp
 fastuuid==0.14.0 \
     --hash=sha256:09098762aad4f8da3a888eb9ae01c84430c907a297b97166b8abc07b640f2995 \
