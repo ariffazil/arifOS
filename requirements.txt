@@ -1410,9 +1410,9 @@ gast==0.6.0 ; sys_platform == 'darwin' \
     # via
     #   beniget
     #   pythran
-genai-prices==0.1.1 \
-    --hash=sha256:54a2237691e0aaefb057d10a0c3c20160accc9fc09521c64c03fcdb7a4a69f68 \
-    --hash=sha256:de2e3d8ea3ca1d0d292025995c598da447a74e94f22cd3342df46941aeb5416b
+genai-prices==0.2.5 \
+    --hash=sha256:7e3ee897a16a39a1ac1cff328a3f9d839412f6f619028821dcb45b84338f5d3a \
+    --hash=sha256:864883e3b52031840b8240283c0a3b4ba22315b588e7fe2876025e38194179fc
     # via pydantic-ai-slim
 google-api-core==2.43.0 \
     --hash=sha256:d67355a22d995a009b6c5ca98744ea35fbf4f9c2c006aa0588c0941d1ceb5216 \
