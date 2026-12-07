@@ -2214,9 +2214,9 @@ langgraph-sdk==0.4.5 \
     --hash=sha256:d49a98a2ee8e0c494b101a7caf8061c8b4b94d3ee5ada0ea2dbe50903a5487b1 \
     --hash=sha256:e03ef033a20d21288af496e9b6c08ae3afcc1b58dc5abcd37575bfd1a93045de
     # via langgraph
-langsmith==0.10.15 \
-    --hash=sha256:7afd7979a9cdf846a88c980e0a31ed518c33631d29e672adbfbb33446f3817cf \
-    --hash=sha256:eefc562b29eb642a635b459e5bb44ca574380d7f32fe840acf28cd603c168647
+langsmith==0.16.7 \
+    --hash=sha256:a2a2cb6765e5d6d119e964d3261698257070cf69184fee824465821873133d63 \
+    --hash=sha256:d19d15d41ce8335d4a3bafd9579f781989011aa92acac055fb65fc6c27deb661
     # via langchain-core
 lasio==0.32 \
     --hash=sha256:4c0daa5f99d99b505a62ce58144d2512944ac6ee8e620ab251109d8f2a6ca7f8
