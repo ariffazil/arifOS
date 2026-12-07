@@ -4,6 +4,30 @@ All notable changes to the arifOS constitutional kernel.
 
 ## [Unreleased]
 
+## [2026-12-08] CSI observability — scar → decision receipt
+
+### Added
+- `arifosmcp/runtime/scar_decision_receipt.py`: append-only, hash-chained receipt
+  recording `baseline_candidate → scars consulted → final_candidate → decision_effect`.
+  `decision_effect` is derived, never declared (`NONE_ADVISORY` /
+  `CONSTRAINT_ADDED` / `VERDICT_CHANGED`); fail-open; deduplicated by decision
+  identity so retries cannot inflate `CSI_D`.
+- `arif_judge` records the pair at the HIB precedent boundary — after deterministic
+  hard gates, before deliberation. Non-blocking; a missing receipt never blocks
+  adjudication.
+- `tests/runtime/test_scar_decision_receipt.py` (11 tests): derived effect, retry
+  dedupe, hash-chain verification, tamper detection, fail-open on unwritable path,
+  disabled-flag behaviour.
+
+### Changed
+- Version `1!2026.11.28` → `1!2026.12.08`.
+
+### Not proven
+- Production consequence inheritance remains `BUILT_UNPROVEN`: no sealed
+  `T_A → scar → T_B` pair with two resolvable receipts and an independent outcome
+  witness yet exists. `SPECIFIED ≠ UNIT_GREEN ≠ PRODUCTION_OBSERVED ≠
+  INDEPENDENTLY_RECONSTRUCTED`.
+
 ## [2026-10-22] External Footprint & Epistemic Demarcation
 
 ### Added
