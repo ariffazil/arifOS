@@ -239,7 +239,7 @@ yaml = ["pyyaml>=6.0.0"]
 api = [
     "fastapi>=0.136.1",
     "uvicorn[standard]>=0.49.0",
-    "python-multipart>=0.0.6",
+    "python-multipart>=0.0.34",
 ]
 postgres = ["asyncpg>=0.31.0"]
 litellm = ["litellm>=1.0.0"]
