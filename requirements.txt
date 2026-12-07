@@ -5498,9 +5498,9 @@ truststore==0.10.4 \
     # via
     #   httpcore2
     #   httpx2
-typeguard==4.6.0 \
-    --hash=sha256:79878165bb86f2cf5d41d159a0ff1792a796cf496882d2fe1b1c6c7049b9cdd7 \
-    --hash=sha256:e7414f09111317de3e335de92cd397c5c0ca00b1cc1676de12e1d444a79b3f21
+typeguard==4.6.1 \
+    --hash=sha256:aca1f365124873d5325b18aad1a3689d62f7184abe32d899413562cf51729d02 \
+    --hash=sha256:d94fd3552c5feb6bada6e8bb1167d9916c08d7442141aeb041b847ba9bd1afb1
     # via pandera
 typer==0.27.0 \
     --hash=sha256:629bd12ea5d13a17148125d9a264f949eb171fb3f120f9b04d85873cab054fa5 \
