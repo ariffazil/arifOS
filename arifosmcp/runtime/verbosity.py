@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from arifosmcp.runtime.envelope_compat import complete_envelope
+
 # Fields KEPT in minimal mode (required by audit spec + F11 audit + F2 truth).
 _MINIMAL_KEEP_TOP_LEVEL = {
     "status",
@@ -749,7 +751,14 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
             "next_safe_action": minimal.get("next_safe_action"),
             "full_attestation_resource": "arifos://init/agent_init",
         }
-        return _compact
+        # P0 (2026-12-07): the published outputSchema for arif_init REQUIRES
+        # result/meta/timestamp/nine_signal/reasons on top of status/tool.
+        # The compact payload above does not carry them, so schema-strict MCP
+        # clients rejected EVERY arif_init response ("'result' is a required
+        # property"). complete_envelope fills ONLY the absent contract keys —
+        # it never alters a field the producer emitted and never changes a
+        # verdict. Size stays inside the RSI F8 <= 2 KB budget.
+        return complete_envelope(_compact, mode="arif_init.compact")
 
     return minimal
 
