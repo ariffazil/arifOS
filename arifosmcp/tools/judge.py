@@ -1936,6 +1936,32 @@ async def arif_judge(
                 _query_text,
                 blast_radius or "L2_SYSTEM",
             )
+            # ── CSI OBSERVABILITY (2026-12-08) ──────────────────────────────
+            # Record baseline → scar → final so decision-change is measurable.
+            # The baseline is a pure function of pre-consultation inputs, so it
+            # is reconstructed faithfully here; scars are applied after it.
+            # Fail-open: a missing receipt must never block adjudication.
+            try:
+                from arifosmcp.runtime.scar_decision_receipt import (
+                    record_scar_consultation as _record_scar,
+                )
+
+                _scar_receipt = _record_scar(
+                    candidate=_query_text,
+                    matched_rules=_hib.get("matched_rules") or [],
+                    requested_capability=requested_capability,
+                    action_class=action_class or reversibility_level,
+                    blast_radius=blast_radius,
+                )
+                if _scar_receipt:
+                    logger.info(
+                        "scar-decision receipt %s effect=%s seq=%s",
+                        _scar_receipt.get("receipt_id"),
+                        _scar_receipt.get("decision_effect"),
+                        _scar_receipt.get("seq"),
+                    )
+            except Exception:
+                logger.exception("scar receipt failed (non-blocking)")
             if _hib.get("block_precedent"):
                 _precedent_advisory = _hib
                 logger.info(
