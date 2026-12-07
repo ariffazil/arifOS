@@ -775,7 +775,7 @@ requires-dist = [
     { name = "requests", specifier = ">=2.31.0" },
     { name = "rfc8785", specifier = ">=0.1.4" },
     { name = "rich", specifier = ">=15.0.0" },
-    { name = "riskfolio-lib", marker = "extra == 'wealth'", specifier = ">=7.3.0" },
+    { name = "riskfolio-lib", marker = "extra == 'wealth'", specifier = ">=7.4.1" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16.7" },
     { name = "scikit-learn", marker = "extra == 'geox'", specifier = ">=1.9.1" },
     { name = "scikit-learn", marker = "extra == 'ml'", specifier = ">=1.9.1" },
@@ -6130,11 +6130,11 @@ wheels = [
 
 [[package]]
 name = "pybind11"
-version = "3.0.4"
+version = "3.1.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/cc/f0/35145a3c3baffeef55d4b8324caa33abaa8fa56ab345ecd4b2211d09163e/pybind11-3.0.4.tar.gz", hash = "sha256:3286b59c8a774b9ee650169302dd5a4eedc30a8617905a0560dd8ee44775130c", size = 589533, upload-time = "2026-04-19T03:08:15.925Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/f3/95b0f40b31df41dbfe6bb0857419c9442c15839cbac4796f1c26ae0b6081/pybind11-3.1.0.tar.gz", hash = "sha256:a1cc06b524ab3edca51f8ad3895f9c4fa20b8b19283173dff4ae781449dc9639", size = 603746, upload-time = "2026-08-06T23:33:00.675Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/06/c3a23c9a0263b136c519f033a58d4641e73065fefc7754e9667ec206d992/pybind11-3.0.4-py3-none-any.whl", hash = "sha256:961720ee652da51d531b7b2451a6bd2bc042b0106e6d9baa48ecb7d58034ce63", size = 314166, upload-time = "2026-04-19T03:08:14.091Z" },
+    { url = "https://files.pythonhosted.org/packages/33/fd/8762f7ee3e4e4be6d1d846cffb4916dd9bb02b2f800d3603718a0efe494c/pybind11-3.1.0-py3-none-any.whl", hash = "sha256:b8488090f8acffbcb6b5d6a85571a6827a0a2981ffb75e5a0b27b87c4a6b7dd0", size = 319402, upload-time = "2026-08-06T23:32:59.047Z" },
 ]
 
 [[package]]
@@ -7242,7 +7242,7 @@ wheels = [
 
 [[package]]
 name = "riskfolio-lib"
-version = "7.3.0"
+version = "7.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "arch" },
@@ -7261,23 +7261,23 @@ dependencies = [
     { name = "vectorbt" },
     { name = "xlsxwriter" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/73/15/bde460cd3425b339c2d65576632e10e4c001e260d4e6b4d210373f4133cd/riskfolio_lib-7.3.0.tar.gz", hash = "sha256:73ab9400691e0ca4258ba1b3d4939018c67809955504807b0559904405246bdf", size = 4157437, upload-time = "2026-05-31T07:11:48.901Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ba/2d/cf620f30075cbabd5793a005fb3b7eb0512a7b33f89194439d3727265b79/riskfolio_lib-7.4.1.tar.gz", hash = "sha256:70e5265800ff4d7bcc32181dbfc0f19929fd9660722be3b45e17c5e8ba488140", size = 4039984, upload-time = "2026-11-04T16:16:58.978Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/5a/6cec4d48145af8579fe05cb813f803d07f4d95ed22ce9748d51f3abe4b54/riskfolio_lib-7.3.0-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:d605c215c496b1a513d47478621f75d07705b6959116a47495bdb4bda9b9036b", size = 492168, upload-time = "2026-05-31T07:11:30.575Z" },
-    { url = "https://files.pythonhosted.org/packages/83/4d/842f1ae0ef20e848c1985f9ae73af01231cfe780c701f17cd3501e221585/riskfolio_lib-7.3.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:98bbd58ade665a9a797a9dcf6f8713ea30fc22fc5e4da11bc6d2d31caaf79a1a", size = 327906, upload-time = "2026-05-31T07:11:31.756Z" },
-    { url = "https://files.pythonhosted.org/packages/a9/10/1e7e188c71a4a4070c80505e3a40e7d4786deb02e0c843cb919cc30d42e5/riskfolio_lib-7.3.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ec6c172bedf4935d237fbcdda259af4cc4469c5e550b55abfd95c915eb7e811a", size = 315715, upload-time = "2026-05-31T07:11:32.884Z" },
-    { url = "https://files.pythonhosted.org/packages/ac/80/3eb71701d2ad6ec925ade799b114777d4ce1e46e2ffed4a09aec7751fa8b/riskfolio_lib-7.3.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:aea873bf173e1dc30bf4899bc68c28a7ddec47aa1dfe0c5a3c32fd8beb4cdc9b", size = 334298, upload-time = "2026-05-31T07:11:34.012Z" },
-    { url = "https://files.pythonhosted.org/packages/29/a5/0b4c6323bf002338f9df576c695ee1654c4fe9b245309db088d7770edc51/riskfolio_lib-7.3.0-cp312-cp312-win_amd64.whl", hash = "sha256:0d11dfd7aff3ecccf6204638526372d93ffd9e3e569e6f2fb77b45ff2f5eb74b", size = 297063, upload-time = "2026-05-31T07:11:35.248Z" },
-    { url = "https://files.pythonhosted.org/packages/d5/51/4fbfe24be6a5910457083b1454ed3e459d80c6916b8f9289ef67f5f4a73d/riskfolio_lib-7.3.0-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:4def204855258aa05bd6dd97727969c4fb7bba1751c9d171b40246c360d03dd0", size = 492360, upload-time = "2026-05-31T07:11:36.476Z" },
-    { url = "https://files.pythonhosted.org/packages/b8/3d/2e204dba43cc1d8ef937a2eed7bddfe28dba01d445a2a345f8b6cf70a1b3/riskfolio_lib-7.3.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:8f4520b9d07f67295a4a957cd2db427e6eda5e0a61accbe9536f6aa625d136f0", size = 327988, upload-time = "2026-05-31T07:11:37.67Z" },
-    { url = "https://files.pythonhosted.org/packages/f7/25/2010825e270a5055dd161c02b04e5cb5b1484d194f3899860d965277ee0a/riskfolio_lib-7.3.0-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d2d13ad3119d52903c71fa2b56ef57088850f46e10be5e4eea39f1dbd460e12a", size = 315635, upload-time = "2026-05-31T07:11:38.928Z" },
-    { url = "https://files.pythonhosted.org/packages/64/e2/c56f6a26f83b01820fb463cb2e6a95ab54ce6841fee69fcc10d9d0860e57/riskfolio_lib-7.3.0-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7597e638b85d2352390717cc19de962b9193eb56914cc0983268da8c13122ef0", size = 334274, upload-time = "2026-05-31T07:11:39.957Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/73/2967412b928a4b102ace56a65fc9c2b9d77c5486d5162cdd9e07a02542fe/riskfolio_lib-7.3.0-cp313-cp313-win_amd64.whl", hash = "sha256:5640cb60953cde34b7afd7e7eb4348d29a2e11ca52a0e97e47c580d02a0c36bc", size = 297095, upload-time = "2026-05-31T07:11:41.283Z" },
-    { url = "https://files.pythonhosted.org/packages/75/31/b1678b2318e14d8b1863ccdb9da418bf6502ce8fb7c8a8fda12e5488b2dd/riskfolio_lib-7.3.0-cp314-cp314-macosx_10_13_universal2.whl", hash = "sha256:ecf02c4a56d5f04649a86508ec896c6af24747e3422f4413aad188707bf4ab69", size = 492984, upload-time = "2026-05-31T07:11:42.543Z" },
-    { url = "https://files.pythonhosted.org/packages/2f/e7/ac252fe888ba9a4fb36fd5109d65fff942c9a7637a4cdcdb8d1627f5128d/riskfolio_lib-7.3.0-cp314-cp314-macosx_10_13_x86_64.whl", hash = "sha256:bc841861a7f421e645e8f473e6c1ab5ade3e1d40c8d0d469512cb77f713168e3", size = 328204, upload-time = "2026-05-31T07:11:43.916Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/c5/b158d4ee52b54323b5e5a3e0028a160b2710d099b8bbc5ebc3e9143937d5/riskfolio_lib-7.3.0-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:494d9271560c81944d071822f835d78555f69c3d37be1a855045dfa1f2dc5efc", size = 315814, upload-time = "2026-05-31T07:11:44.947Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/c9/4e1eb83e8bc4f1436188030da4dae8ac12251a554e8ea2c4f294225d96bf/riskfolio_lib-7.3.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:175d49c0ac65a1de14e3c4fd755168c83a59dd56c8fa8942d881262e83a46d50", size = 334327, upload-time = "2026-05-31T07:11:46.34Z" },
-    { url = "https://files.pythonhosted.org/packages/fa/ed/989015eb926201752c105910f59aaec68aaf3423a906c17084ae73ff88a5/riskfolio_lib-7.3.0-cp314-cp314-win_amd64.whl", hash = "sha256:66e86764134073103120136763a20606642e5cabc6f71e72fe669fa4bb0835d0", size = 301237, upload-time = "2026-05-31T07:11:47.631Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/32/a471b9a4d5ef76544df1db22fc085ebba92133bc7810169066bc6448accb/riskfolio_lib-7.4.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:79e4c4ce4d937da6591af271ed2ee4c4576061a8c414b426b2e23824fd0c09ea", size = 434944, upload-time = "2026-11-04T16:16:27.661Z" },
+    { url = "https://files.pythonhosted.org/packages/26/e6/2507fe2a13efd41d01b3e02f9c3d2b6725a888c0e040395601c87ac1be5d/riskfolio_lib-7.4.1-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:8b7c74f36309abccf1e3375dcd6fcbe4b4c3508a7dea8815843c180d848a7341", size = 297804, upload-time = "2026-11-04T16:16:28.866Z" },
+    { url = "https://files.pythonhosted.org/packages/57/2f/432e53e4479671abc51efd8acb89cad9d2a8dad3c89559f5966305fa92d3/riskfolio_lib-7.4.1-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ad41567a06ef7ad9dec54579cee377a61f71acb12e9f63b3716a15baabab0565", size = 292932, upload-time = "2026-11-04T16:16:30.037Z" },
+    { url = "https://files.pythonhosted.org/packages/db/63/854e0bd9258cb282a3002ecdd32fdd06da6674e4a81ebfab6b2308207144/riskfolio_lib-7.4.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0ceab9522a0782dab643869e31db48ba6e28a8b524a063162fc5c48202d5c8b5", size = 305616, upload-time = "2026-11-04T16:16:31.23Z" },
+    { url = "https://files.pythonhosted.org/packages/02/7f/897822d04c994f758c691807b2bf7c24f50b2a4726c0fe54d8c8ea9f6eea/riskfolio_lib-7.4.1-cp312-cp312-win_amd64.whl", hash = "sha256:cdf413420173ab8e83f0d98887a3901dab5ed6bd2018be84f9e3c036caa27bcf", size = 463813, upload-time = "2026-11-04T16:16:32.37Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/e6/03169b725713ab0119d0daecba7b701040143dcbc7a0c83459bf670a81e5/riskfolio_lib-7.4.1-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:ab1b950677c14a0c3bc4cd4a3130c878a2ba9018ae42a8faa3543cac8950a797", size = 435004, upload-time = "2026-11-04T16:16:33.551Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/1a/4213d37fc945db03f5c2c889274f6b0111bb34659df5f3fcf9453f3e8cb2/riskfolio_lib-7.4.1-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:acf3285c4caa28905ae8196be6356804e400d566cc2f06de8230a5b3058aaade", size = 297815, upload-time = "2026-11-04T16:16:34.637Z" },
+    { url = "https://files.pythonhosted.org/packages/93/d6/fa3438ce5086057ca09db7d02659d9817510112cee70cae7d9b8c98ba44b/riskfolio_lib-7.4.1-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c12a6c5be3cc33c0523a06698216a5302e1413e3499b325c80f140378968591a", size = 292977, upload-time = "2026-11-04T16:16:35.88Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/d1/1111b6b098c130031b581aedee77ef0dde7c1a4fe7df793d152cc0730685/riskfolio_lib-7.4.1-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:c0376cc8fda262e5cda10db2fb6f1a9406c0e92c14c74c4c7c5ede36fb35e5fc", size = 305664, upload-time = "2026-11-04T16:16:37.155Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/56/c4913d7acebf38f3643920ff9fec8fd06b407255be0507a2c80c6198ce44/riskfolio_lib-7.4.1-cp313-cp313-win_amd64.whl", hash = "sha256:2e0c097951116f94d63f10888d5df76a6ef0d5044bd13d262f82eb844d7cee31", size = 463813, upload-time = "2026-11-04T16:16:38.511Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/1c/d42bd5a2e7324f32c7da577b4960fae2f60906597853f871fcc536588ec9/riskfolio_lib-7.4.1-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:430836138239258dc39079026d22ed2645eee4c2523a7614734c56a806fd37d7", size = 435392, upload-time = "2026-11-04T16:16:39.944Z" },
+    { url = "https://files.pythonhosted.org/packages/41/41/5ad654c05e025a2cb4ef46cb55c5270ef72594678255431115fc5d6d7185/riskfolio_lib-7.4.1-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:86c394a0ad10d8b52d3f21a687ca0b635d75c4ca1515da1212d289aad9b07dee", size = 298054, upload-time = "2026-11-04T16:16:44.424Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/19/bc42f6c27c67e65ae9bc9ae2ecd7a3f8b65bcee6dc402f18d93877b2b88a/riskfolio_lib-7.4.1-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:006521ae0c32e0671c8f253b2e8b7e38f0b37c895daaf5b037753a5c1ec9dc32", size = 293328, upload-time = "2026-11-04T16:16:46.904Z" },
+    { url = "https://files.pythonhosted.org/packages/43/5d/ebebca307240f55363b59e6bc577a5d0b183ba7ae353c24fecffe597ac57/riskfolio_lib-7.4.1-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:12d215596b791cb3dfc17a9d64efd5b1e60d8df70c01905d4886c3b7b893219a", size = 305876, upload-time = "2026-11-04T16:16:48.661Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/40/26eb158758b0dfabcaa76312150fd48b7bfd0c911490d8318c532712f1e0/riskfolio_lib-7.4.1-cp314-cp314-win_amd64.whl", hash = "sha256:cf8e030cdc90929a9dc0da4ade14bf2f0d21b8f486a6478abae3aa64300fea57", size = 473824, upload-time = "2026-11-04T16:16:50.451Z" },
 ]
 
 [[package]]
