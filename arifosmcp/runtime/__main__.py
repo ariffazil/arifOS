@@ -418,6 +418,39 @@ def _run_minimal_stdio_server() -> None:
 
     # Build spec lookup from canonical TOOLS tuple
     _spec_by_name = {spec.name: spec for spec in TOOLS}
+    # TDQS fix (2026-12-08): the public arif_* names are NOT in the legacy
+    # TOOLS tuple (which carries arifos_* names), so every public tool fell
+    # through to the hollow descriptor below -- description == name, zero
+    # parameters. That hollow stdio surface is exactly what Glama's server
+    # listing scores: TDQS C 2.5/5.0 across 6 tools, "Inputs: no named
+    # parameters". Resolve the canonical public specs first so stdio
+    # advertises the same definitions the HTTP wire advertises.
+    import contextlib as _contextlib
+
+    from .public_registry import public_tool_spec_by_name
+
+    with _contextlib.redirect_stdout(sys.stderr):
+        _public_spec_by_name = public_tool_spec_by_name()
+
+    # Annotations come from the FastMCP registry (the single owner — computed
+    # at @mcp.tool registration from the governance enums). Reading them back
+    # here keeps stdio in parity with the HTTP wire instead of declaring a
+    # second, drifting annotation table.
+    _annotations_by_name: dict[str, dict[str, Any]] = {}
+    try:
+        for _registered in _async_loop.run_until_complete(_mcp.list_tools()):
+            _ann = getattr(_registered, "annotations", None)
+            if _ann is None:
+                continue
+            _annotations_by_name[_registered.name] = {
+                "title": getattr(_ann, "title", None) or _registered.name,
+                "readOnlyHint": bool(getattr(_ann, "read_only_hint", False)),
+                "destructiveHint": bool(getattr(_ann, "destructive_hint", False)),
+                "idempotentHint": bool(getattr(_ann, "idempotent_hint", False)),
+                "openWorldHint": bool(getattr(_ann, "open_world_hint", False)),
+            }
+    except Exception as _exc:  # annotations are advisory; never block the wire
+        logging.getLogger("arifosmcp").warning(f"stdio: annotations unavailable: {_exc}")
 
     # ── Memory Janitor (Phoenix-72) ──────────────────────────────────────────
     try:
@@ -430,13 +463,20 @@ def _run_minimal_stdio_server() -> None:
         logging.getLogger("arifosmcp").warning(f"Failed to start Memory Janitor in stdio: {e}")
 
     def tool_descriptor(name: str) -> dict[str, Any]:
-        spec = _spec_by_name.get(name)
+        spec = _public_spec_by_name.get(name) or _spec_by_name.get(name)
         if spec is not None:
-            return {
+            descriptor: dict[str, Any] = {
                 "name": name,
                 "description": spec.description,
                 "inputSchema": spec.input_schema,
             }
+            output_schema = getattr(spec, "output_schema", None)
+            if output_schema:
+                descriptor["outputSchema"] = output_schema
+            _ann = _annotations_by_name.get(name)
+            if _ann:
+                descriptor["annotations"] = _ann
+            return descriptor
         return {
             "name": name,
             "description": name,
