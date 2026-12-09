@@ -181,6 +181,8 @@ CORE_NINE: list[str] = [
     "arif_seal",  # 999 — Append to VAULT999. Modes: seal, verify, ledger
 ]
 
+ANCILLARY_TOOLS: tuple[str, ...] = ("arif_report",)  # public, no stage
+
 CORE_NINE_WITH_ENGINE = {
     "arif_init": "arif_init (modes: init, light, resume, canary, preflight, triage)",
     "arif_observe": "arif_observe (modes: search, fetch, ingest, vitals, atlas)",

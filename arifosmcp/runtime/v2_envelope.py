@@ -500,6 +500,7 @@ CANONICAL_TOOL_NAMES = frozenset(
         "arif_judge",
         "arif_forge",
         "arif_seal",
+        "arif_report",
     }
 )
 

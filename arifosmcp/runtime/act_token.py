@@ -81,7 +81,7 @@ AUTHORITY_VERBS: dict[str, list[str]] = {
         "arif_judge",
         "arif_forge",
         "arif_seal",  # safe modes OBSERVE; mode=seal still L6 HOLD without FULL
-        "arif_stage",  # agents can PROPOSE, cannot COMMIT
+        "arif_report",  # agents can PROPOSE, cannot COMMIT
     ],
     "FULL": [
         "arif_init",
@@ -92,7 +92,7 @@ AUTHORITY_VERBS: dict[str, list[str]] = {
         "arif_judge",
         "arif_forge",
         "arif_seal",
-        "arif_stage",
+        "arif_report",
         "arif_commit",
     ],
     "SOVEREIGN": [
@@ -104,7 +104,7 @@ AUTHORITY_VERBS: dict[str, list[str]] = {
         "arif_judge",
         "arif_forge",
         "arif_seal",
-        "arif_stage",
+        "arif_report",
         "arif_commit",
     ],
     # T3 grant 2026-08-07 by 888 SOVEREIGN: SYSTEM_CRON_WRITE.

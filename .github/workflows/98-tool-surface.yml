@@ -1,0 +1,14 @@
+name: Tool surface parity
+on:
+  push:
+  pull_request:
+jobs:
+  surface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: One public tool list
+        run: python scripts/check_tool_surface.py
