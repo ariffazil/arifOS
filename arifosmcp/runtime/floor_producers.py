@@ -960,7 +960,10 @@ def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
         _seal_sig = _f6_maruah_seal_fallback(sources)
         if _seal_sig.get("status") == "FAIL":
             _seal_sig["origin"] = "seal_fallback:" + str(_seal_sig.get("origin"))
-        return _seal_sig
+            return _seal_sig
+        # RSI F9 (2026-12-06): non-failing seals fall through to the 6-meter
+        # F6 suite (evaluate_all) when live meters are available; if meters
+        # cannot be produced, lines below still fail closed to _f6_maruah_seal_fallback.
 
     # F13 GO 2026-11-18: the producer SELF-SERVES the live six meters when
     # the caller brings no meter bundle (the kernel health path passes only

@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from arifosmcp.core.enforcement.risk_classifier import classify_tool
+from arifosmcp.runtime.envelope_compat import complete_envelope
 from arifosmcp.runtime.fastmcp_version import IS_FASTMCP_3
 from arifosmcp.schemas.federation_envelope import (
     ActionClass,
@@ -273,6 +274,11 @@ def _unknown_parameter_rejection_result(*, tool_name: str, unknown: list[str]) -
             "tools/list for the accepted parameters."
         ),
     }
+    # P0 (2026-12-07): a rejection is still a tool response — it must satisfy
+    # the tool's published outputSchema (result/meta/timestamp/nine_signal/
+    # reasons). complete_envelope fills ONLY the absent contract keys; the
+    # rejection's own status/verdict/reasons are left exactly as written.
+    complete_envelope(envelope, mode="ingress.unknown_parameter")
     return ToolResult(
         is_error=True,
         content=[TextContent(type="text", text=json.dumps(envelope, default=str))],

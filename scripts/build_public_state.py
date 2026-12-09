@@ -1776,8 +1776,20 @@ def collect_extras() -> dict[str, Any]:
         # bare verdict/quotient keys never existed — schema drift found
         # 2026-09-28 (ariflow_fq rendered None despite a live daemon).
         extras["ariflow_fq_quotient"] = fq.get("quotient")
-        extras["ariflow_fq_verdict"] = fq.get("verdict") or fq.get("legacy_verdict")
-        extras["ariflow_fq_diagnosis"] = fq.get("diagnosis") or fq.get("legacy_diagnosis")
+        # 2026-11-30 FI-003 F2 — the daemon's SANCTIONED health indicator is the
+        # TOP-LEVEL vector constellation (`verdict`, a sibling of `fq`), not a key
+        # inside `fq`; the payload's own fq.scalar_fq_note says the scalar is
+        # deprecated. `fq["verdict"]` never resolves, so the old fallback published
+        # the volatile legacy_verdict (measured flip FOSSILIZED->OPTIMAL in 5 min).
+        _flow = flow.get("data", {}) or {}
+        extras["ariflow_fq_verdict"] = _flow.get("verdict") or fq.get("legacy_verdict")
+        extras["ariflow_fq_verdict_legacy"] = fq.get("legacy_verdict")
+        extras["ariflow_fq_verdict_basis"] = (
+            "top-level vector constellation"
+            if _flow.get("verdict")
+            else "DEPRECATED fq.legacy_verdict"
+        )
+        extras["ariflow_fq_diagnosis"] = _flow.get("diagnosis") or fq.get("legacy_diagnosis")
         extras["ariflow_execute_count"] = fq.get("execute_count")
         extras["ariflow_verify_count"] = fq.get("verify_count")
         extras["ariflow_receipts"] = flow.get("data", {}).get("receipts")
@@ -1803,8 +1815,30 @@ def collect_extras() -> dict[str, Any]:
             _q = _v.get("quotient")
             if _q is None:
                 _why.append(f"{_a}: tiada kaunter semasa")
-            else:
-                _why.append(f"{_a}: FQ {float(_q):.2f} vs paras {_v.get('fq_required')}")
+                continue
+            # 2026-11-30 FI-003 F2 — `held` is set by the throttle /
+            # verification-dominance path, NOT by quotient-vs-threshold. A live
+            # record read held=true, quotient=11.5, fq_required=0.5, throttled=true,
+            # diagnosis="VERIFICATION DOMINANCE" — so "FQ 11.50 vs paras 0.5"
+            # asserted a violation its own number contradicted. Publish the real
+            # basis; claim the quotient gate only when it actually fails.
+            _basis = []
+            if _v.get("verdict"):
+                _basis.append(f"verdict={_v.get('verdict')}")
+            if _v.get("diagnosis"):
+                _basis.append(f"diagnosis={_v.get('diagnosis')}")
+            if _v.get("throttled"):
+                _basis.append("throttled=true")
+            if _v.get("consecutive_exec_no_verify"):
+                _basis.append(f"exec_since_verify={_v.get('consecutive_exec_no_verify')}")
+            try:
+                if _v.get("fq_required") is not None and float(_q) < float(_v.get("fq_required")):
+                    _basis.append(f"FQ {float(_q):.2f} < paras {_v.get('fq_required')}")
+            except (TypeError, ValueError):
+                pass
+            _why.append(
+                f"{_a}: " + (" · ".join(_basis) if _basis else "held (basis tiada dalam payload)")
+            )
         extras["fleet_held_reason"] = "; ".join(_why) if _why else None
 
     # ── Organ identity hashes: arifOS, GEOX, WEALTH, WELL, A-FORGE, AAA, arifFLOW

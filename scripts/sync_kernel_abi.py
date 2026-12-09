@@ -83,6 +83,28 @@ def _smithery(server: dict[str, object]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _fastmcp_annotations() -> dict[str, dict[str, object]]:
+    """Read the annotations FastMCP registered — the single owner of them."""
+    import asyncio
+
+    from arifosmcp.runtime.server import create_aaa_mcp_server
+
+    mcp = create_aaa_mcp_server()
+    out: dict[str, dict[str, object]] = {}
+    for tool in asyncio.run(mcp.list_tools()):
+        ann = getattr(tool, "annotations", None)
+        if ann is None:
+            continue
+        out[tool.name] = {
+            "title": getattr(ann, "title", None) or tool.name,
+            "readOnlyHint": bool(getattr(ann, "read_only_hint", False)),
+            "destructiveHint": bool(getattr(ann, "destructive_hint", False)),
+            "idempotentHint": bool(getattr(ann, "idempotent_hint", False)),
+            "openWorldHint": bool(getattr(ann, "open_world_hint", False)),
+        }
+    return out
+
+
 def _docs() -> str:
     capabilities = capability_registry()["capabilities"]
     rows = [
@@ -140,6 +162,33 @@ def expected_files() -> dict[Path, str]:
         for item in capability_registry()["capabilities"]
         if item["capability_id"] in selected
     ]
+    # TDQS fix (2026-12-08): publish FULL tool definitions, not bare contracts.
+    # The card previously carried name/capability_id/version/semantic_hash only
+    # -- no description, no inputSchema -- so any registry that scores this
+    # artifact read six nameless, parameterless tools and graded the server
+    # TDQS C 2.5/5.0 ("Inputs: no named parameters"). Merge the runtime's full
+    # specs with the capability linkage so the card says what the wire says.
+    _contract_by_name = {c["name"]: c for c in tool_contracts}
+    _annotations_by_name = _fastmcp_annotations()
+    card_tools: list[dict[str, object]] = []
+    for _tool in runtime["tools"]:
+        _entry: dict[str, object] = {
+            "name": _tool["name"],
+            "description": _tool["description"],
+            "inputSchema": _tool["inputSchema"],
+        }
+        if _tool.get("outputSchema"):
+            _entry["outputSchema"] = _tool["outputSchema"]
+        _ann = _annotations_by_name.get(_tool["name"])
+        if _ann:
+            _entry["annotations"] = _ann
+        _contract = _contract_by_name.get(_tool["name"])
+        if _contract:
+            _entry["capability_id"] = _contract["capability_id"]
+            _entry["version"] = _contract["version"]
+            _entry["semantic_hash"] = _contract["semantic_hash"]
+        card_tools.append(_entry)
+
     server = {
         "$schema": "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
         "version": capability_registry()["abi_version"],
@@ -156,8 +205,8 @@ def expected_files() -> dict[Path, str]:
             "version": capability_registry()["abi_version"],
             "capability_count": len(capability_ids()),
         },
-        "tools": tool_contracts,
-        "tool_count": len(tool_contracts),
+        "tools": card_tools,
+        "tool_count": len(card_tools),
         "homepage": runtime["homepage"],
         "source_of_truth": "arifosmcp/abi/capability_registry.json",
     }
@@ -169,7 +218,7 @@ def expected_files() -> dict[Path, str]:
         "server_info": {"name": "arifOS MCP", "description": server["description"]},
         "canonical_discovery": {"endpoint": runtime["serverUrl"], "transport": "streamable-http"},
         "kernel_abi": server["kernel_abi"],
-        "tools": tool_contracts,
+        "tools": card_tools,
     }
     return {
         ROOT / "static/.well-known/mcp/server.json": _json(server),

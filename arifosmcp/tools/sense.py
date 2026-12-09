@@ -728,6 +728,33 @@ def arif_observe(
         """Placeholder — rasa injection is done by the wiring wrapper."""
         return result
 
+    # ── PRINCIPAL DOCUMENT MODES (F13 ticket 2026-11-29 · H1 read horizon) ──
+    # A second human grants one local folder; her session reads it under a
+    # read-only lease and every answer carries a verifiable citation. Authority
+    # lives in runtime/principal_grants.py (root CLI issues, kernel only reads).
+    if mode in ("principal_read", "principal_list"):
+        from arifosmcp.tools import principal_documents as _pdoc
+
+        _cap = _pdoc.session_capability(
+            auth,
+            session_id=session_id,
+            session_token=session_token or _standing_token,
+        )
+        _out = _pdoc.principal_observe(mode=mode, uri=uri, cap=_cap)
+        if _out.get("status") in ("ok", "degraded"):
+            return _ok("arif_observe", _out)
+        _denied = _hold(
+            "arif_observe",
+            f"{mode}: {_out.get('reason', 'denied')}",
+            ["L11", "L13"],
+            session_id=session_id,
+        )
+        if isinstance(_denied, dict):
+            _denied.setdefault("meta", {})
+            if isinstance(_denied.get("meta"), dict):
+                _denied["meta"]["principal_receipt"] = _out.get("receipt")
+        return _denied
+
     # ── RESOURCE BRIDGE MODES (F13 2026-10-29: absorbed the read_resource /
     # search_resources wire tools — see runtime/public_surface.py) ──────────
     if mode in ("resource_read", "resource_search"):

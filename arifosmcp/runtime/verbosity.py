@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from arifosmcp.runtime.envelope_compat import complete_envelope
+
 # Fields KEPT in minimal mode (required by audit spec + F11 audit + F2 truth).
 _MINIMAL_KEEP_TOP_LEVEL = {
     "status",
@@ -707,6 +709,56 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
                 meta_dict["sesat_code"] = str(_se["failure_code"])
 
         meta_dict.pop("session_notice", None)
+
+    # RSI F8 (2026-12-06): arif_init verbosity=minimal must stay genuinely compact (<=2 KB)
+    # without stripping any F11 audit or authority truth anchor. Full attestation lives at
+    # arifos://init/agent_init.
+    if minimal.get("tool") == "arif_init":
+        _res_in = minimal.get("result") if isinstance(minimal.get("result"), dict) else {}
+        _sr_in = _res_in.get("software_release") if isinstance(_res_in.get("software_release"), dict) else (
+            response.get("software_release") if isinstance(response.get("software_release"), dict) else {}
+        )
+        _vs_in = _res_in.get("vps_snapshot") if isinstance(_res_in.get("vps_snapshot"), dict) else (
+            response.get("vps_snapshot") if isinstance(response.get("vps_snapshot"), dict) else {}
+        )
+        _sub_in = minimal.get("substrate") if isinstance(minimal.get("substrate"), dict) else {}
+        _compact = {
+            "status": minimal.get("status", "OK"),
+            "tool": "arif_init",
+            "verdict": minimal.get("verdict"),
+            "effective_verdict": minimal.get("effective_verdict"),
+            "session_id": minimal.get("session_id"),
+            "session_token": minimal.get("session_token"),
+            "actor": minimal.get("actor"),
+            "actor_id": minimal.get("actor_id"),
+            "actor_verified": minimal.get("actor_verified"),
+            "autonomy_band": minimal.get("autonomy_band"),
+            "authority": minimal.get("authority"),
+            "allowed_next_verbs": minimal.get("allowed_next_verbs") or _res_in.get("allowed_next_verbs"),
+            "mutation_allowed": minimal.get("mutation_allowed", False),
+            "seal_allowed": minimal.get("seal_allowed", False),
+            "substrate_state": _sub_in.get("state") or _res_in.get("substrate_state") or "UNKNOWN",
+            "federation_consensus": _vs_in.get("federation_consensus"),
+            "drift": {
+                "deployment_drift": _sr_in.get("drift"),
+                "repo_head_in_sync": _sr_in.get("repo_head_in_sync"),
+                "deployed_commit": _sr_in.get("deployed_commit"),
+            },
+            "delta_S": minimal.get("delta_S"),
+            "call_hash": minimal.get("call_hash"),
+            "trace_id": minimal.get("trace_id"),
+            "signature": minimal.get("signature"),
+            "next_safe_action": minimal.get("next_safe_action"),
+            "full_attestation_resource": "arifos://init/agent_init",
+        }
+        # P0 (2026-12-07): the published outputSchema for arif_init REQUIRES
+        # result/meta/timestamp/nine_signal/reasons on top of status/tool.
+        # The compact payload above does not carry them, so schema-strict MCP
+        # clients rejected EVERY arif_init response ("'result' is a required
+        # property"). complete_envelope fills ONLY the absent contract keys —
+        # it never alters a field the producer emitted and never changes a
+        # verdict. Size stays inside the RSI F8 <= 2 KB budget.
+        return complete_envelope(_compact, mode="arif_init.compact")
 
     return minimal
 

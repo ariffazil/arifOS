@@ -1461,6 +1461,24 @@ TOOL_PURPOSE_CONTRACTS: dict[str, dict[str, Any]] = {
         "decision_thresholds": DECISION_THRESHOLDS,
         "next_safe_action_default": "File with mode=report, or read peers with mode=inbox. Escalation is withheld unless verified or quorum-acked.",
     },
+    "kernel.judge": {
+        "known": True,
+        "purpose": "Final constitutional arbitration (888). Canonical alias of arif_judge rendering SEAL / HOLD / VOID / SABAR verdicts.",
+        "use_when": [
+            "After a complete observe -> think -> critique pipeline",
+            "Any action that has consequence, blast radius, or irreversibility",
+        ],
+        "do_not_use_when": ["No prior evidence + critique collected"],
+        "authority_level": "constitutional_judge",
+        "side_effect": "read_only_verdict",
+        "blast_radius": "low",
+        "requires_human_confirmation": False,
+        "output_type": "constitutional_verdict",
+        "evidence_required": True,
+        "agency_level": "L3_JUDGE",
+        "decision_thresholds": DECISION_THRESHOLDS,
+        "next_safe_action_default": "Inspect verdict and four_plane.action_disposition before proceeding.",
+    },
     # Default fallbacks for other tools
     "_default": {
         "purpose": "Tool purpose not yet declared in constitutional contract. Treat conservatively.",
@@ -11126,6 +11144,16 @@ def _arif_session_init(
     auth_context: dict[str, Any] | None = None,
     #   T3 grant 2026-08-07 by 888 SOVEREIGN: DPoP+registry promotion channel.
     #   Caller-supplied; cross-checked against DID registry before elevation.
+    # ── P0 MULTI-TENANT capability secret (H1 wire fix 2026-11-29) ─────────
+    #   A client presents ITS OWN tenant_id — a capability secret minted by the
+    #   root CLI, never by a model — which scopes memory compartments and is the
+    #   only key a principal read-grant matches on. Declared explicitly because
+    #   the catch-all below REFUSES unknown parameters: before this, the field
+    #   was unreachable over MCP and the 2026-07-29 P0 multi-tenant binding was
+    #   dead code on the wire (proved 2026-11-29: status=error / "unknown
+    #   parameter(s): tenant_id"). Binding an unrelated tenant_id grants nothing:
+    #   grants additionally require installation_id + a root-issued grant row.
+    tenant_id: str | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """
@@ -11163,6 +11191,8 @@ def _arif_session_init(
       declared_model_key — Optional model key (provider/family/variant) for registry binding.
       actor_signature   — Ed25519/ES256 signature over (session_id + constitution_hash + nonce)
       nonce             — Unique nonce to prevent replay attacks (recommended; required for high-security)
+      tenant_id         — Caller's own capability secret (P0 MULTI-TENANT + H1 grant key). Bind at init;
+                        a principal read-grant matches on this value plus this machine's installation_id.
       counterparty      — Counterparty type, id, display, verification status, principal (Phase 2)
       context           — Timezone, spatial context, host_id, inside/outside, memory window (Phase 2)
       evidence          — Evidence mode, Gödel lock, OBS/DER/INT/SPEC policy, uncertainty requirement (Phase 2)
@@ -11264,6 +11294,10 @@ def _arif_session_init(
                 # External-agent token (2026-11-16): forwarded to the canonical
                 # delegate so the card ceiling/allowed_tools bind at birth.
                 agent_token=agent_token,
+                # P0 MULTI-TENANT / H1 capability secret (2026-11-29): forward the
+                # client's tenant so the session RECORD carries it. Before this
+                # line the value died at this hop even when the caller sent it.
+                tenant_id=tenant_id,
             )
             # Delegate returns a Pydantic SessionManifest; callers expect a dict.
             _result_dict = (
@@ -11622,6 +11656,8 @@ def _arif_session_init(
                 # RC1 fix 2026-11-03 (FI-008, ruling 'A'): same forward on the
                 # defensive fallback lane — no silent policy drop here either.
                 agent_policy=agent_policy,
+                # P0 MULTI-TENANT / H1 (2026-11-29): same forward on the fallback.
+                tenant_id=tenant_id,
             )
             # Delegate returns a Pydantic SessionManifest; callers expect a dict.
             # Inject ATLAS333 onto the Pydantic model BEFORE dump so it survives.
@@ -23063,10 +23099,56 @@ def _arif_vault_seal(
         )
     if mode == "audit":
         _ensure_vault_loaded()  # P0-FIX-1
+        _audit_vault_path = _get_vault_file_path()
+        _disk_entries = None
+        try:
+            if os.path.isfile(_audit_vault_path):
+                with open(_audit_vault_path, encoding="utf-8") as _af:
+                    _disk_entries = sum(1 for _l in _af if _l.strip())
+        except Exception:
+            _disk_entries = None
+        _chain_valid = None
+        _first_break_idx = None
+        _broken_links = None
+        _last_hash = None
+        _canonical_entries = None
+        try:
+            from arifosmcp.runtime.canonical_vault_chain import verify_chain as _vc_audit
+
+            _vr = _vc_audit(scope="canonical")
+            if _vr is not None:
+                _get = (lambda k, d=None: _vr.get(k, d)) if isinstance(_vr, dict) else (lambda k, d=None: getattr(_vr, k, d))
+                _chain_valid = bool(_get("verified", False))
+                _gaps = _get("gaps", [])
+                _broken_links = len(_gaps) if isinstance(_gaps, list) else int(_gaps or 0)
+                if isinstance(_gaps, list) and _gaps:
+                    _g0 = _gaps[0]
+                    _first_break_idx = (_g0.get("index") if isinstance(_g0, dict) else getattr(_g0, "line_no", getattr(_g0, "seq", 0)))
+                elif _broken_links > 0:
+                    _first_break_idx = 0
+                _last_hash = _get("head_hash") or _get("last_hash") or _get("tail_hash")
+                _canonical_entries = _get("canonical_entries") or _get("entries")
+        except Exception as _vc_err:
+            logger.debug("arif_seal mode=audit verify_chain soft-fail: %s", _vc_err)
+        if _last_hash is None and _VAULT_LEDGER:
+            _last_row = _VAULT_LEDGER[-1]
+            if isinstance(_last_row, dict):
+                _last_hash = _last_row.get("hash") or _last_row.get("entry_hash") or _last_row.get("seal_hash")
         return _inject_nine_signal(
             SealOutput(
                 status="OK",
-                result={"entries": len(_VAULT_LEDGER), "last_audit": _now()},
+                result={
+                    "entries": _disk_entries if _disk_entries is not None else len(_VAULT_LEDGER),
+                    "disk_entries": _disk_entries,
+                    "ephemeral_ram_entries": max(0, len(_VAULT_LEDGER) - _disk_entries) if _disk_entries is not None else 0,
+                    "vault_file": _audit_vault_path,
+                    "canonical_entries": _canonical_entries,
+                    "chain_valid": _chain_valid,
+                    "first_break_index": _first_break_idx,
+                    "broken_links": _broken_links,
+                    "last_hash": _last_hash,
+                    "last_audit": _now(),
+                },
                 ledger_size=len(_VAULT_LEDGER),
                 irreversibility_bond=IrreversibilityBond(
                     level=IrreversibilityLevel.REVERSIBLE,

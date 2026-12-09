@@ -231,6 +231,25 @@ def _route_intent_to_organ(intent: str, explicit_organ: str | None = None) -> st
     if any(_token_in(w, intent_lower) for w in _HUMAN_REALITY):
         return "well"
 
+    # Explicit organ name in intent outranks generic keyword triggers (RSI F4 2026-12-06).
+    # Choose the earliest explicitly-named organ when it appears as the subject
+    # (e.g., "check WELL machine health and latency drift on GEOX and A-FORGE" -> well).
+    import re as _re_org
+    _explicit_organ_hits: list[tuple[int, str]] = []
+    for _pat, _org_name in (
+        (r"\bwell\b(?!\s+log\b)", "well"),
+        (r"\bgeox\b", "geox"),
+        (r"\bwealth\b", "wealth"),
+        (r"\bhermes\b", "hermes"),
+        (r"\ba-?forge\b", "a_forge"),
+    ):
+        _m = _re_org.search(_pat, intent_lower)
+        if _m:
+            _explicit_organ_hits.append((_m.start(), _org_name))
+    if _explicit_organ_hits:
+        _explicit_organ_hits.sort(key=lambda x: x[0])
+        return _explicit_organ_hits[0][1]
+
     # Multi-domain collision (≥3 distinct domains) → arifOS, not random winner.
     # Catches garbage soup like "money geology well fatigue deploy".
     _GEO_MARKERS = (
@@ -750,6 +769,27 @@ def arif_route(
     port = organ_config.get("port", 0)
     tool_prefix = organ_config.get("tool_prefix", "")
 
+    _base_rconf = 0.99 if mission_id else (0.95 if organ else 0.85)
+    _m_conf = (mission_payload or {}).get("confidence") if isinstance(mission_payload, dict) else None
+    if isinstance(_m_conf, (int, float)) and not mission_id and not organ:
+        _eff_rconf = round(min(_base_rconf, float(_m_conf)), 4)
+    else:
+        _eff_rconf = _base_rconf
+    _route_status = "ambiguous" if (_eff_rconf < 0.5 and not mission_id and not organ) else "routed"
+    _top_candidates: list[str] = [target_organ.upper()]
+    if _route_status == "ambiguous":
+        import re as _re_cand
+        for _pat_c, _org_c in (
+            (r"\bwell\b(?!\s+log\b)", "WELL"),
+            (r"\bgeox\b", "GEOX"),
+            (r"\bwealth\b", "WEALTH"),
+            (r"\bhermes\b", "HERMES"),
+            (r"\ba-?forge\b", "A_FORGE"),
+        ):
+            if _re_cand.search(_pat_c, intent.lower()) and _org_c not in _top_candidates:
+                _top_candidates.append(_org_c)
+        _top_candidates = _top_candidates[:2]
+
     routing = {
         "intent": intent,
         "mission_id": (mission_payload or {}).get("mission_id") or mission_id,
@@ -757,8 +797,11 @@ def arif_route(
         "port": port,
         "tool_prefix": tool_prefix,
         "organ_tool": organ_tool,
-        "status": "routed",
-        "routing_rule": "mission_id" if mission_id else "intent_map",
+        "status": _route_status,
+        "routing_confidence": _eff_rconf,
+        "mission_confidence": _m_conf,
+        "top_candidates": _top_candidates,
+        "routing_rule": "mission_id" if mission_id else ("explicit_organ" if organ else "intent_map"),
         # TIME INVARIANT: source_of_truth chain — tracks provenance of this
         # routing decision. When bridged to an organ, the organ receives this
         # chain so it knows where the request originated and with what context.
@@ -767,7 +810,7 @@ def arif_route(
             "actor_id": actor_id,
             "session_id": session_id,
             "timestamp": __import__("time").time(),
-            "routing_confidence": 0.99 if mission_id else (0.95 if organ else 0.85),
+            "routing_confidence": _eff_rconf,
             "chain": [
                 {"step": "intent_received", "timestamp": __import__("time").time()},
                 {

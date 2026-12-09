@@ -1407,21 +1407,59 @@ def _score_admits(r: dict) -> bool:
     return isinstance(s, (int, float)) and s >= _MEMORY_MIN_SCORE
 
 
+def _memory_rejection_cause(r: dict) -> str:
+    """Why ONE candidate failed the admit gate — same order as the gate itself
+    (`content.strip() and _score_admits(r)`): text that cannot be read is
+    unusable whatever its score, so content is judged first."""
+    if not _memory_content_str(r.get("content", "")).strip():
+        return "empty_content"
+    s = r.get("score")
+    if not isinstance(s, (int, float)):
+        return "score_unavailable"
+    if s < _MEMORY_MIN_SCORE:
+        return "below_floor"
+    return "admitted"
+
+
+_MEMORY_NOT_FOUND_REASON = {
+    "below_floor": "NO_HITS_ABOVE_THRESHOLD",
+    "empty_content": "EMPTY_CONTENT",
+    "score_unavailable": "SCORE_UNAVAILABLE",
+}
+
+
 def _memory_not_found_payload(query: str, candidates: list[dict], backend: str, note: str) -> dict:
     """Honest not-found envelope (F2/F4/F9): distinguish WHY nothing was admitted.
 
-    Taxonomy (888 audit 2026-09-05):
-      NO_VECTOR_HITS        — backend returned zero candidates
-      SCORE_UNAVAILABLE     — candidates exist but retrieval signal missing (fail closed)
-      NO_HITS_ABOVE_THRESHOLD — candidates + scores exist, all below policy floor
+    Taxonomy (888 audit 2026-09-05; EMPTY_CONTENT added 2026-12-05):
+      NO_VECTOR_HITS          — backend returned zero candidates
+      SCORE_UNAVAILABLE       — candidates exist, none carries a retrieval signal (fail closed)
+      EMPTY_CONTENT           — the best-scored candidate passed the floor but has no readable text
+      NO_HITS_ABOVE_THRESHOLD — the best-scored candidate has text but sits below the policy floor
+
+    `reason` follows the best-scored candidate; `dropped` counts every cause.
+    FIX 2026-12-05 (FI-008): the old rule keyed on scores only, so empty-content
+    drops were reported as a floor miss — 116 of 116 such telemetry records had
+    top_score >= floor (none was below it).
     """
     scores = [c.get("score") for c in candidates if isinstance(c.get("score"), (int, float))]
+    dropped = {"below_floor": 0, "empty_content": 0, "score_unavailable": 0}
+    for c in candidates:
+        cause = _memory_rejection_cause(c)
+        if cause in dropped:
+            dropped[cause] += 1
     if not candidates:
         reason = "NO_VECTOR_HITS"
-    elif any(c.get("score") is None for c in candidates):
+    elif not scores:
         reason = "SCORE_UNAVAILABLE"
     else:
-        reason = "NO_HITS_ABOVE_THRESHOLD"
+        best = max(
+            (c for c in candidates if isinstance(c.get("score"), (int, float))),
+            key=lambda c: c["score"],
+        )
+        reason = _MEMORY_NOT_FOUND_REASON.get(
+            _memory_rejection_cause(best), "NO_HITS_ABOVE_THRESHOLD"
+        )
     return {
         "results": [],
         "count": 0,
@@ -1432,6 +1470,16 @@ def _memory_not_found_payload(query: str, candidates: list[dict], backend: str, 
         "candidate_count": len(candidates),
         "threshold": _MEMORY_MIN_SCORE,
         "top_score_raw": max(scores) if scores else None,
+        "dropped": dropped,
+        "admit_rule": f"score >= {_MEMORY_MIN_SCORE} AND content non-empty",
+        "score_metric": next(
+            (
+                c["metadata"]["score_metric"]
+                for c in candidates
+                if isinstance(c.get("metadata"), dict) and c["metadata"].get("score_metric")
+            ),
+            None,
+        ),
         "content_coerced_count": sum(1 for c in candidates if c.get("content_coerced")),
         "note": note,
     }

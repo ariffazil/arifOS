@@ -17,38 +17,2362 @@
   },
   "tools": [
     {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "000 Init · Kernel Session"
+      },
       "capability_id": "session.bind",
+      "description": "Ignite or resume a governed session. Returns session_id and session_token required for subsequent operations. Modes: init (default new session), preflight (inspect existing session state), resume (continue active session), validate (re-check credentials), canary (transport probe), triage (read session state), epoch_open/epoch_seal (bracket a long working window), light (minimal session), opt_out (privacy opt-out). Outputs: session credentials and allowed next tools. To END a governed session, call arif_seal(mode=session_close) — session closure is a ledger event, not an init mode.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ack_irreversible": {
+            "default": false,
+            "description": "Set true to acknowledge that session records are permanent audit artifacts and cannot be deleted afterwards.",
+            "type": "boolean"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+          },
+          "actor_signature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cryptographic signature over the request, if your agent holds a key — proves the call genuinely came from actor_id. Omit if you have no key."
+          },
+          "agent_policy": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON constraints on your own behavior, e.g. {\"autonomy\": \"reversible_only\", \"forbidden\": [\"git push\"]}."
+          },
+          "agent_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON object of background facts to bind into the session, e.g. {\"repo\": \"arifOS\", \"task\": \"fix-tests\"}."
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON list of facts you have already verified, e.g. [{\"fact\": \"pytest 299 passed\", \"source\": \"CI run\"}] — carried into the session record. Also accepts a single object."
+          },
+          "intent": {
+            "description": "Required. Plain-language statement of what this session is for, e.g. 'repair the failing MCP tests'. A session without a stated purpose is refused (F1 Amanah). Recorded for audit.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "mode": {
+            "default": "init",
+            "description": "What to do: 'init' (default) starts a new governed session; 'preflight' checks an existing session's state without creating one; 'resume' re-attaches to the session in session_id; 'validate' re-checks credentials; 'canary' is a transport probe; 'triage' (session health preflight — inspects active session state, holds, and next safe kernel verb; distinct from arif_route's task intent ranking); 'epoch_open'/'epoch_seal' bracket a long working window; 'light' is a minimal session; 'opt_out' records a privacy opt-out.",
+            "enum": [
+              "init",
+              "light",
+              "resume",
+              "validate",
+              "canary",
+              "preflight",
+              "triage",
+              "epoch_open",
+              "epoch_seal",
+              "opt_out",
+              "opt_out_profiling",
+              "challenge"
+            ],
+            "type": "string"
+          },
+          "nonce": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One-time random string (e.g. a UUID) making this request unique; protects against replay of the same call."
+          },
+          "requested_authority": {
+            "default": "OBSERVE_ONLY",
+            "description": "The highest class of action you may take: 'OBSERVE_ONLY' (read-only, default) or a higher governed class granted by your policy.",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "tooling": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON list of the tools you can use, e.g. [\"Bash\", \"Read\"] — lets the kernel scope what it will permit you. Also accepts an object like {\"requested_capabilities\": [...]}."
+          },
+          "verbosity": {
+            "default": "minimal",
+            "description": "How detailed responses should be: 'minimal' (default), 'standard', or 'full'.",
+            "enum": [
+              "minimal",
+              "standard",
+              "full"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent"
+        ],
+        "type": "object"
+      },
       "name": "arif_init",
+      "outputSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_S": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "nine_signal": {
+            "additionalProperties": true,
+            "properties": {
+              "delta": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "omega": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "psi": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "output_policy": {
+            "type": "string"
+          },
+          "philosophical_anchor": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "properties": {
+              "allowed_next_tools": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "constitution_hash": {
+                "type": "string"
+              },
+              "invariants_hash": {
+                "type": "string"
+              },
+              "nine_signal": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "omega_0": {
+                "type": "number"
+              },
+              "reasons": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "session_id": {
+                "type": "string"
+              },
+              "verdict": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_progression": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "current_stage": {
+                    "type": "string"
+                  },
+                  "next_prompt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_stage": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_tool": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "tool": {
+            "const": "arif_init"
+          }
+        },
+        "required": [
+          "status",
+          "tool",
+          "result",
+          "meta",
+          "timestamp",
+          "nine_signal",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "semantic_hash": "sha256:2a947992f413a8c969df2383c230f665c374f761de7618f5cf8f7a0e4299a5a5",
       "version": "1.0.0"
     },
     {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true,
+        "title": "111 Observe · Sense Reality"
+      },
       "capability_id": "reality.observe",
+      "description": "Sense reality into sourced evidence — gather external facts with provenance, the kernel's sensing verb. Run it before arif_think or arif_judge so decisions rest on sourced facts. Modes: search (web/literature query, default), fetch (one URL with provenance), hybrid_discovery (combine sources), ingest (absorb a document), compass/atlas (guided navigation), entropy_dS (measure system change), vitals (kernel machine telemetry), resource_read (read a registered arifos:// resource), resource_search (list registered resources), principal_read (read one document inside a principal's own folder under an explicit read-only grant, with a verifiable citation), principal_list (list the files in that folder). Use for fresh external facts or live system state; NOT for registered arifos:// resource), resource_search (list registered resources). Use for fresh external facts or live system state; NOT for stored institutional knowledge (arif_memory recall) or organ dispatch (arif_route). Read-only and idempotent — writes nothing; every result carries source attribution and an epistemic tag (OBS/DER/INT). Requires a valid arif_init session; unauthenticated calls are refused. Outputs: structured facts with provenance and uncertainty labels.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+          },
+          "layers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Restrict where to look, e.g. [\"web\"] or [\"canon\", \"memory\"]; omit to search everything available."
+          },
+          "mode": {
+            "default": "search",
+            "description": "'search' (default) — web/literature query; 'fetch' — retrieve one URL with provenance; 'hybrid_discovery' — combine sources; 'ingest' — absorb a document; 'compass'/'atlas' — guided navigation; 'entropy_dS' — measure system change; 'vitals' — kernel machine telemetry; 'resource_read' — read a registered arifos:// resource by uri; 'resource_search' — search/list registered resources.",
+            "enum": [
+              "search",
+              "fetch",
+              "hybrid_discovery",
+              "ingest",
+              "compass",
+              "atlas",
+              "entropy_dS",
+              "vitals",
+              "resource_read",
+              "resource_search"
+            ],
+            "type": "string"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What to look for, in plain language, e.g. 'TDQS scoring rubric MCP'."
+          },
+          "result_limit": {
+            "default": 10,
+            "description": "Maximum number of results to return in search modes; default 10.",
+            "type": "integer"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+          },
+          "session_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session Continuity Token (SCT) — the credential string arif_init returned alongside session_id. Pass it back on follow-up calls to prove the session is yours; without it the kernel treats you as unauthenticated."
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Registered resource URI to read when mode=resource_read, e.g. 'arifos://vitals' or 'arifos://carry-forward'."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Exact URL to retrieve when mode=fetch, e.g. 'https://example.com/report.pdf'."
+          }
+        },
+        "type": "object"
+      },
       "name": "arif_observe",
+      "outputSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_S": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "nine_signal": {
+            "additionalProperties": true,
+            "properties": {
+              "delta": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "omega": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "psi": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "output_policy": {
+            "type": "string"
+          },
+          "philosophical_anchor": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "properties": {
+              "a_rif": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "delta_S": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mode": {
+                "type": "string"
+              },
+              "nine_signal": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "omega_0": {
+                "type": "number"
+              },
+              "reasons": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "results": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "verdict": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_progression": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "current_stage": {
+                    "type": "string"
+                  },
+                  "next_prompt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_stage": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_tool": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "tool": {
+            "const": "arif_observe"
+          }
+        },
+        "required": [
+          "status",
+          "tool",
+          "result",
+          "meta",
+          "timestamp",
+          "nine_signal",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "semantic_hash": "sha256:6bb61ee5140a9e784ccdd6d3cafeabc34b20390e59cddece0c1d95076df0bce7",
       "version": "1.0.0"
     },
     {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "333 Think · Mind"
+      },
       "capability_id": "cognition.think",
+      "description": "Structured reasoning and plan formulation — decomposes a question or claim into labeled derivations (OBS/DER/INT) before you act. Modes: reason (inquiry breakdown, default), reflect (self-review of prior reasoning), verify (check a derivation), axioms (surface hidden assumptions), plan/plan_review/plan_approve/refactor_plan (execution-plan lifecycle), metabolize (consolidate past reasoning), simulate (what-if), wonder (open exploration), atlas (map the problem space). Use to prepare evidence chains and plans BEFORE arif_judge or arif_forge — pass the returned plan_id to arif_forge when executing an approved plan. NOT for gathering facts (arif_observe), dispatching to organs (arif_route), or issuing verdicts (arif_judge — think never issues them). Pure reasoning: mutates no state and calls no external systems; its output is a reasoning record, not ground truth. Requires a valid arif_init session. Outputs: structured reasoning record with epistemic labels.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+          },
+          "concise": {
+            "default": true,
+            "description": "Trim result.result to essential fields (default true). Set false for the full payload — evidence_used, epistemic_labels and the AGI-readiness block. Read-only formatting choice; it never changes the reasoning itself.",
+            "type": "boolean"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured sideband for the reasoning call — JSON object, e.g. {'handoff': <hermes_handoff_package envelope>}. Handoff context is reported as transport status only (REFS_RESOLVED / EVIDENCE_NOT_RECEIVED / HASH_MISMATCH) and never upgrades a claim's epistemic state."
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Prior verified facts to reason from — JSON list like [{'fact': 'tests pass', 'source': 'CI'}]; the derivation labels which evidence each conclusion rests on."
+          },
+          "mode": {
+            "default": "reason",
+            "description": "'reason' (default) — decompose a question; 'reflect' — self-review of prior reasoning; 'verify' — check a derivation; 'axioms' — surface hidden assumptions; 'plan'/'plan_review'/'plan_approve'/'refactor_plan' — execution-plan lifecycle; 'metabolize' — consolidate past reasoning; 'simulate' — what-if; 'wonder' — open exploration; 'atlas' — map the problem space.",
+            "enum": [
+              "reason",
+              "reflect",
+              "verify",
+              "axioms",
+              "plan",
+              "plan_review",
+              "plan_approve",
+              "refactor_plan",
+              "metabolize",
+              "simulate",
+              "wonder",
+              "atlas"
+            ],
+            "type": "string"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Plan reference from an earlier plan-mode response — needed for the review/approve/refactor steps."
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The question, claim, or problem to reason about, in plain language."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+          },
+          "session_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session Continuity Token (SCT) — the credential string arif_init returned alongside session_id. Pass it back on follow-up calls to prove the session is yours; without it the kernel treats you as unauthenticated."
+          },
+          "witness_type": {
+            "default": "ai",
+            "description": "Who vouches for the reasoning record: 'ai' (default), 'human', or 'external' system.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "name": "arif_think",
+      "outputSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_S": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "nine_signal": {
+            "additionalProperties": true,
+            "properties": {
+              "delta": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "omega": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "psi": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "output_policy": {
+            "type": "string"
+          },
+          "philosophical_anchor": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "properties": {
+              "claim_tag": {
+                "type": "string"
+              },
+              "delta_S": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mode": {
+                "type": "string"
+              },
+              "nine_signal": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "omega": {
+                "type": "number"
+              },
+              "reasons": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tau": {
+                "type": "number"
+              },
+              "verdict": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_progression": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "current_stage": {
+                    "type": "string"
+                  },
+                  "next_prompt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_stage": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_tool": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "tool": {
+            "const": "arif_think"
+          }
+        },
+        "required": [
+          "status",
+          "tool",
+          "result",
+          "meta",
+          "timestamp",
+          "nine_signal",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "semantic_hash": "sha256:88dcc1c39b6f59f9a0ef3b2f028b6891a0cb9f751915c948846820e95a527546",
       "version": "1.0.0"
     },
     {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "444 Route · Intent→Organ"
+      },
       "capability_id": "intent.route",
+      "description": "Classify an intent and route it to the organ that owns it — GEOX (Earth science), WEALTH (capital markets), WELL (human vitality), A-FORGE (execution), or the arifOS kernel itself. Modes: route (default; classify and recommend), triage (rank a batch of intents), delegate (prepare an A2A handoff), status (organ state), kernel (kernel-level status), metabolize (feed routing outcomes to arifFlow). Use when a task belongs to a specialized organ and you need a dispatch envelope or organ health before acting; supply organ_tool + arguments to bridge one call through to the organ. Routing RECOMMENDS only — it never executes: for execution obtain an arif_judge SEAL, then call arif_forge. Not for general reasoning (arif_think). Read-only unless organ_tool is supplied. Requires a valid arif_init session. Outputs: organ dispatch envelope with recommended organ and tool.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+          },
+          "arguments": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Arguments to pass to organ_tool."
+          },
+          "contract_c_kwargs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Extra keyword arguments passed through to the organ tool call, as a JSON object."
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Natural-language description of what the user wants.\n          e.g. \"interpret this seismic section\", \"assess portfolio risk\""
+          },
+          "mission_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Explicit human-cockpit mission binding (investigate|interpret|\n          decide|build|monitor|remember). When set, skips keyword\n          classification and binds the six-mission plan. Preferred\n          over free-text when the agent already knows the mission."
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "route",
+            "description": "'route' (default) — classify intent and recommend the target organ; 'triage' (task intent ranking — rank and prioritize a batch of multiple incoming tasks to determine organ routing priority; distinct from arif_init's session health check); 'delegate' — prepare an A2A handoff; 'status' — surface organ state; 'kernel' — kernel-level status; 'metabolize' — feed routing outcomes to arifFlow. Routing only recommends — execution is arif_forge after a SEAL verdict."
+          },
+          "organ": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional explicit organ override. If provided, intent matching\n          is skipped and this organ is used directly."
+          },
+          "organ_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The tool name on the target organ to call.\n          If absent, returns routing decision only (no bridge call)."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+          },
+          "session_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session Continuity Token (SCT) — the credential string arif_init returned alongside session_id. Pass it back on follow-up calls to prove the session is yours; without it the kernel treats you as unauthenticated."
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Alias for intent (backward compat)."
+          }
+        },
+        "type": "object"
+      },
       "name": "arif_route",
+      "outputSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_S": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "nine_signal": {
+            "additionalProperties": true,
+            "properties": {
+              "delta": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "omega": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "psi": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "output_policy": {
+            "type": "string"
+          },
+          "philosophical_anchor": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_progression": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "current_stage": {
+                    "type": "string"
+                  },
+                  "next_prompt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_stage": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_tool": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "tool": {
+            "const": "arif_route"
+          }
+        },
+        "required": [
+          "status",
+          "tool",
+          "result",
+          "meta",
+          "timestamp",
+          "nine_signal",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "semantic_hash": "sha256:a0d24c437488bc1521d1f0170071665177b7a55a80c5e96e79b5a4cba4ff04bd",
       "version": "1.0.0"
     },
     {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Memory Governor · Kernel"
+      },
       "capability_id": "memory.govern",
+      "description": "Persistent institutional knowledge across sessions — store, recall, and curate lessons, decisions, and context so later sessions inherit them. Modes: recall (semantic search, default), inspect (read one memory in full), attest (vouch for its accuracy), remember (store a self-contained lesson), promote (move up a tier), revise (replace its text), forget (remove — gated), audit (integrity scan), metabolize (compact and consolidate tiers). Use to carry knowledge forward between sessions; NOT for fresh external facts (arif_observe) and NOT for permanent audit receipts — those are arif_seal appends to the VAULT999 ledger, which can never be edited, whereas memory entries are revisable by design. Tiers L1 (hot working memory) → L6 (sealed canon). Behavior: reads (recall/inspect/audit) are side-effect-free; writes (remember/promote/revise/metabolize) mutate memory state; promote and forget refuse without human_approval=true — only the human owner may destroy memory. Requires a valid arif_init session. Outputs: scoped memory entries with tier and provenance.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your agent identity, e.g. 'kimi-code/FI-008' — recorded in the audit log."
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The text to store (mode=remember) — write it as a self-contained lesson or fact."
+          },
+          "human_approval": {
+            "default": false,
+            "description": "Set true ONLY when the human owner explicitly approved this promote/forget — the gate refuses without it.",
+            "type": "boolean"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Client-chosen key (e.g. 'memo-42'); retries with the same key will not store duplicates."
+          },
+          "lease_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Id of a short-lived permission grant (lease) authorizing this write, when one was issued to you."
+          },
+          "memory_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "UUID of the memory entry to inspect/revise/forget — it was returned when the memory was created or last listed."
+          },
+          "mode": {
+            "default": "recall",
+            "description": "'recall' (default) — semantic search of stored memories; 'inspect' — read one memory in full; 'attest' — vouch for a memory's accuracy; 'remember' — store new text; 'promote' — move a memory up a tier; 'revise' — replace a memory's text; 'forget' — remove a memory (gated); 'audit' (memory integrity scan — verifies and integrity-scans stored semantic knowledge across tiers L1–L6; distinct from arif_seal's immutable ledger audit); 'metabolize' — compact and consolidate tiers.",
+            "enum": [
+              "recall",
+              "inspect",
+              "attest",
+              "remember",
+              "promote",
+              "revise",
+              "forget",
+              "audit",
+              "metabolize"
+            ],
+            "type": "string"
+          },
+          "new_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Replacement text for the memory (mode=revise) — must refer to the same memory_id."
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Extra mode-specific fields as JSON — e.g. {\"truth_class\": \"DERIVED\", \"provenance\": \"CI log\"} for remember."
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What to search for, in plain language (mode=recall/audit), e.g. 'past deploy rollback steps'."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session id returned by arif_init; attributes this call to your governed session."
+          },
+          "session_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session Continuity Token (SCT) returned by arif_init — proves the session is yours."
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Which memory tier to target, 'L1'–'L6' (L1 = hot working memory, L6 = sealed canon)."
+          },
+          "to_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Destination tier when promoting, e.g. 'L4'."
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Correlation id of your choosing (e.g. 'req-8f3a') to find this call later in the logs."
+          }
+        },
+        "type": "object"
+      },
       "name": "arif_memory",
+      "outputSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_S": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "nine_signal": {
+            "additionalProperties": true,
+            "properties": {
+              "delta": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "omega": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "psi": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "output_policy": {
+            "type": "string"
+          },
+          "philosophical_anchor": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_progression": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "current_stage": {
+                    "type": "string"
+                  },
+                  "next_prompt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_stage": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_tool": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "tool": {
+            "const": "arif_memory"
+          }
+        },
+        "required": [
+          "status",
+          "tool",
+          "result",
+          "meta",
+          "timestamp",
+          "nine_signal",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "semantic_hash": "sha256:9fd0dae38007619f6f2092e2bdb0d55ddf4327018c940052fd0c436e8dc810af",
       "version": "1.0.0"
     },
     {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "888 Judge · Verdict"
+      },
       "capability_id": "authority.judge",
+      "description": "Evaluate proposed operations and claims against constitutional policy and safety constraints. Weighs blast radius, reversibility, and authority tier to render a binding verdict: SEAL (approved for forge execution), HOLD (blocked/escalate to sovereign human), SABAR (cooling/backoff), or VOID (permanently refused). Modes: judge (default; evaluate candidate against all 13 floors), intercept (pre-flight gate before action dispatch), validate (re-check a prior verdict), hold (place action into cooling period), escalate (refer decision to human owner). Use when you have formulated a candidate plan/action and need an authoritative verdict; a SEAL verdict_id is strictly required before calling arif_forge. NOT for executing actions (use arif_forge after SEAL), NOT for gathering facts (use arif_observe), NOT for open-ended reasoning (use arif_think). Read-only: evaluates without mutating workspace state. Requires candidate (the proposal under judgment) and an active session from arif_init. Outputs: binding verdict, floor compliance matrix, and authorization receipt.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action_tier": {
+            "default": "standard",
+            "description": "How risky the action is: 'standard', 'high', or 'critical' — higher tiers demand stronger evidence.",
+            "type": "string"
+          },
+          "actor_signature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cryptographic signature over the request, if your agent holds a key — proves the call genuinely came from actor_id. Omit if you have no key."
+          },
+          "authority_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Authority credential CLAIMED for this proposal (payload field, not proof). The judge records the claim and still verifies identity separately — an unverified token never upgrades an OBSERVE_ONLY session, and verdicts remain binding regardless of what the token asserts."
+          },
+          "blast_radius": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who or what the action can affect: 'self', 'session', 'organ', or 'federation'."
+          },
+          "candidate": {
+            "description": "Required for judgment. The action, proposal, or plan being evaluated, stated plainly (e.g. 'deploy commit 2c49b35 to production'). For evaluating specific factual claims, you may alternatively supply claim_text.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "claim_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Epistemic strength of the claim: 'OBS' (directly observed), 'DER' (derived from observations), 'INT' (interpreted), 'SPEC' (speculative), 'UNKNOWN' (cannot witness — honest null; maps to TruthClass.UNK, weight 0.30, cannot authorize mutation). RULE absence-null: 'not in my knowledge' is NOT evidence a claim is false — label UNKNOWN, never FALSE."
+          },
+          "claim_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The exact claim sentence under judgment, e.g. 'uptime exceeded 99% in August'."
+          },
+          "context_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Where the candidate came from: 'session', 'file', or 'memory'."
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The facts the verdict should rest on — a JSON list like [{\"fact\": \"tests pass\", \"source\": \"CI\"}], or an object."
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Which of your registered keys produced actor_signature, e.g. 'key-1'."
+          },
+          "mode": {
+            "default": "judge",
+            "description": "'judge' (default) — render a constitutional verdict on candidate; 'intercept' — pre-flight gate before an action runs; 'validate' — re-check a prior verdict; 'hold' — place an action into a cooling period; 'escalate' — refer the decision to the human owner.",
+            "enum": [
+              "intercept",
+              "judge",
+              "validate",
+              "hold",
+              "escalate"
+            ],
+            "type": "string"
+          },
+          "nonce": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One-time random string (e.g. a UUID) making this request unique; protects against replay of the same call."
+          },
+          "requested_capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The specific capability being requested, e.g. 'forge.execute' — checked against the capability registry."
+          },
+          "reversibility_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How hard the action would be to undo: 'reversible', 'hard', or 'irreversible'."
+          },
+          "seal_purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One sentence saying why this verdict/record must exist, e.g. 'closing deployment D-17'. Stored permanently alongside the record."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+          }
+        },
+        "required": [
+          "candidate"
+        ],
+        "type": "object"
+      },
       "name": "arif_judge",
+      "outputSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta_S": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "nine_signal": {
+            "additionalProperties": true,
+            "properties": {
+              "delta": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "omega": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "psi": {
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "plane": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "output_policy": {
+            "type": "string"
+          },
+          "philosophical_anchor": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "properties": {
+              "actor_verified": {
+                "type": "boolean"
+              },
+              "human_approved": {
+                "type": "boolean"
+              },
+              "judgment": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "nine_signal": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "reasons": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "verdict": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_progression": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "current_stage": {
+                    "type": "string"
+                  },
+                  "next_prompt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_stage": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next_tool": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "tool": {
+            "const": "arif_judge"
+          }
+        },
+        "required": [
+          "status",
+          "tool",
+          "result",
+          "meta",
+          "timestamp",
+          "nine_signal",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "semantic_hash": "sha256:b1c58a6eeeeacb8ed8dd771295c24aeb28649b8dd4b8c3aa251cf4cd6a759abd",
       "version": "1.0.0"
     }

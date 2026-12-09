@@ -304,6 +304,11 @@ async def geox_health_check() -> dict[str, Any]:
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(f"{GEOX_BASE}/health")
+            # 2026-12-08 (333-AGI): record that the sensor ANSWERED, so the
+            # tool-surface check below can tell "healthy organ" from "blind
+            # sensor". Without this, a dead /health and a self-reported red
+            # were indistinguishable (both left status at its default).
+            result["health_endpoint"] = resp.status_code
             if resp.status_code == 200:
                 health_data = resp.json()
                 result["status"] = health_data.get("status", "healthy")
@@ -334,9 +339,16 @@ async def geox_health_check() -> dict[str, Any]:
     # ── Tool surface check (verifies MCP tools are callable) ────────
     try:
         await call_geox_tool("geox_health_check", {})
-        if result.get("status") == "unhealthy":
-            result["status"] = "healthy"  # tool works even if /health failed
         result["tool_surface"] = "reachable"
+        # 2026-12-08 (333-AGI) false-green fix: tool liveness never overwrites
+        # a red health signal. The old flip (`status = "healthy" # tool works
+        # even if /health failed`) collapsed two distinct reds into green — an
+        # unreachable /health (blind sensor) and a non-200 /health — the
+        # moment the MCP tool answered. An organ that self-reports "unhealthy"
+        # on a 200 keeps its own verdict; only a live tool against a blind or
+        # non-200 sensor is softened to "degraded", never to "healthy".
+        if result.get("status") == "unhealthy" and result.get("health_endpoint") != 200:
+            result["status"] = "degraded"  # surface alive, health sensor blind/red
     except Exception as e:
         result["tool_surface_error"] = str(e)
         if result.get("status") != "unhealthy":

@@ -39,6 +39,8 @@ MODE_REQUIRED: dict[str, dict[str, tuple[str, ...]]] = {
         "fetch": ("url",),
         "ingest": ("url",),
         "resource_read": ("uri",),
+        "principal_read": ("uri",),
+        "principal_list": ("uri",),
         # resource_search / compass / atlas / entropy_dS / vitals: no minimum
     },
     "arif_think": {

@@ -955,7 +955,7 @@ def _resolve_session_state_from_sessions() -> str:
 
 
 # ── Governance envelope ────────────────────────────────────────────────────────
-def _governance_block() -> dict[str, dict[str, Any]]:
+def _governance_block(substrate_block: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
     """Governance verdict + 13-floor status + per-field envelopes."""
     out: dict[str, dict[str, Any]] = {}
     floors: dict[str, dict[str, Any]] = {}
@@ -1208,16 +1208,67 @@ def _governance_block() -> dict[str, dict[str, Any]]:
     # verdict; the count verdict moves to governance_floor_state and substrate
     # honesty is NOT_PROVEN until an infra probe exists.
     _resolved_session_state = _resolve_session_state_from_sessions()
+    # Derive substrate_state strictly from real observed substrate telemetry
+    # (never from floor counts, never greenwashed). Fail closed to NOT_PROVEN
+    # if substrate_block probes are absent; report DEGRADED under resource/PSI pressure.
+    _sub_val = "NOT_PROVEN"
+    _sub_src = "no infrastructure probe in this snapshot; floor counts measure governance, not substrate"
+    _sub_state = "unknown"
+    _sub_conf = 0.3
+    _sub_method = _OBS_METHOD_UNKNOWN
+    if isinstance(substrate_block, dict):
+        _cpu_n = (substrate_block.get("cpu") or {})
+        _mem_n = (substrate_block.get("memory") or {})
+        _dsk_n = (substrate_block.get("disk") or {})
+        if (
+            _cpu_n.get("state") == "observed"
+            and _mem_n.get("state") == "observed"
+            and _dsk_n.get("state") == "observed"
+            and isinstance(_cpu_n.get("value"), dict)
+            and isinstance(_mem_n.get("value"), dict)
+            and isinstance(_dsk_n.get("value"), dict)
+        ):
+            _cpu_pct = float(_cpu_n["value"].get("percent") or 0.0)
+            _mem_pct = float(_mem_n["value"].get("percent") or 0.0)
+            _dsk_pct = float(_dsk_n["value"].get("percent") or 0.0)
+            _psi10 = None
+            try:
+                with open("/proc/pressure/cpu", encoding="utf-8") as _pfh:
+                    for _ln in _pfh:
+                        if _ln.startswith("some "):
+                            for _tok in _ln.split():
+                                if _tok.startswith("avg10="):
+                                    _psi10 = float(_tok.split("=", 1)[1])
+                                    break
+            except Exception:
+                _psi10 = None
+            _pressures = []
+            if _psi10 is not None and _psi10 >= 25.0:
+                _pressures.append(f"cpu_psi10={_psi10:.1f}%")
+            if _cpu_pct >= 85.0:
+                _pressures.append(f"cpu={_cpu_pct:.1f}%")
+            if _mem_pct >= 85.0:
+                _pressures.append(f"mem={_mem_pct:.1f}%")
+            if _dsk_pct >= 90.0:
+                _pressures.append(f"disk={_dsk_pct:.1f}%")
+            _psi_txt = f", cpu_psi10={_psi10:.1f}%" if _psi10 is not None else ""
+            if _pressures:
+                _sub_val = "DEGRADED"
+                _sub_src = f"substrate probe ({', '.join(_pressures)}; cpu={_cpu_pct:.1f}%, mem={_mem_pct:.1f}%, disk={_dsk_pct:.1f}%{_psi_txt})"
+            else:
+                _sub_val = "OBSERVED_NOMINAL"
+                _sub_src = f"substrate probe (cpu={_cpu_pct:.1f}%, mem={_mem_pct:.1f}%, disk={_dsk_pct:.1f}%{_psi_txt})"
+            _sub_state = "observed"
+            _sub_conf = 0.9
+            _sub_method = _OBS_METHOD_DERIVED
+
     out["verdict_decomposition"] = {
         "substrate_state": _pf(
-            # SCAR-OBS-GREENWASH: floor counts are a governance-state measurement.
-            # They do not prove the server or infrastructure failed (or passed).
-            # Void Guard: "no data" != "all clear"; "floors failing" != "infra down".
-            "NOT_PROVEN",
-            source="no infrastructure probe in this snapshot; floor counts measure governance, not substrate",
-            state="unknown",
-            confidence=0.3,
-            observation_method=_OBS_METHOD_UNKNOWN,
+            _sub_val,
+            source=_sub_src,
+            state=_sub_state,
+            confidence=_sub_conf,
+            observation_method=_sub_method,
             independent=True,
         ),
         "governance_floor_state": _pf(
@@ -3733,7 +3784,8 @@ def build_snapshot(
     organs = _organs_block(mcp)
     metabolism = _metabolism_block()
     receipts = _receipts_block()
-    governance_block = _governance_block()
+    substrate_block = _substrate_block()
+    governance_block = _governance_block(substrate_block)
     federation_edges = _edges_block()  # sync path — async callers use build_snapshot_async()
     findings = _findings_block(
         capabilities=capabilities,
@@ -3762,7 +3814,7 @@ def build_snapshot(
             independent=True,
         ),
         "runtime_identity": runtime_identity,
-        "substrate": _substrate_block(),
+        "substrate": substrate_block,
         "governance": governance_block,
         "capabilities": capabilities,
         "organs": organs,
@@ -3894,7 +3946,8 @@ async def build_snapshot_async(
     organs = _organs_block(mcp)
     metabolism = _metabolism_block()
     receipts = _receipts_block()
-    governance_block = _governance_block()
+    substrate_block = _substrate_block()
+    governance_block = _governance_block(substrate_block)
     findings = _findings_block(
         capabilities=capabilities,
         federation_edges=federation_edges,
@@ -3919,7 +3972,7 @@ async def build_snapshot_async(
             independent=True,
         ),
         "runtime_identity": runtime_identity,
-        "substrate": _substrate_block(),
+        "substrate": substrate_block,
         "governance": governance_block,
         "capabilities": capabilities,
         "organs": organs,

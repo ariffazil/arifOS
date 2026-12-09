@@ -45,7 +45,7 @@ _ORGAN_SRCS: dict[str, str] = {
     "arifos": "/root/arifOS",
     "aforge": "/root/A-FORGE",
     "aaa": "/root/AAA",
-    "geox": "/root/GEOX",
+    "geox": "/opt/geox" if Path("/opt/geox/.git").exists() else "/root/GEOX",
     "wealth": "/root/WEALTH",
     "well": "/root/WELL",
 }
@@ -54,6 +54,66 @@ _ORGAN_SRCS: dict[str, str] = {
 # ═══════════════════════════════════════════════════════════════════
 # ANCHOR 1: INIT — VPS Snapshot
 # ═══════════════════════════════════════════════════════════════════
+
+
+_CONSENSUS_CACHE: dict[str, Any] = {"ts": 0.0, "value": None}
+
+
+def probe_federation_consensus(kernel_substrate: str = "HEALTHY", ttl_s: float = 30.0) -> dict[str, Any]:
+    """Cross-organ consensus check (F2/RSI 2026-12-06): returns CONTESTED when
+    FRAME drift or WELL readiness disagrees with kernel substrate health."""
+    now_t = time.time()
+    if _CONSENSUS_CACHE["value"] is not None and (now_t - _CONSENSUS_CACHE["ts"]) < ttl_s:
+        return dict(_CONSENSUS_CACHE["value"])
+    import urllib.request
+
+    frame_state = "UNKNOWN"
+    well_state = "UNKNOWN"
+    disagreements: list[str] = []
+
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:18085/frame/drift", timeout=2.0) as r:
+            fd = json.loads(r.read().decode("utf-8", errors="replace"))
+            frame_state = str(fd.get("overall_verdict") or fd.get("drift_status") or "UNKNOWN").upper()
+            _n_drifts = int(fd.get("total_drifts") or 0)
+            if frame_state in ("DEGRADING", "DEGRADED", "DRIFTING", "CRITICAL"):
+                disagreements.append(
+                    f"FRAME={frame_state} ({_n_drifts} drifts) vs kernel_substrate={kernel_substrate}"
+                )
+    except Exception:
+        pass
+
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:18083/health", timeout=1.5) as r:
+            wd = json.loads(r.read().decode("utf-8", errors="replace"))
+            w_fresh = str(wd.get("freshness_band") or "").upper()
+            w_stat = str(wd.get("status") or "UNKNOWN").upper()
+            well_state = f"{w_stat}/{w_fresh}" if w_fresh else w_stat
+            if w_fresh == "EXPIRED" or w_stat in ("DEGRADED", "UNHEALTHY"):
+                disagreements.append(f"WELL={well_state} vs kernel_substrate={kernel_substrate}")
+    except Exception:
+        pass
+
+    ks = str(kernel_substrate or "UNKNOWN").upper()
+    if disagreements and ks == "HEALTHY":
+        state = "CONTESTED"
+    elif frame_state == "UNKNOWN" and well_state == "UNKNOWN":
+        state = "UNKNOWN"
+    elif disagreements:
+        state = "DEGRADED_AGREED"
+    else:
+        state = "ALIGNED"
+
+    res = {
+        "state": state,
+        "kernel_substrate": ks,
+        "frame": frame_state,
+        "well": well_state,
+        "disagreements": disagreements,
+    }
+    _CONSENSUS_CACHE["ts"] = now_t
+    _CONSENSUS_CACHE["value"] = res
+    return dict(res)
 
 
 def vps_snapshot() -> dict[str, Any]:
@@ -65,6 +125,7 @@ def vps_snapshot() -> dict[str, Any]:
         "mem_used_pct": -1.0,
         "disk_used_pct": -1.0,
         "organ_shas": {},
+        "federation_consensus": probe_federation_consensus("HEALTHY"),
         "snapshot_hash": "",
         # F2 TRUTH fix 2026-10-16: explicit semantic labels so a consumer
         # can disambiguate vps_snapshot.organ_shas.* from software_release.*
