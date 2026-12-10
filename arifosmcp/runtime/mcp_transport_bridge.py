@@ -555,13 +555,26 @@ class MCPProtocolVersionMiddleware(BaseHTTPMiddleware):
                     logger.debug("G7: No-op notifications/initialized for 2026-07-28")
                     return Response(status_code=202)
 
-                # ── G8: Disable ping for 2026-07-28 stateless clients ──
-                # MCP 2026-07-28: ping is unnecessary in stateless mode (no session to keep alive).
-                # FastMCP hardcodes a ping handler; intercept before it reaches FastMCP.
+                # ── G8: ping is REMOVED in 2026-07-28 (changelog major change 5, SEP-2575) ──
+                # A removed method must not answer as a normal success. Reject it the
+                # same way G9 rejects logging/setLevel, so both removed methods behave
+                # consistently. FastMCP hardcodes a ping handler; intercept before it.
+                # Legacy (2025-11-25) clients never reach this branch and keep ping.
                 if method == "ping":
-                    logger.debug("G8: No-op ping for 2026-07-28 stateless client")
+                    logger.info("G8: Rejecting removed ping for 2026-07-28")
                     return JSONResponse(
-                        {"jsonrpc": "2.0", "id": req_id, "result": {}},
+                        {
+                            "jsonrpc": "2.0",
+                            "id": req_id,
+                            "error": {
+                                "code": -32601,
+                                "message": (
+                                    "MethodRemoved: ping was removed in MCP 2026-07-28. "
+                                    "Stateless requests need no keep-alive; use server/discover "
+                                    "to probe liveness."
+                                ),
+                            },
+                        },
                         status_code=200,
                     )
 

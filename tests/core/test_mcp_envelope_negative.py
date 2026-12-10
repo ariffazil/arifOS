@@ -355,7 +355,9 @@ def test_notification_exempt_from_header_requirement(app):
 
 
 # ── Test 13: ping on 2026 path returns empty result (no session) ───────────
-def test_ping_on_2026_returns_empty(app):
+def test_ping_on_2026_is_rejected_as_removed(app):
+    """ping was removed in 2026-07-28 (changelog major change 5).
+    It must be rejected like logging/setLevel, not answered as success."""
     from fastapi.testclient import TestClient
     with TestClient(app) as client:
         r = _post(
@@ -364,7 +366,10 @@ def test_ping_on_2026_returns_empty(app):
             body={"jsonrpc": "2.0", "id": 12, "method": "ping"},
         )
     assert r.status_code == 200
-    assert r.json()["result"] == {}
+    body = r.json()
+    assert "result" not in body
+    assert body["error"]["code"] == -32601
+    assert "removed" in body["error"]["message"].lower()
 
 
 # ── Test 14: GET /mcp (SSE listen stream) does not crash without body ───────

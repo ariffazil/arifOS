@@ -17,9 +17,13 @@ import logging
 logger = logging.getLogger(__name__)
 
 # ── G2: Method → (cacheScope, ttlMs) for result-level annotations ──
-# Tools are private (can mutate state), resources/prompts are public (static).
+# tools/list is private (the list may be scoped to the caller), but it is
+# stable per deploy and the 2026-07-28 spec says list endpoints no longer vary
+# per-connection. ttlMs=0 forced every client to refetch the full list (~76KB)
+# on every call. 5 min is a conservative freshness hint; listChanged still
+# signals real changes. Resources/prompts are public (static).
 _RESULT_CACHE: dict[str, tuple[str, int]] = {
-    "tools/list": ("private", 0),
+    "tools/list": ("private", 300_000),  # 5 min
     "resources/list": ("public", 300_000),  # 5 min
     "resources/templates/list": ("public", 300_000),
     "resources/read": ("public", 60_000),  # 1 min
