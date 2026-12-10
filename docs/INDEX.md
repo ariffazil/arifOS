@@ -37,7 +37,7 @@
 ## Operational
 
 - [RUNBOOK.md](../RUNBOOK.md) — Operational runbook
-- [DEPLOYMENT.md](../DEPLOYMENT.md) — Deployment guide
+- [DEPLOYMENT.md](operations/DEPLOYMENT.md) — Deployment guide
 - [PROTOCOL_CONFORMANCE.md](./conformance/PROTOCOL_CONFORMANCE.md) — Protocol conformance report
 
 ## Archive

@@ -19480,7 +19480,7 @@
           "fileCategory": "docs"
         },
         {
-          "path": "DEPLOYMENT.md",
+          "path": "docs/operations/DEPLOYMENT.md",
           "language": "markdown",
           "sizeLines": 88,
           "fileCategory": "docs"
@@ -19546,7 +19546,7 @@
         "BANGANG_SURFACES_MAP_COMPLETE.md": [],
         "CHANGELOG.md": [],
         "CONTRIBUTING.md": [],
-        "DEPLOYMENT.md": [],
+        "docs/operations/DEPLOYMENT.md": [],
         "FEDERATION.md": [],
         "FEDERATION_CONTRACT.md": [],
         "FEDERATION_REALITY_SNAPSHOT.md": [],
@@ -25233,7 +25233,7 @@
           "fileCategory": "docs"
         },
         {
-          "path": "docs/architecture/DEPLOYMENT.md",
+          "path": "docs/architecture/docs/operations/DEPLOYMENT.md",
           "language": "markdown",
           "sizeLines": 158,
           "fileCategory": "docs"
@@ -25284,7 +25284,7 @@
         "docs/architecture/CAPABILITY_GRAPH_v1.md": [],
         "docs/architecture/CHARTER_NAMING.md": [],
         "docs/architecture/CONSTITUTIONAL_RECEIPT_SCHEMA.md": [],
-        "docs/architecture/DEPLOYMENT.md": [],
+        "docs/architecture/docs/operations/DEPLOYMENT.md": [],
         "docs/architecture/DISCOVERY.md": [],
         "docs/architecture/GOVERNED_DISCOVERY_KERNEL.md": [],
         "docs/architecture/INTEGRATIONS.md": [],
