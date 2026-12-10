@@ -69,18 +69,20 @@ class EntropySnapshot:
     psi_vitality: float
     timestamp: float
     source: str
+    warm_threshold: float = 0.65
+    overload_threshold: float = 0.85
 
     @property
     def is_overload(self) -> bool:
-        return self.omega >= 0.85
+        return self.omega >= self.overload_threshold
 
     @property
     def is_warm(self) -> bool:
-        return self.omega >= 0.65
+        return self.omega >= self.warm_threshold
 
     @property
     def is_healthy(self) -> bool:
-        return self.omega < 0.65
+        return self.omega < self.warm_threshold
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +90,8 @@ class EntropySnapshot:
             "psi_vitality": self.psi_vitality,
             "timestamp": self.timestamp,
             "source": self.source,
+            "warm_threshold": self.warm_threshold,
+            "overload_threshold": self.overload_threshold,
             "is_overload": self.is_overload,
             "is_warm": self.is_warm,
             "is_healthy": self.is_healthy,
@@ -243,7 +247,14 @@ class EntropyWatcher:
         except Exception:
             omega, psi = 0.0, 1.0
             source = "fallback"
-        snap = EntropySnapshot(omega=omega, psi_vitality=psi, timestamp=time.time(), source=source)
+        snap = EntropySnapshot(
+            omega=omega,
+            psi_vitality=psi,
+            timestamp=time.time(),
+            source=source,
+            warm_threshold=self.warm_threshold,
+            overload_threshold=self.overload_threshold,
+        )
         self._last_snapshot = snap
         return snap
 

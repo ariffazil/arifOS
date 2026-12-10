@@ -1,8 +1,9 @@
 """
-test_art_compat.py — Legacy 6-check order compat battery (18 tests)
+test_art_compat.py — Legacy 6-check order compat battery (20 tests)
 ═══════════════════════════════════════════════════════════════════════════════
 Preserves the 18-test battery that targets the legacy 6-check order
-(art_compat.guarded_tool_call). These tests verify that the compat
+(art_compat.guarded_tool_call), plus 2 threshold-propagation tests added
+2026-12-10. These tests verify that the compat
 shim is faithful to the v1 over-engineering that Arif rolled back
 2026-06-21. They do NOT verify the canonical reflex (see test_art.py
 for the 31 v3 tests).
@@ -14,11 +15,6 @@ Per the v3 doctrine (see /root/.agents/skills/ART/SKILL.md):
 
 DITEMPA BUKAN DIBERI — compat exists for tests, not for the reflex.
 """
-
-import sys
-
-
-sys.path.insert(0, "/opt/arifos/app")
 
 from arifosmcp.runtime.art_compat import (
     guarded_tool_call,
@@ -83,7 +79,7 @@ def test_void_action_class():
 
 
 # ═══════════════════════════════════════════════════════════════════════
-# §ENTROPY TESTS (2)
+# §ENTROPY TESTS (4)
 # ═══════════════════════════════════════════════════════════════════════
 
 
@@ -98,6 +94,30 @@ def test_entropy_watcher_overload_detection():
     w = EntropyWatcher()
     w._last_snapshot = EntropySnapshot(omega=0.90, psi_vitality=0.10, timestamp=0.0, source="test")
     assert w.should_pause() is True
+
+
+def test_watcher_thresholds_reach_the_snapshot():
+    """A watcher built with non-default bands must gate on those bands."""
+    w = EntropyWatcher(warm_threshold=0.20, overload_threshold=0.30)
+    snap = w.snapshot()
+    assert snap.warm_threshold == 0.20
+    assert snap.overload_threshold == 0.30
+
+
+def test_snapshot_gates_on_its_own_thresholds():
+    """Same omega, different bands -> different verdict. Defaults stay 0.65 / 0.85."""
+    omega = 0.35
+    default = EntropySnapshot(omega=omega, psi_vitality=1.0 - omega, timestamp=0.0, source="test")
+    tight = EntropySnapshot(
+        omega=omega,
+        psi_vitality=1.0 - omega,
+        timestamp=0.0,
+        source="test",
+        warm_threshold=0.20,
+        overload_threshold=0.30,
+    )
+    assert default.is_overload is False
+    assert tight.is_overload is True
 
 
 # ═══════════════════════════════════════════════════════════════════════
