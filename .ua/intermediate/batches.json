@@ -19480,7 +19480,7 @@
           "fileCategory": "docs"
         },
         {
-          "path": "DEPLOYMENT.md",
+          "path": "docs/operations/DEPLOYMENT.md",
           "language": "markdown",
           "sizeLines": 88,
           "fileCategory": "docs"
@@ -19546,7 +19546,7 @@
         "BANGANG_SURFACES_MAP_COMPLETE.md": [],
         "CHANGELOG.md": [],
         "CONTRIBUTING.md": [],
-        "DEPLOYMENT.md": [],
+        "docs/operations/DEPLOYMENT.md": [],
         "FEDERATION.md": [],
         "FEDERATION_CONTRACT.md": [],
         "FEDERATION_REALITY_SNAPSHOT.md": [],

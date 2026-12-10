@@ -361,13 +361,13 @@ exit 0
 
 `well/` is a local organ container (Dockerfile + sensors dir). If GEOX needs well-related assets:
 - Option D: Migrate domain assets into GEOX repo, keep organ tooling as local-only
-- Option E: Leave as local organ, document in DEPLOYMENT.md as runtime convention
+- Option E: Leave as local organ, document in docs/operations/DEPLOYMENT.md as runtime convention
 
 ### Phase 7 Success
 
 | Metric | Target |
 |--------|--------|
-| Mystery dirs not in README or DEPLOYMENT.md | 0 |
+| Mystery dirs not in README or docs/operations/DEPLOYMENT.md | 0 |
 | Canonical code dirs | all tracked in git |
 | Local-only dirs | all in .gitignore |
 

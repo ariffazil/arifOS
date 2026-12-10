@@ -579,7 +579,7 @@
       "fileCategory": "docs"
     },
     {
-      "path": "DEPLOYMENT.md",
+      "path": "docs/operations/DEPLOYMENT.md",
       "language": "markdown",
       "sizeLines": 88,
       "fileCategory": "docs"
