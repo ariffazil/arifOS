@@ -183,11 +183,18 @@ def _inject_all(raw: bytes, method: str | None, out: bytearray) -> None:
     if method and method in _RESULT_CACHE:
         scope, ttl = _RESULT_CACHE[method]
 
-        # Inject result-level cache annotations
+        # Inject result-level cache annotations.
+        # G2-live (2026-12-11): the MCP SDK's ServerRunner fills `ttlMs` from a
+        # CacheHint whose default is ttl_ms=0 ("immediately stale") BEFORE this
+        # layer runs, so a bare `not in` test never fires on the live wire and
+        # the policy table is silently defeated. The policy is authoritative for
+        # the methods it names: absent-or-zero is an unfilled SDK default, not
+        # handler intent. To declare "never cache" for one of these methods,
+        # change the table — not a stray 0 on the wire.
         if "cacheScope" not in result:
             result["cacheScope"] = scope
             dirty = True
-        if "ttlMs" not in result:
+        if not result.get("ttlMs"):
             result["ttlMs"] = ttl
             dirty = True
 
