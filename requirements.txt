@@ -1100,9 +1100,9 @@ cycler==0.12.1 \
     --hash=sha256:85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30 \
     --hash=sha256:88bb128f02ba341da8ef447245a9e138fae777f6a23943da4540077d3601eb1c
     # via matplotlib
-cyclopts==4.22.3 \
-    --hash=sha256:6c366f32604c23db83819a0411c0e30b398a6fcbc718191ea39f7119ce725d8e \
-    --hash=sha256:e03b9676c0f7495a9a7d51179222133938538984184b3a2ac50f26aab35b6970
+cyclopts==5.7.3 \
+    --hash=sha256:c0bdfca229446ebb3e1d1e14b2bb05fd804ed19f0cb897d62435e19ec5dfc0e7 \
+    --hash=sha256:c73c75ebabc27b1d609eb544a804d6a222d932e6759ac13442a2b3fa1b4ea74f
     # via
     #   fastmcp-slim
     #   prefab-ui
