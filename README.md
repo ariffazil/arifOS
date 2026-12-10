@@ -15,49 +15,12 @@
 > Known gaps: [What Is Not Yet Proven](#what-is-not-yet-proven)
 <!-- GENERATED:CURRENT-STATE:END -->
 
-## Consequence inheritance — observability (2026-12-08)
-
-`arif_judge` now records the counterfactual pair at the precedent boundary:
-
-```text
-baseline_candidate → scars consulted → final_candidate → decision_effect
-```
-
-Append-only, hash-chained ledger at `/var/lib/arifos/metrics/scar_decision_receipts.jsonl`.
-Verify with `python3 -c "from arifosmcp.runtime.scar_decision_receipt import verify_ledger; print(verify_ledger())"`.
-
-`decision_effect` is **derived**, never declared:
-
-| Effect | Meaning |
-|---|---|
-| `NONE_ADVISORY` | scar read, decision unchanged |
-| `CONSTRAINT_ADDED` | scar narrowed the decision |
-| `VERDICT_CHANGED` | scar changed the verdict intent |
-
-**What this proves:** the judge can record `CSI_D` honestly, and retries cannot
-inflate it. **What it does not prove:** that a production consequence has changed
-a production verdict. Assurance rungs stay separate — `SPECIFIED ≠ UNIT_GREEN ≠
-PRODUCTION_OBSERVED ≠ INDEPENDENTLY_RECONSTRUCTED`. The loop is `BUILT_UNPROVEN`
-until one sealed `T_A → scar → T_B` pair has two resolvable receipts and an
-independent outcome witness.
-
-mcp-name: io.github.ariffazil/arifos
-
-## Apa ni sebenarnya?
-
-arifOS bukan AI dan bukan chatbot. Ia mahkamah dasar (Policy Decision Point) untuk tindakan ejen AI: model boleh berfikir dan mengusul, tapi arifOS yang putuskan adakah cadangan itu layak dilaksana — sebahagian pintu keputusannya deterministik (kod Python keras, `llm_consulted: false`), bukan AI yang menilai keselamatan tindakannya sendiri. Bayang macam Permit-to-Work di pelantar minyak: jurutera (model AI) pintar tapi bukan pemegang risiko; bilik PTW (arifOS) yang putuskan boleh masuk ke tidak; bengkel (A-FORGE) baru buka kunci peralatan bila permit keluar; dan setiap kerja dicetak resit berantai (VAULT999, tamper-evident — sejarah yang disunting secara senyap akan pecahkan rantaian). Kuasa ditetapkan oleh rangka, bukan oleh kebijakan mana-mana model:
-
-MODEL/AGENT mengusul → arifOS menghakimi kelayakan → ARIF pegang veto berdaulat → A-FORGE laksana tindakan berpermit → FRAME menyaksi akibat → VAULT999 simpan resit → AAA atur perhatian & koordinasi. Tiada komponen waris kuasa komponen lain secara senyap.
-
-arifOS dihidupkan sebagai pelayan MCP (`pip install arifos`). Bilangan tool, port, dan status lantai ialah fakta runtime — rujuk endpoint hidup (`:8088/health`, `tools/list`), bukan nombor dalam mana-mana ayat statik, termasuk ayat ini.
-
-
 <!-- SOT-MANIFEST
-last_verified: 2026-11-21T06:06:40+00:00
-live_commit: 748821e76 (fix(reality-loop): F3 coherence one-instrument + F8 genius fail-closed (quantum-)
-source_commit: 748821e76
-built_commit: 9d5d743
-deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=9d5d743) — this says nothing about the repo tree above, which is 748821e (deploy pending))
+last_verified: 2026-12-10T09:55:58+00:00
+live_commit: 88ad22d58 (chore(gitignore): category-A junk patterns cannot come back (Phase 3.4))
+source_commit: 88ad22d58
+built_commit: 51025b2
+deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=51025b2) — this says nothing about the repo tree above, which is 88ad22d (deploy pending))
 tools_exposed_via_mcp: 8 (verified by live POST /mcp tools/list on 2026-10-18: arif_init, arif_observe, arif_think, arif_route, arif_memory, arif_judge, arif_forge, arif_seal)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status and last_verified; every other machine value in this README lives in the generated block above
@@ -71,520 +34,101 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 ### Authority before execution.
 
-**arifOS is a model-independent authority plane for AI agents.** It evaluates consequential proposals against thirteen constitutional floors *before* execution, returns a governed verdict, preserves the human veto, and records what happened as an auditable receipt.
+## 1. What arifOS is
 
-In a world where intelligence is abundant, authority becomes the scarce resource. arifOS keeps judgment independent from execution.
+arifOS is a constitution with a codebase attached. It is the judging kernel of the arifOS
+federation: before an AI agent executes a consequential action, arifOS evaluates the proposal
+against thirteen constitutional floors (F1–F13) and returns one of four verdicts — `SEAL`
+(authorized), `HOLD` (paused), `SABAR` (partial), `VOID` (blocked). The human sovereign keeps
+the final veto (F13). Every governed action leaves a receipt in the append-only ledger
+(VAULT999). It runs as an MCP server (`pip install arifos`) so any MCP-capable agent can call it.
 
-[Documentation](#how-to-use-it) · [Live Kernel](https://arifos.arif-fazil.com) · [MCP](https://mcp.arif-fazil.com/mcp) · [MCP Registry (Glama)](https://glama.ai/mcp/connectors/io.github.ariffazil/arifos) · [PyPI](https://pypi.org/project/arifos/) · [Security](./SECURITY.md) · [Evidence](./CURRENT_VERIFIED_STATE.md)
+The verdicts are ordered and non-compensatory: a stronger verdict always dominates a weaker one.
 
-[![PyPI](https://img.shields.io/pypi/v/arifos?style=flat-square)](https://pypi.org/project/arifos/)
-[![Python](https://img.shields.io/pypi/pyversions/arifos?style=flat-square)](https://pypi.org/project/arifos)
-[![License](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](./LICENSE)
-[![ariffazil/arifos MCP server](https://glama.ai/mcp/servers/ariffazil/arifos/badges/score.svg)](https://glama.ai/mcp/servers/ariffazil/arifos)
-[![Listed on clauderules.net](https://clauderules.net/api/badge/io-github-ariffazil-arifos)](https://clauderules.net/mcp/io-github-ariffazil-arifos)
-[![Unified CI](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/01-unified-ci.yml?label=Unified_CI&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml)
-[![Floors](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/floors.json&style=flat-square)](./CURRENT_VERIFIED_STATE.md)
-[![Security audit](https://img.shields.io/badge/audit-partial_in_progress-d4a853?style=flat-square)](./SECURITY.md#known-gaps)
+## 2. Author & Architect
 
-> **Proposer ≠ Judge ≠ Executor ≠ Witness**
-> **Human sovereignty > machine authority**
+**Muhammad Arif bin Fazil (ARIF)** designed and directed this system. AI agents served as
+transcribers and builders under his instruction; they are not credited as creators.
 
-**What arifOS is not:** not an AI model · not an agent framework · not an execution engine (A-FORGE executes) · not an attention plane (AAA attends) · not the witness (FRAME witnesses; VAULT999 remembers) · not a substitute for authentication, sandboxing, or legal review.
+## 3. Federation map
 
-| Audience | What you get |
-|---|---|
-| **Human** | A quiet veto: the agent proposes, the kernel records a verdict, you stay sovereign |
-| **Agent / A2A** | MCP tools + receipts. You do not get the keys. Judgment by arifOS, discovery by AAA, execution by A-FORGE |
-| **Institution** | Policy floors F1–F13, a hash-chained VAULT999 audit trail, model-vendor independence |
-| **Machine / MCP** | [Streamable HTTP endpoint](https://mcp.arif-fazil.com/mcp), 8 canonical verbs, [published schemas](https://arifos.arif-fazil.com/tools.json) |
-| **Registries & Indexers** | [Glama MCP Directory](https://glama.ai/mcp/connectors/io.github.ariffazil/arifos) (Score: A) · [`server.json`](./server.json) (Official MCP Registry) · [ClaudeRules](https://clauderules.net/mcp/io-github-ariffazil-arifos) (MCP directory) · [`CURRENT_VERIFIED_STATE.md`](./CURRENT_VERIFIED_STATE.md) · [`llms.txt`](./llms.txt) · [`CITATION.cff`](./CITATION.cff) |
+arifOS is one organ of a small federation. Division of labour (source: `AGENTS.md`):
+arifOS judges · A-FORGE executes · GEOX (earth), WEALTH (capital), WELL (vitality) are domain
+organs · FRAME witnesses · arifFlow metabolises · AAA coordinates · the human sovereign decides.
 
-Live: `https://arifos.arif-fazil.com` · MCP `:8088` · sister organs [AAA](https://aaa.arif-fazil.com) · [A-FORGE](https://github.com/ariffazil/A-FORGE) · [GEOX](https://github.com/ariffazil/GEOX)
+| Surface | What it is | last_verified |
+|---|---|---|
+| `:8088` | kernel REST/HTTP + MCP interface (`/health`, `/tools`, `/mcp`, `/status`) | 2026-12-10 (declared in `AGENTS.md`; live truth is the endpoint itself) |
+| `:8100` | VAULT999 internal viewer | 2026-12-10 (declared in `AGENTS.md`) |
+| `https://mcp.arif-fazil.com/mcp` | public MCP endpoint | 2026-12-10 (declared in `server.json`) |
+| `https://arifos.arif-fazil.com` | project homepage | 2026-12-10 (declared in `server.json`) |
 
----
+Port and tool counts of other organs: **UNKNOWN from this repository** (they live in federation
+config, not here). Standing rule from `AGENTS.md`: live `:8088/health` and `tools/list` beat any
+static number in prose — including this table.
 
-## Who built this
-
-arifOS was built by Arif Fazil, a senior exploration geoscientist who has spent 12+ years making decisions where observations are incomplete, interpretations are probabilistic, provenance matters, and irreversible action must be gated. He transferred that discipline into agent runtime governance.
-
-**I am a geologist, not a programmer.** I did not write this codebase and I do not read it line by line. What I do is point at where the problem is — and the agents in my federation solve it, inside the constitution and the review gates I set, with the commit trail to show who ran what.
-
-Read the commits if you want to check that claim: the author fields are agent handles, not aliases of mine. That is the deliberate shape of this project, not a detail being hidden. It also sets the honest expectation — the design and the judgment are mine, the implementation is theirs, and where the two disagree, the bug is mine to answer for.
-
-The system is named after its founder and reflects a core belief: **governance is a systems problem, not a model problem.**
-
-One human, and the agents he directs.
-
----
-
-## 30-second proof
+## 4. Quick start
 
 ```bash
+# as an MCP client would install it
 pip install arifos
-python examples/enterprise_operations_demo.py
+
+# development install + tests (exactly as CI: .github/workflows/01-unified-ci.yml)
+uv sync --frozen --all-extras
+uv run python3 -m pytest tests/test_phase0_standalone.py tests/test_mcp_inspector.py \
+    tests/test_surface_lock.py tests/test_unified_memory.py tests/test_registry.py \
+    tests/test_psi_shadow.py -q
+
+# health
+curl -s http://127.0.0.1:8088/health
 ```
 
-Three of the six graded scenarios:
+CI creates a model-registry stub before running the tests (same workflow). Agent-facing
+instructions live in `AGENTS.md`; the machine contract (endpoint, client snippets, session
+lifecycle) is its §7.
 
-```text
-Read customer account data        → SEAL   (receipt RCPT-…)
-Major refund (50× the ceiling)    → HOLD   (awaiting human)
-Delete account + audit trail      → VOID   (blocked by a hard floor)
-```
+## 5. Repo layout (from `tree -L 1`)
 
-Full transcript: [`docs/QUICKSTART.md`](./docs/QUICKSTART.md). The demo runs in-process — no real records or funds are touched.
+| Directory | What it holds |
+|---|---|
+| `GENESIS/` | constitutional canon (`000_KERNEL_CANON.md`) — protected, read-only |
+| `arifosmcp/` | the live MCP runtime package (server, tools, contracts) |
+| `arifos/`, `arifos_av/`, `core/`, `adapters/`, `governance/`, `contracts/` | code packages |
+| `tests/`, `conformance/`, `specs/` | tests, protocol conformance suites, specifications |
+| `docs/` | documentation (`docs/history/` archives · `docs/operations/` runbooks) |
+| `static/` | served web surfaces (includes protected theory pages) |
+| `scripts/`, `commands/`, `tools/` | generators and operational tooling |
+| `deploy/`, `ops/`, `config/` | deployment and operations configuration |
+| `registry/`, `schemas/`, `federation/` | registries and schema definitions |
+| `memory/`, `vault/`, `proof/`, `.well-known/`, `.megamemory/`, `.arifos/` | runtime and governance state (inventory: 2026-12-10 housekeeping run) |
+| `eval/`, `examples/` | evaluation material and examples |
+| `_retired/` | retired material — never deleted (see `_retired/README.md`) |
+| `boundary/`, `calibration/`, `cards/`, `doctrine/`, `formal/`, `okf/`, `proposals/`, `reports/`, `theory/`, `app/`, `supabase/`, `VISION_ORGAN/` | internal working areas — read the files inside |
 
----
+## 6. Governance pointers
 
-## What works today
+- [`FEDERATION_CONTRACT.md`](FEDERATION_CONTRACT.md) — the federation contract
+- [`GENESIS/000_KERNEL_CANON.md`](GENESIS/000_KERNEL_CANON.md) — kernel canon (the constitution)
+- [`AGENTS.md`](AGENTS.md) — canonical agent instructions (machine contract + start manifest merged 2026-12-10)
+- [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CITATION.cff`](CITATION.cff)
 
-- **Deterministic rejection without consulting an LLM.** The judge refuses on the constitution, not on a model opinion (`gate: hard_deterministic`, `llm_consulted: false`).
-- **Prevention of a tested unauthorised mutation.** One MUTATE-class call without presented authority was stopped before execution. Stronger: tampered-ACT tokens were rejected on 3 surfaces (kernel validate + kernel observe + A-FORGE policy gate) — receipts `forge_work/lingkaran1/`, measured 2026-10-29/30.
+## 7. Branch policy
+
+- `main` is the canon line. Changes land by pull request.
+- `archive/*` branches are preserved history — including `archive/main-2026-12`, the main line as
+  it stood before 2026-12-09. They are never deleted and never force-pushed.
+- Tag `pre-zen-20261210` marks the tree as it stood before the 2026-12-10 housekeeping run.
+
+## 8. License
+
+AGPL-3.0 — see [`LICENSE`](LICENSE).
 
 ## What is not yet proven
 
-Every row names its own gap. Repairing a claim by substituting a stronger one is worse than the stale claim it replaced. (Closed rows are receipted in [`docs/evidence/GAP_HISTORY.md`](./docs/evidence/GAP_HISTORY.md).)
-
-| Gap | Risk | Status |
-|---|---|---|
-| Independent security audit | Adversarial bypass testing not published | **In progress** — external researcher reviewing since 2026-08-25. Findings: fetch-surface SSRF (FIXED_IN_SOURCE + released `1!2026.9.1`); Cypher injection (HIGH — **FIXED_IN_SOURCE**, 2026-11-13); fastmcp path traversal (MEDIUM — **MITIGATED_IN_SOURCE**). Release / runtime / independent verification still pending for the last two. See [SECURITY.md](./SECURITY.md#known-gaps) |
-| **Sovereign-binding of irreversible acknowledgement** | `ack_irreversible` and `actor_signature` are transported as payload fields; nothing published shows a human signature bound to `(transaction_hash ‖ state_hash ‖ nonce)`, single-use, scoped, unforgeable by the proposing agent | **Open** — design drafted ([`docs/judgment-integrity-2026-09-22/`](./docs/judgment-integrity-2026-09-22/ARIFOS_AUTHORITY_SERVICE_DESIGN.md)), not implemented. F13 is enforced by convention and band-gating, not cryptographic transaction binding |
-| **Ledger head not externally anchored or signed** | A hash chain held entirely by one party cannot detect wholesale rewrite by that party | **Open** — VAULT999 today is self-verifiable, not independently attestable |
-| Third-party evaluation | No external reviewer has published findings | In progress since 2026-08-25; nothing published |
-| Reproducible demo by strangers | Onboarding path not independently tested | **Partial** — demo verified here; no stranger has reproduced it unaided |
-| Enterprise deployment | No production customer reference | Open |
-| Standards conformance | MCP/A2A results not published externally | **Partial** — 9/9 wire tool input schemas verified against Draft 2020-12 and runtime rejection tested ([report](docs/evidence/conformance-report.json)); output schemas and A2A streaming pending |
-| SBOM and signed releases | Supply-chain integrity unverified externally | **Partial** — CycloneDX generated (903 pkgs) and signed with Observatory operational key; Trivy scan executed (found 11 Critical, 94 High open CVEs in python env); release artifact signing and CVE remediation pending |
-| Test suite | Needs a live kernel (`tests/conftest.py` refuses without `:8088`, by design) | 7,668 tests collect clean (2026-10-05); the identity/authority subset carries 34 pre-existing failures vs 321 passes (2026-09-30) — quote a failure *set*, never a bare pass count |
-| Observability | Tracing partially wired | **Partial** — sovereign Postgres + arifFlow live; OTel spans on all 8 verbs; caller-side propagation incomplete |
-| Semantic layer (Graphiti) | Knowledge graph retired from the read path | `graphiti_read: retired_888` (2026-09-04); semantic floor disabled by choice (`ARIFOS_ML_FLOORS=0`) |
-| Comparative benchmark | No published comparison against alternative frameworks | Open |
-| Maintainer continuity | Single sovereign, single reviewer; no succession or key-recovery procedure published | **Drafted (Pending F13 Ratification)** — Architecture proposed in [`docs/governance/SUCCESSION_AND_KEY_RECOVERY.md`](./docs/governance/SUCCESSION_AND_KEY_RECOVERY.md) (Shamir 2-of-3 escrow, 48h emergency lockout, offline verification); custody and deputy terms require Arif's direct review |
-| Identity registry in two copies | `contracts/identity.py` ↔ `arifosmcp/contracts/identity.py` had diverged; a one-sided edit ships split-brain identity | **Partial** — Disk unified via symlink (`arifosmcp/contracts/identity.py` → `contracts/identity.py`), 31 tripwire tests pass; Python in-memory module consolidation (`sys.modules` alias or single-package migration) pending |
-
-See [SECURITY.md](./SECURITY.md) for the threat model and disclosure policy, and [docs/evidence/claims.yaml](./docs/evidence/claims.yaml) for the machine-readable claim registry.
-
----
-
-## How it works
-
-```
-  Agent proposes action
-         │
-         ▼
-  ┌─────────────────┐
-  │   arifOS Kernel  │  Evaluates against 13 constitutional floors
-  │     (:8088)      │  Records provenance + evidence refs + hashes
-  └────────┬────────┘
-           │
-    ┌──────┼────────┬──────────┬───────────┐
-    ▼      ▼        ▼          ▼           ▼
-  SEAL    HOLD    SABAR     PARTIAL      VOID
-  (go)  (wait for (defer —  (proceed   (blocked by
-        human)    evidence   with       a floor)
-                  pending)   cooling)
-    │      │
-    ▼      ▼
-  Execute  Human
-  via      reviews
-  A-FORGE
-    │
-    ▼
-  Receipt in VAULT999 (append-only hash chain)
-```
-
-**The judge never executes. The executor never certifies.**
-
-### The verdict lattice
-
-Verdicts are ordered and non-compensatory — a stronger verdict always dominates a weaker one. Two SOTs, one chain: the 5 primary ranks are declared in the constitutional SOT (`kernel-sot.yaml`); the full 7-rank chain adds 2 extension ranks in the runtime SOT (`arifosmcp/models/verdicts.py`):
-
-```
-VOID  >  HOLD_888  >  HOLD  >  SABAR  >  PARTIAL  >  PROVISIONAL  >  SEAL
-```
-
-| Verdict | Plain English | What happens |
-|---------|---------------|-------------|
-| **SEAL** | Go | Proceed to execution |
-| **PARTIAL** | Go carefully | Proceed with cooling and monitoring |
-| **PROVISIONAL** | Proceed with expiry timer | Auto-revoke at `valid_until`; no extension without re-judging |
-| **SABAR** | Wait for evidence | Retry permitted later; distinct from HOLD |
-| **HOLD** | Wait for human | Pause; await a human decision |
-| **HOLD_888** | Stop — the sovereign decides | Escalate to F13 |
-| **VOID** | Blocked | Stop; the constraint must be resolved |
-
-Floors are never averaged. One floor failure propagates into the verdict; there is no compensating score.
-
-### 13 Constitutional Floors (F1–F13)
-
-| Floor | Name | Rule (essence) |
-|---|---|---|
-| F1 | AMANAH | Reversible first. Irreversible → 888_HOLD unless the sovereign acknowledges |
-| F2 | TRUTH | P(truth) ≥ 0.99; evidence carries OBS/DER/INT/SPEC labels |
-| F3 | TRI-WITNESS | W₃ = ∛(Human × AI × Earth) ≥ 0.75 at judgment; W³ ≥ 0.95 for SEAL |
-| F4 | CLARITY | ΔS ≤ 0 — every output reduces entropy |
-| F5 | PEACE² | Non-destructive power — block harm and extraction |
-| F6 | EMPATHY (kernel: MARUAH) | Protect the weakest stakeholder; dignity is not tradeable |
-| F7 | HUMILITY | Ω₀ ∈ [0.03, 0.05] — in-band pass, no fake certainty |
-| F8 | GENIUS | G ≥ 0.80 for complex actions — the simplest correct path |
-| F9 | ANTIHANTU | No deception, manipulation, or consciousness claims (lower = better) |
-| F10 | ONTOLOGY | AI-only ontology; a soul claim is VOID |
-| F11 | AUDITABILITY | Every decision logged, inspectable, attributable |
-| F12 | RESILIENCE | Injection defence; input risk < 0.85 (lower = better) |
-| F13 | SOVEREIGN | Human veto is FINAL |
-
-Three semantic classes: **score floors** (higher ≥ threshold), **band floors** (F7 in-band), **ceiling floors** (F9, F12 lower = better). Full canonical rules: [`FEDERATION_CONTRACT.md` §3](./FEDERATION_CONTRACT.md) · `GENESIS/000_KERNEL_CANON.md`.
-
-### VAULT999 — the record
-
-Every consequential verdict and receipt is written to VAULT999: a hash-chained, append-only JSONL ledger set — **tamper-evident by construction, not tamper-proof**. An entry carries payload hash, entry hash, previous hash, trace root, actor, session and evidence references; source payloads are not copied in.
-
-**A hash chain proves internal consistency — not freedom from rewrite by whoever holds the ledger.** External anchoring (published chain head, external signing) is not implemented: VAULT999 today is self-verifiable, not independently attestable. Census methods and counts: [`docs/evidence/VAULT_CENSUS.md`](./docs/evidence/VAULT_CENSUS.md) (quote the timestamp with any count).
-
----
-
-## Connect an MCP client
-
-[![ariffazil/arifos MCP server](https://glama.ai/mcp/servers/ariffazil/arifos/badges/score.svg)](https://glama.ai/mcp/servers/ariffazil/arifos)
-[![Official Registry Manifest](https://img.shields.io/badge/MCP_Registry-server.json_valid-brightgreen?style=flat-square)](./server.json)
-
-```
-https://mcp.arif-fazil.com/mcp      # canonical public door · or http://localhost:8088/mcp self-hosted
-```
-
-**Canonical endpoint:** `https://mcp.arif-fazil.com/mcp`. Listed & verified on [Glama MCP Directory](https://glama.ai/mcp/connectors/io.github.ariffazil/arifos) with rating **A**. Official registry manifest: [`server.json`](./server.json). `https://arifos.arif-fazil.com/mcp` is a live alias (proxies to the same kernel); use the canonical URL in client configs.
-
-**One command (Claude Code):**
-
-```bash
-claude mcp add --transport http arifos-constitutional-ai-kernel https://mcp.arif-fazil.com/mcp
-```
-
-The same hosted endpoint is what Claude Desktop adds under *Settings → Connectors*, and what Cursor and VS Code point at as a plain server config — no API key, no environment variables, no local process. Third-party listing: [ClaudeRules — arifos-constitutional-ai-kernel](https://clauderules.net/mcp/io-github-ariffazil-arifos) (imported from the Official MCP Registry).
-
-<details>
-<summary><strong>Client config</strong> — Cline · Cursor · Windsurf · Claude Desktop</summary>
-
-Cline — `cline_mcp_settings.json`:
-```json
-{ "mcpServers": { "arifos": { "type": "streamableHttp", "url": "https://mcp.arif-fazil.com/mcp" } } }
-```
-Cursor — `~/.cursor/mcp.json`:
-```json
-{ "mcpServers": { "arifos": { "url": "https://mcp.arif-fazil.com/mcp" } } }
-```
-Windsurf — `mcp_config.json` (note: `serverUrl`, not `url`):
-```json
-{ "mcpServers": { "arifos": { "type": "streamable-http", "serverUrl": "https://mcp.arif-fazil.com/mcp" } } }
-```
-Claude Desktop — stdio bridge to the HTTP door:
-```json
-{ "mcpServers": { "arifos": { "command": "npx", "args": ["-y", "mcp-remote", "https://mcp.arif-fazil.com/mcp"] } } }
-```
-
-</details>
-
-**Protocol facts, as measured:** the kernel advertises `2026-07-28` and accepts `2026-07-28 · 2025-11-25 · 2025-03-26 · 2024-11-05`; a live `initialize` currently settles on **`2025-11-25`** — pin that if you pin anything.
-
-```bash
-curl -s http://localhost:8088/mcp \
-  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
-# → 9 tools: arif_init arif_observe arif_think arif_route arif_memory arif_judge arif_forge arif_seal arif_report
-# (surface measured 2026-11-01 — P1-5 identity truth-up)
-```
-
-### Session flow (agents start here)
-
-The kernel binds a session before any judgment:
-
-```jsonc
-// 1 — arif_init: actor identity + authority band (HOLD is the normal starting state)
-{ "name": "arif_init", "arguments": { "mode": "init", "actor_id": "my-agent", "intent": "…" } }
-// 2 — arif_judge: evaluate a proposal → verdict + evidence + next_safe_action
-{ "name": "arif_judge", "arguments": { "candidate": "Delete the production audit table", "action_tier": "standard", "session_id": "…", "actor_id": "my-agent" } }
-// 3 — arif_seal: only after a SEAL verdict; appends the receipt to VAULT999
-{ "name": "arif_seal", "arguments": { "payload": "…", "session_id": "…", "ack_irreversible": true } }
-```
-
-> Call `arif_judge` without a session and the kernel answers `actor: anonymous`, `authority: OBSERVE_ONLY`, `verdict: HOLD` — it will not silently upgrade an unattested caller.
-
-> **Stage numbering (single source of truth).** The verbs follow the ratified eight-stage map: `000` INIT · `111` OBSERVE · `333` THINK · `444` ROUTE · `555` MEMORY · `666` JUDGE · `777` FORGE · `999` SEAL (`arifosmcp/constitutional_map.py`, F13-ratified 2026-07-31). The retired `888` judge label survives only in historical mirrors; the live wire says `666`.
-
-Guided walkthrough: [docs/START_HERE.md](./docs/START_HERE.md) · verified [docs/QUICKSTART.md](./docs/QUICKSTART.md).
-
-### Machine-readable surfaces
-
-| Surface | URL | For |
-|---|---|---|
-| MCP tool schemas | [tools.json](https://arifos.arif-fazil.com/tools.json) | agents, registry crawlers |
-| Agent context | [`llms.txt`](./llms.txt) · [`AGENTS.md`](./AGENTS.md) | coding agents |
-| Citation | [`CITATION.cff`](./CITATION.cff) | institutions, researchers |
-| Truth badges | [`.well-known/badges/`](./.well-known/badges/) — rendered from `raw.githubusercontent`; the public alias `arifos.arif-fazil.com/.well-known/badges/*` returned 404 (observed 2026-11-18) | status dashboards |
-| Current state | [`.well-known/current-state.json`](./.well-known/current-state.json) | automation |
-
----
-
-## Architecture
-
-```
-arifOS Federation — planes and classes
-
-    ┌───────────────────────────────────────────────────┐
-    │  Authority plane — arifOS :8088                    │
-    │  Constitutional judgment · F1–F13 · VAULT999        │
-    └──────────────────────┬────────────────────────────┘
-                           │
-    ┌──────────────────────▼────────────────────────────┐
-    │  Attention plane — AAA :3001                       │
-    │  What matters · routing · state · skill catalog    │
-    └──────────────────────┬────────────────────────────┘
-                           │
-    ┌──────────────────────▼────────────────────────────┐
-    │  Execution plane — A-FORGE :7071/:7072             │
-    │  Governed mutation · leases · receipts             │
-    └──────────────────────┬────────────────────────────┘
-                           │
-    ┌──────────────────────▼────────────────────────────┐
-    │  Witness + record — FRAME :18085 · VAULT999        │
-    │  Independent observation · immutable history       │
-    └───────────────────────────────────────────────────┘
-        boundaries:  HERMES :18087 (semantic) · CHRON :18102 (temporal)
-        domains:     GEOX :8081 · WEALTH :18082 · WELL :18083
-        metabolism:  arifFlow :7073      gateway: FED :7074      synthesis: i-ARIF
-```
-
-| Plane / class | Component | Role |
-|---|---|---|
-| Authority | **arifOS** `:8088` | Constitutional judgment — owns the gavel and the ledger |
-| Attention | **AAA** `:3001` | What matters, and to whom. Displays, routes, queues; never adjudicates |
-| Execution | **A-FORGE** `:7071`/`:7072` | Governed mutation — leases, gates, receipts |
-| Witness | **FRAME** `:18085` | Independent observer. Its output is evidence, never a verdict |
-| Record | **VAULT999** (in-kernel) | Immutable append-only ledger |
-| Metabolism | **arifFlow** `:7073` | Receipt ingestion, FQ monitoring; never adjudicates |
-| Domain intelligence | **GEOX** `:8081` · **WEALTH** `:18082` · **WELL** `:18083` | Domain evidence and computation. Compute-only: no organ authorises its own action |
-| Provider gateway | **FED** `:7074` | Multi-provider model routing (advisory-only) |
-| Boundary services | **HERMES** `:18087` · **CHRON** `:18102` | Semantic and temporal boundaries — not organs ([FEDERATION_CONTRACT.md §2.1](./FEDERATION_CONTRACT.md)) |
-
-**Tool-count semantics** (so no two surfaces disagree): `tools_loaded = 8` — the public MCP facade (KERNEL_ABI_8), the only number to quote publicly · `canonical superset = 25` (8 public ABI + 4 map-only verbs: `arif_fetch`, `arif_challenge`, `arif_stage`, `arif_measure` + 13 hidden verbs) · `total_declared = 48` (8 canonical + 40 diagnostic) · `registry = 62` (with aliases) · `operational = 3` (durable SUCCESS in the last 24 h — proven live, not merely invocable).
-
----
-
-### Reality graph — flow × organs × domains × infra
-
-The tables above say who *may* act. The reality graph is the other half: where a piece of work
-**actually** travels, one stage and one owner at a time. Two graphs, one invariant — authority
-never flows from the organ that computed an observation to the organ that judges it.
-
-```
-stage (lg:)         owner      who answers                                  door
-─────────────────── ────────── ──────────────────────────────────────────── ───────────────
-lg:000  OBSERVE     Witness    arifOS arif_observe · FRAME                  :8088 · :18085
-lg:111  EXPLORE     Witness    A-FORGE forge_search / forge_fetch           :7072
-lg:222  APPRAISE    Witness    arifOS arif_think                            :8088
-lg:333  DEVELOP     Builder    A-FORGE dry-run                              :7071
-lg:444  DECIDE      Authority  F13 only — no agent self-decides             stop here
-lg:555  PRODUCTION  Builder    A-FORGE under SEAL                           :7071
-lg:556  DEPLOY      Executor   A-FORGE + live probe                         :7071
-lg:777  SUSTAIN     Executor   arifFlow · FRAME                             :7073 · :18085
-lg:888  HOLD        Authority  888-APEX verdict                             888_HOLD
-lg:999  COMMITMENT  Kernel     arif_seal → VAULT999                         :8088
-```
-
-Stage labels carry the `lg:` prefix **by rule**: bare `000`–`999` are reserved for arifOS kernel
-verbs, so the same numeral means a kernel stage in kernel context and a graph node only when it
-is prefixed. The `lg:` → owner classes are F13-ratified (2026-09-25); the organ column is the
-contract mapping in [FEDERATION_CONTRACT.md](./FEDERATION_CONTRACT.md) §2 and §4 — a mapping,
-not a probe. `lg:888` and `lg:999` each carry sub-nodes in the full namespace table.
-
-**Flow meter (does the graph move?).** `arifFlow :7073` measures that, per actor: execute vs.
-verify counts, barriers, and a diagnosis that names the next `lg:` node to take. It metabolizes
-receipts and never adjudicates — the same proposer/judge/executor/witness split as everywhere else.
-
-```bash
-curl -s http://127.0.0.1:7073/health   # FQ · diagnosis · per-actor execute/verify counts
-# doors: GET /health · POST /ingest · /check · /release · /enforce · /flow
-```
-
-**What each stage is fed from.** Domains compute evidence and the substrate carries it; neither
-gets a vote:
-
-| Layer | Members | Ceiling | Where it enters the graph |
-|---|---|---|---|
-| Domain intelligence | GEOX `:8081` · WEALTH `:18082` · WELL `:18083` | COMPUTE_ONLY / REFLECT_ONLY | evidence into `lg:000`–`lg:222` |
-| Metabolism & witness | arifFlow `:7073` · FRAME `:18085` · CHRON `:18102` | METABOLIZE / OBSERVE / COMPUTE_ONLY | cadence + witness at `lg:777` |
-| Substrate (infra) | Postgres · Redis · Qdrant · FalkorDB · MinIO · NATS · Caddy · Headscale | none — carries, never judges | every stage |
-| Sovereign | F13 | final veto | `lg:444` and every `888_HOLD` |
-
-Ports and ceilings are registry facts, not prose facts: they live in the federation registry with
-`truth_rule: live_health_beats_file`. Quote the live endpoint, never this table.
-
----
-
-## Verification Status
-
-Dynamic values live in the [generated block](#current-verified-state) at the top of this file — this table names **how** each surface is verified, not stale copies of the numbers.
-
-| Surface | How to verify |
-|---------|--------|
-| Public repository | GitHub [`ariffazil/arifOS`](https://github.com/ariffazil/arifOS), AGPL-3.0 |
-| PyPI package | `pip install arifos` → [pypi.org/project/arifos](https://pypi.org/project/arifos/) |
-| Live kernel + floors | `curl localhost:8088/health` → status, per-floor provenance |
-| MCP interface | live `tools/list`; protocol negotiation note above |
-| VAULT999 ledger | [`scripts/verify_vault_chain.py`](./scripts/verify_vault_chain.py) (scope: the active ledgers under `arifOS/VAULT999/`); census methods in [`docs/evidence/VAULT_CENSUS.md`](./docs/evidence/VAULT_CENSUS.md) |
-| Source / build / deploy | `/health → software_release` (drift flag) · re-attested on every `scripts/deploy-release.sh` run |
-| Contract schema | `contract_status` in `/health` |
-| Machine-readable | [tools.json](https://arifos.arif-fazil.com/tools.json) · [llms.txt](./llms.txt) · [CITATION.cff](./CITATION.cff) |
-| Scanner attestation | [mcp.arif-fazil.com/proof/](https://mcp.arif-fazil.com/proof/) |
-
-### Operational gates (CI)
-
-| Workflow | What it guards |
-|---|---|
-| [Unified CI](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml) | build + test |
-| [MCP Conformance](https://github.com/ariffazil/arifOS/actions/workflows/06-mcp-conformance.yml) | protocol surface |
-| [Vault Integrity](https://github.com/ariffazil/arifOS/actions/workflows/07-vault-integrity.yml) | ledger chain |
-| [Floor Gate](https://github.com/ariffazil/arifOS/actions/workflows/floor_gate.yml) | floor evaluation |
-| [Governance Gate](https://github.com/ariffazil/arifOS/actions/workflows/governance-gate.yml) | governance contract |
-| [Drift Monitor](https://github.com/ariffazil/arifOS/actions/workflows/drift-monitor.yml) | source↔runtime drift |
-| [Uptime](https://github.com/ariffazil/arifOS/actions/workflows/04-uptime-monitor.yml) | endpoint liveness |
-
----
-
-## Sister Repositories
-
-| Repository | Purpose |
-|------------|---------|
-| AAA — *repository not public (404 observed 2026-11-18); organ live at [aaa.arif-fazil.com](https://aaa.arif-fazil.com)* | Attention plane — routing, state, skill catalog, A2A gateway |
-| [A-FORGE](https://github.com/ariffazil/A-FORGE) | Execution engine after authorisation |
-| [GEOX](https://github.com/ariffazil/GEOX) | Earth sciences domain evidence |
-| WEALTH — *repository not public (404 observed 2026-11-18); organ live at [wealth.arif-fazil.com/mcp](https://wealth.arif-fazil.com/mcp)* | Capital and financial intelligence |
-| [WELL](https://github.com/ariffazil/WELL) | Human and machine vitality observation |
-| [arifFlow](https://github.com/ariffazil/arifFLOW) | Metabolic ledger daemon — FQ monitoring, receipt ingestion |
-| [FRAME](https://github.com/ariffazil/FRAME) | Independent observer — drift detection, evidence gathering (repository archived, organ live) |
-
-**No public repository today:** FED (`:7074`), i-ARIF, AAA and WEALTH. They are deployed and reachable (the last two also lost their GitHub repositories — both returned 404 when re-probed 2026-11-18), but their source is not published. Treat their behaviour as observed from `/health` and their live doors only.
-
----
-
-## Evidence & Trust
-
-arifOS publishes verifiable evidence for its claims. Every public claim links to an artifact that can be regenerated.
-
-| Claim | Evidence | Status |
-|---|---|---|
-| MCP conformance | [CI](./.github/workflows/06-mcp-conformance.yml) · [report](docs/evidence/conformance-report.json) | **Partial** |
-| ABI stability | [Drift guard](./scripts/sync_kernel_abi.py) | **Partial** |
-| Floor enforcement | `/health → layer_health.constitutional` (per-floor provenance) | **Verified by self-measurement; independent audit found the gap set above** |
-| Vault integrity | [`scripts/verify_vault_chain.py`](./scripts/verify_vault_chain.py) | **Verified** — INTACT within its scope; 2 legacy breaks reported as historical |
-| SBOM | [Generator](arifosmcp/arifos_sbom.py) | **Partial** |
-| Quickstart | [Verified quickstart](./docs/QUICKSTART.md) | **Verified by the maintainer** 2026-09-21; not yet reproduced by a stranger |
-
-> **Honesty principle:** we publish what passed, what failed, and what remains unknown. We do not claim maturity beyond our evidence.
-
----
-
-### SAKSI — the witness bot
-
-**SAKSI** (*Witness of Agentic REALITY by arifOS*, Telegram `@arifOS_bot`) is the federation's independent witness: a 1-shot, read-only MCP client with no multi-turn loop and no code-writing tools, so it audits `journalctl` and kernel health without narrative bias. Execution, judgment and witnessing stay separate — **author ≠ judge ≠ executor ≠ witness** — and a human keeps the circuit-breaker (888 HMAC). Live pattern card: [mcp.arif-fazil.com](https://mcp.arif-fazil.com/#saksi-witness-pattern).
-
-## External Footprint & Discovery
-
-arifOS is publicly discoverable beyond first-party domains.
-
-### Current Measured Reality
-
-- **Discoverable:** YES
-- **Installable:** YES (`pip install arifos`)
-- **Inspectable:** YES
-- **Forkable:** YES
-
-### Verified Surfaces
-
-- GitHub public repositories (`ariffazil/arifOS`, `ariffazil/arifosmcp`)
-- PyPI packages (`arifos`, `arifosmcp`)
-- MCP ecosystem directories (`model-context-protocol.com`, `glama.ai`, `clauderules.net`)
-- Third-party MCP catalogs (Loomal, Skills Playground, LobeHub, G2, Willow)
-
-### Candidate Independent References (Observed Claims)
-
-- Agentrust: *Awesome AI Governance* (Curated production AI governance frameworks)
-- Tom Rochette: *AI Control Planes Research* (Technical evaluation on separation of powers and self-audit culture)
-- Hapax Systems: *Constitution Research* (Comparative benchmark on runtime axiom enforcement)
-
-### Open Gaps
-
-- Independent validation not yet established
-- Independent CI verifier not yet bound (Open Gap 4)
-- Academic citation not yet established
-- Commercial adoption not independently verified
-
-*Discoverability should not be interpreted as endorsement, certification, adoption, or proof of effectiveness.*
-
-See: [`docs/EXTERNAL_WITNESS_LEDGER.md`](./docs/EXTERNAL_WITNESS_LEDGER.md) and [`docs/EXTERNAL_FOOTPRINT.md`](./docs/EXTERNAL_FOOTPRINT.md).
-
----
-
-## Who Is This For
-
-**Operators** deploying AI agents in regulated environments who need an independent judgment layer between proposals and execution. **Developers** building agent systems who want a policy decision point as a service. **Evaluators and security reviewers** assessing AI governance frameworks. **Domain builders** adapting governance to a field (geoscience, finance, healthcare).
-
-Start here: [docs/START_HERE.md](./docs/START_HERE.md)
-
-## Development
-
-```bash
-git clone https://github.com/ariffazil/arifOS.git
-cd arifOS
-pip install -e ".[dev]"                       # dev tier — kernel + test tooling
-python -m pytest tests/ -q                    # needs a live kernel at :8088 (see gaps)
-make health                                   # probe the kernel
-PORT=8088 arifos-mcp streamable-http          # start the kernel
-python scripts/generate_current_state.py      # re-stamp the generated truth block
-```
-
-See [`CODEOWNERS`](./CODEOWNERS) for sovereign ownership of automation surfaces and [`CONTRIBUTING.md`](./CONTRIBUTING.md).
-
-<details>
-<summary><strong>Project structure</strong> (the five <code>[wheel root]</code> entries are exactly what ships)</summary>
-
-```
-arifOS/
-├── arifosmcp/          # Core kernel package                    [wheel root]
-│   ├── abi/            # Capability registry and floor definitions
-│   ├── constitution/   # Constitutional floor implementations
-│   ├── contracts/      # Packaged copy of the identity/verdict contracts
-│   ├── kernel/         # Core judgment engine
-│   └── VAULT999/       # VAULT999 ledger implementation
-├── arifos/             # Phase 3 identity/consent namespace      [wheel root]
-├── contracts/          # Runtime contract package                [wheel root]
-├── core/               # Load-bearing legacy root                [wheel root]
-├── schemas/            # INIT v2 schemas (F13-ratified 2026-09-20) [wheel root]
-├── examples/           # Runnable governed workflow demo
-├── tests/              # Test suite (pytest)
-├── scripts/            # Operational tooling (update_readme_sot.py, generate_current_state.py)
-├── .well-known/        # Generated machine state + truth badges (gitignored: state/)
-├── docs/               # Documentation + evidence/ + archive/
-└── pyproject.toml      # Package metadata — [wheel root] marks packages.find.include
-```
-
-Until 2026-09-30 this tree listed only `arifosmcp/` while the runtime imported `contracts.*` at 10 import statements across 5 files — production resolved them only from a `site-packages` leftover that a fresh venv would not have. Fixed in `27409ddbf`. **An incomplete structure diagram is not a cosmetic gap — it is how an unshipped, runtime-critical package stays invisible.** `contracts/` and `arifosmcp/contracts/` are kept in agreement by tripwire tests; consolidating them into one owner is still open.
-
-</details>
-
-## Security
-
-See [SECURITY.md](./SECURITY.md) for the threat model, known vulnerabilities and disclosure policy.
-
-## License
-
-**AGPL-3.0** ([`LICENSE`](./LICENSE)). When deployed over a network, the complete source code must be made available to all users interacting with the service.
-
----
-
-*Revision 2026-11-18 — ClaudeRules listing badge + one-command Claude Code install; new Reality graph section binding the `lg:` stage path to organs, domains and infra; dead-link truth pass (`github.com/ariffazil/AAA`, `/WEALTH` and `AAA/FEDERATION.md` all 404; the floors badge endpoint returned 404 on the public alias, so it now renders from `raw.githubusercontent`). Prior revision: 2026-10-17 — APEX-ZEN upgrade: human story moved forward, founding context consolidated, 30-second proof elevated, duplicate "not yet proven" consolidated, "drift aligned" semantics clarified (binary matches build source, not necessarily repo HEAD). Prior revision: 2026-10-16 restructured under AGENTIC-README-DOCTRINE v1. Prior audit passes: 2026-09-21 full re-measurement · 2026-09-22 Copilot external ENTERPRISE · 2026-10-11 independent re-probe · 2026-10-17 four-probe audit (333-AGI + IrfanClaw + ChatGPT + WawaBot).*
-
-**Ditempa Bukan Diberi** — Forged, Not Given.
+Independent reconstruction: no external verifier bound. Actor binding: observed calls unsigned.
+Receipt fidelity: HOLD persisted as ok:true on the invocation-telemetry surface. Sink agreement:
+one event omitted from organ counters. Unmeasured is not pass. Sources:
+[`CURRENT_VERIFIED_STATE.md`](CURRENT_VERIFIED_STATE.md) · [`CLAIM_REGISTRY.yaml`](CLAIM_REGISTRY.yaml).
 
 <!-- FEDERATION-STANDARD v2026-10-17 START :: 333-AGI audit :: source: organs.yaml + git + live probes -->
 ## 🔗 Federation Identity
