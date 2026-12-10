@@ -15,6 +15,7 @@ DITEMPA BUKAN DIBERI — compat exists for tests, not for the reflex.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -212,6 +213,12 @@ class EntropyWatcher:
     THRESHOLD_HEALTHY = 0.65
     THRESHOLD_OVERLOAD = 0.85
 
+    # Load bands expressed per core. 0.5 / 1.5 reproduce the pre-2026-12-10 absolute
+    # thresholds (calm below loadavg 4.0, overload at 14.2) on an 8-core host, so KVM8
+    # behaviour is unchanged while the gate scales correctly on other core counts.
+    LOAD_PER_CORE_CALM = 0.5
+    LOAD_PER_CORE_SPAN = 1.5
+
     def __init__(self, warm_threshold: float = 0.65, overload_threshold: float = 0.85):
         self.warm_threshold = warm_threshold
         self.overload_threshold = overload_threshold
@@ -222,12 +229,17 @@ class EntropyWatcher:
             with open("/proc/loadavg") as f:
                 parts = f.read().split()
             load_1m = float(parts[0])
-            if load_1m <= 4.0:
+            cores = os.cpu_count() or 1
+            load_per_core = load_1m / cores
+            if load_per_core <= self.LOAD_PER_CORE_CALM:
                 omega = 0.0
             else:
-                omega = min(1.0, (load_1m - 4.0) / 12.0)
+                omega = min(
+                    1.0,
+                    (load_per_core - self.LOAD_PER_CORE_CALM) / self.LOAD_PER_CORE_SPAN,
+                )
             psi = max(0.0, 1.0 - omega)
-            source = "simulated"
+            source = "proc_loadavg"
         except Exception:
             omega, psi = 0.0, 1.0
             source = "fallback"

@@ -30,6 +30,23 @@ from arifosmcp.runtime.art_compat import (
 )
 
 
+class _CalmEntropyWatcher(EntropyWatcher):
+    """Deterministic entropy for the gateway battery.
+
+    guarded_tool_call's first check reads live /proc/loadavg, so without an injected
+    watcher every assertion below collapses to HOLD on a loaded host. The battery is
+    about the 6-check order, not about this machine's load.
+    """
+
+    def snapshot(self) -> EntropySnapshot:
+        snap = EntropySnapshot(omega=0.10, psi_vitality=0.90, timestamp=0.0, source="test")
+        self._last_snapshot = snap
+        return snap
+
+
+_CALM = _CalmEntropyWatcher()
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # §REVERSIBILITY TESTS (5)
 # ═══════════════════════════════════════════════════════════════════════
@@ -90,6 +107,7 @@ def test_entropy_watcher_overload_detection():
 
 def test_clean_observe_proceeds():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="recall session state",
         tool_name="arif_memory_recall",
         actor_id="arif",
@@ -101,6 +119,7 @@ def test_clean_observe_proceeds():
 
 def test_unknown_actor_blocks():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="do something",
         tool_name="arif_mind_reason",
         actor_id="random_anon",
@@ -111,6 +130,7 @@ def test_unknown_actor_blocks():
 
 def test_execute_without_ack_holds():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="execute irreversible",
         tool_name="arif_forge_execute",
         actor_id="arif",
@@ -123,6 +143,7 @@ def test_execute_without_ack_holds():
 
 def test_execute_with_ack_proceeds():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="execute with ack",
         tool_name="arif_forge_execute",
         actor_id="arif",
@@ -134,6 +155,7 @@ def test_execute_with_ack_proceeds():
 
 def test_void_action_blocks():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="doomed",
         tool_name="whatever",
         actor_id="arif",
@@ -144,6 +166,7 @@ def test_void_action_blocks():
 
 def test_high_drift_degrades_to_sabar():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="use degraded tool",
         tool_name="arif_mind_reason",
         actor_id="arif",
@@ -155,6 +178,7 @@ def test_high_drift_degrades_to_sabar():
 
 def test_high_failure_rate_degrades():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="use failing tool",
         tool_name="arif_mind_reason",
         actor_id="arif",
@@ -167,6 +191,7 @@ def test_high_failure_rate_degrades():
 def test_readonly_actor_blocked_from_judge():
     """Hermes (readonly) cannot invoke arif_judge_deliberate (f13)."""
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="judge something",
         tool_name="arif_judge_deliberate",
         actor_id="hermes",
@@ -178,6 +203,7 @@ def test_readonly_actor_blocked_from_judge():
 def test_sovereign_can_judge():
     """Arif (f13) can invoke arif_judge_deliberate."""
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="judge",
         tool_name="arif_judge_deliberate",
         actor_id="arif",
@@ -190,6 +216,7 @@ def test_sovereign_can_judge():
 def test_decision_record_is_witnessed():
     """Every decision carries the witness triad (F13)."""
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="x",
         tool_name="arif_mind_reason",
         actor_id="arif",
@@ -205,6 +232,7 @@ def test_decision_record_is_witnessed():
 
 def test_decision_to_dict_roundtrip():
     d = guarded_tool_call(
+        entropy_watcher=_CALM,
         intent="x",
         tool_name="arif_mind_reason",
         actor_id="arif",
