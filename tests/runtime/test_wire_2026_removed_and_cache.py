@@ -37,6 +37,18 @@ def test_tools_list_result_carries_nonzero_ttl():
     assert res["tools"][0]["annotations"]["ttlMs"] > 0
 
 
+def test_sdk_default_zero_ttl_is_filled_from_policy():
+    """Live wire shape: the MCP SDK's ServerRunner fills `ttlMs` from a
+    CacheHint whose default is ttl_ms=0 BEFORE the ASGI layer runs. A bare
+    `not in` fill never fires, so the policy table was silently defeated and
+    result.ttlMs stayed 0 on the live wire (measured 2026-12-11). The policy
+    must win over an unfilled SDK default."""
+    res = _inject("tools/list", {"tools": [{"name": "arif_init"}], "ttlMs": 0})
+    assert res["ttlMs"] > 0, "SDK's unfilled default (0) must not defeat the policy"
+    assert res["ttlMs"] == rta._RESULT_CACHE["tools/list"][1]
+    assert res["tools"][0]["annotations"]["ttlMs"] > 0
+
+
 def test_every_cacheable_list_has_positive_ttl():
     for method, (_scope, ttl) in rta._RESULT_CACHE.items():
         assert ttl > 0, f"{method} ttlMs must be > 0"
