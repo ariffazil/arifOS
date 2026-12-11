@@ -96,9 +96,24 @@ jobs:
 
       - name: Gate 3 — high count may not exceed baseline
         run: |
-          BASELINE_HIGH=$(grep -A 1 "counts:" _retired/reports-federation-organism-2026-09-17/federation_baseline.yaml | grep "high:" | awk '{print $2}')
+          BASELINE_HIGH=$(python3 - <<'PY'
+          import sys
+          import yaml
+          with open("_retired/reports-federation-organism-2026-09-17/federation_baseline.yaml", encoding="utf-8") as handle:
+              data = yaml.safe_load(handle)
+          print(data["baseline"]["counts"]["high"])
+          PY
+          )
           CURRENT_HIGH=${{ steps.parse.outputs.high }}
           echo "Baseline high: $BASELINE_HIGH; current high: $CURRENT_HIGH"
+          if ! [[ "$BASELINE_HIGH" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid baseline::baseline high count is not a number"
+            exit 1
+          fi
+          if ! [[ "$CURRENT_HIGH" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid current count::current high count is not a number"
+            exit 1
+          fi
           if [ "$CURRENT_HIGH" -gt "$BASELINE_HIGH" ]; then
             echo "::error title=High count regression::High findings increased from $BASELINE_HIGH to $CURRENT_HIGH. Sovereign re-baseline required."
             exit 1
