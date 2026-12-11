@@ -13189,6 +13189,52 @@ def _cache_obs_result(session_id: str | None, result: dict[str, Any]) -> None:
         pass  # never break observe for caching
 
 
+def _fetch_readable_payload(url: str, render: str = "auto") -> dict[str, Any]:
+    """Fetch one URL and gate the result on READABLE TEXT (F2 / F13 2026-12-11).
+
+    Never claims ingested=true for a body nobody can read. Binary, images and
+    other non-text types are NON_TEXT; an empty or script-only page is
+    EMPTY_CONTENT; a request that did not answer 200 is FETCH_FAILED. HTML
+    comes back as extracted text, never as raw markup. Every refusal carries
+    ingested=false + claim_state=UNKNOWN, so the next agent is not handed a
+    hollow success.
+    """
+    from arifosmcp.runtime.reality_handlers import FETCH_FAILED, extract_readable_text
+    from arifosmcp.runtime.reality_handlers import handler as _rh_fetch
+
+    content_type = ""
+    status_code: int | None = None
+    detail: str | None = None
+    text = ""
+    reason: str | None = FETCH_FAILED
+    try:
+        fetched = _run_async(_rh_fetch.fetch_url(str(url), render=render or "auto"))
+        content_type = fetched.content_type or ""
+        status_code = fetched.status_code
+        if status_code != 200:
+            detail = fetched.error_message
+        else:
+            text, reason = extract_readable_text(fetched.raw_content, content_type)
+    except Exception as exc:
+        logger.warning("arif_observe fetch failed for %s: %s", url, exc)
+        text, reason, detail = "", FETCH_FAILED, str(exc)
+
+    ingested = reason is None
+    return {
+        "url": url,
+        "ingested": ingested,
+        "source": "text_extract" if ingested else "none",
+        "content_type": content_type or None,
+        "http_status": status_code,
+        "description": text,
+        "content_length": len(text),
+        "claim_state": "OBS" if ingested else "UNKNOWN",
+        "reason": reason,
+        "detail": (detail or "")[:200] or None,
+        "verdict": "SEAL" if ingested else "SABAR",
+    }
+
+
 def _arif_sense_observe(
     mode: str = "search",
     query: str | None = None,
@@ -13816,39 +13862,20 @@ def _arif_sense_observe(
                 {
                     "url": url,
                     "ingested": False,
+                    "source": "none",
                     "description": "",
+                    "claim_state": "UNKNOWN",
+                    "reason": "INVALID_URL",
+                    "verdict": "SABAR",
                     "note": "ingest requires a real http(s) URL; received malformed input",
                 },
                 delta_S=0.003,
             )
-        if minimax_bridge is not None:
-            try:
-                img_result = _run_async(
-                    minimax_bridge.understand_image(url, "Describe this image concisely")
-                )
-                return _ok(
-                    "arif_sense_observe",
-                    {
-                        "url": url,
-                        "ingested": True,
-                        "source": "minimax_vision",
-                        "description": img_result.get("description") or "",
-                        "verdict": img_result.get("verdict", "SEAL"),
-                        "metrics": img_result.get("metrics", {}),
-                    },
-                    delta_S=0.003,
-                )
-            except Exception as exc:
-                logger.error("minimax_bridge.understand_image failed: %s", exc)
-        # Fallback: always return a description field (even if empty/unavailable)
+        # Readable-text gate, not a length check: a PNG decodes to a long
+        # non-empty string and must still answer ingested=false (F13 2026-12-11).
         return _ok(
             "arif_sense_observe",
-            {
-                "url": url,
-                "ingested": False,
-                "description": "",
-                "note": "minimax_vision unavailable or failed — description not available",
-            },
+            _fetch_readable_payload(url),
             delta_S=0.003,
         )
     if mode == "compass":

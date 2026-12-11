@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import time
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlparse
 
@@ -96,6 +97,189 @@ def _try_vector_sync(bundle: EvidenceBundle, auth_context: dict[str, Any]) -> No
         )
     except Exception as sync_e:
         logger.warning("Vector auto-sync failed (non-blocking): %s", sync_e)
+
+
+# ── Readable-text gate (F13 2026-12-11: "ada teks yang boleh dibaca") ──────
+# A fetch counts as ingested only when it yields READABLE TEXT. Length is not
+# the gate. Measured 2026-12-11 23:05 MYT: a PNG came back as ~200 KB of
+# decoded binary with ingested=true and claim_state=OBS. fetch_url reads every
+# body as text, so a binary never looks empty — it looks like garbage.
+NON_TEXT = "NON_TEXT"
+EMPTY_CONTENT = "EMPTY_CONTENT"
+FETCH_FAILED = "FETCH_FAILED"
+
+# Never readable text, whatever the body looks like.
+_NON_TEXT_TYPES = frozenset(
+    {
+        "application/pdf",
+        "application/zip",
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-tar",
+        "application/x-7z-compressed",
+        "application/java-archive",
+        "application/wasm",
+        "application/x-rar-compressed",
+    }
+)
+# Text outside the text/* family.
+_TEXT_TYPES = frozenset(
+    {
+        "application/json",
+        "application/xml",
+        "application/xhtml+xml",
+        "application/javascript",
+        "application/x-javascript",
+        "application/yaml",
+        "application/x-yaml",
+        "application/sql",
+        "application/x-sh",
+    }
+)
+
+
+def _declared_textual(content_type: str | None) -> bool | None:
+    """True / False from the declared Content-Type; None when it says nothing.
+
+    An absent type and ``application/octet-stream`` return None on purpose:
+    servers label plain .md and .txt bodies that way, so the body decides.
+    """
+    mime = (content_type or "").split(";")[0].strip().lower()
+    if not mime or mime in ("application/octet-stream", "binary/octet-stream"):
+        return None
+    if mime.startswith("text/") or mime in _TEXT_TYPES or mime.endswith(("+json", "+xml")):
+        return True
+    return False
+
+
+class _ReadableTextParser(HTMLParser):
+    """HTML to readable text: markup dropped, script/style content dropped."""
+
+    _SKIP = frozenset({"script", "style", "noscript", "template", "svg"})
+    _BREAK = frozenset(
+        {
+            "address",
+            "article",
+            "aside",
+            "blockquote",
+            "br",
+            "dd",
+            "div",
+            "dl",
+            "dt",
+            "fieldset",
+            "figcaption",
+            "figure",
+            "footer",
+            "form",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "header",
+            "hr",
+            "li",
+            "main",
+            "nav",
+            "ol",
+            "p",
+            "pre",
+            "section",
+            "table",
+            "td",
+            "th",
+            "title",
+            "tr",
+            "ul",
+        }
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._chunks: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._SKIP:
+            self._skip_depth += 1
+        elif not self._skip_depth and tag in self._BREAK:
+            self._chunks.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._SKIP:
+            if self._skip_depth:
+                self._skip_depth -= 1
+        elif not self._skip_depth and tag in self._BREAK:
+            self._chunks.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip_depth:
+            self._chunks.append(data)
+
+    def text(self) -> str:
+        return "".join(self._chunks)
+
+
+def _is_html(raw: str, content_type: str | None) -> bool:
+    mime = (content_type or "").split(";")[0].strip().lower()
+    if mime in ("text/html", "application/xhtml+xml"):
+        return True
+    head = raw[:2048].lstrip("\ufeff \t\r\n").lower()
+    return head.startswith(("<!doctype html", "<html"))
+
+
+def _html_to_text(raw: str) -> str:
+    parser = _ReadableTextParser()
+    try:
+        parser.feed(raw)
+        parser.close()
+    except Exception:  # malformed markup: strip tags, never raise
+        return re.sub(r"<[^>]+>", " ", raw)
+    return parser.text()
+
+
+def _is_control(ch: str) -> bool:
+    code = ord(ch)
+    return (code < 32 and ch not in "\t\n\r\x0c") or 0x7F <= code <= 0x9F
+
+
+def _looks_binary(text: str) -> bool:
+    """Control characters are the signal: readable text carries none.
+
+    Decoded binary carries roughly a tenth (a PNG header alone has four NULs
+    in its first 32 bytes), so one NUL or a 2% control share is decisive.
+    """
+    if "\x00" in text:
+        return True
+    controls = sum(1 for ch in text if _is_control(ch))
+    return controls * 50 > len(text)
+
+
+def extract_readable_text(
+    raw_content: str | None, content_type: str | None
+) -> tuple[str, str | None]:
+    """Gate a fetched body on readable text. Returns ``(text, reason)``.
+
+    ``reason`` is None when ``text`` is readable. Otherwise text is "" and the
+    reason is NON_TEXT (binary, image, non-textual type) or EMPTY_CONTENT
+    (fetched fine, nothing readable in it). The caller must answer
+    ingested=false + claim_state=UNKNOWN whenever a reason is set.
+    """
+    if _declared_textual(content_type) is False:
+        return "", NON_TEXT
+    raw = (raw_content or "").lstrip("\ufeff")
+    if not raw.strip():
+        return "", EMPTY_CONTENT
+    text = _html_to_text(raw) if _is_html(raw, content_type) else raw
+    if _looks_binary(text):
+        return "", NON_TEXT
+    text = "".join(ch for ch in text if not _is_control(ch))
+    text = " ".join(text.split())
+    if not text:
+        return "", EMPTY_CONTENT
+    return text, None
 
 
 class RealityHandler:
