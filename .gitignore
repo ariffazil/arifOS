@@ -31,6 +31,7 @@ htmlcov/
 
 # Debug/Temp JSON artifacts (NEVER commit these)
 v*.json
+!.well-known/badges/vault.json
 final_*.json
 trace_*.json
 live_*.json
