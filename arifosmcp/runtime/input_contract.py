@@ -11,6 +11,7 @@ Exemptions preserved BY DESIGN (a read with no inputs is legitimate):
   - transport probes (canary), light sessions, vitals/compass/atlas reads
   - ledger/changelog/audit reads on arif_seal
   - arif_memory audit/metabolize maintenance sweeps
+  - arif_route mode=status: organ state is a read, it needs no intent
 
 Single source of truth. Adding a mode requirement? Edit MODE_REQUIRED /
 MODE_ANY_REQUIRED / ALIAS_REQUIRED here — never inline checks in handlers
@@ -99,6 +100,13 @@ MODE_REQUIRED: dict[str, dict[str, tuple[str, ...]]] = {
 # tool -> list of alias groups; at least ONE param per group must be present
 ALIAS_REQUIRED: dict[str, list[tuple[str, ...]]] = {
     "arif_route": [("intent", "task")],  # task is the legacy alias for intent
+}
+
+# tool -> modes where the alias requirement is waived. A status probe reports
+# organ state and classifies nothing, so demanding an intent for it was the
+# contract blocking a legitimate read (F13 2026-12-11).
+ALIAS_EXEMPT_MODES: dict[str, tuple[str, ...]] = {
+    "arif_route": ("status",),
 }
 
 # tool -> mode -> anyOf groups; at least ONE param PER GROUP must be present.
@@ -224,7 +232,10 @@ def enforce(tool_name: str, kwargs: dict[str, Any]) -> str | None:
                     f"rejection is the input contract working, not a crash."
                 )
 
+        exempt_modes = ALIAS_EXEMPT_MODES.get(tool_name, ())
         for group in ALIAS_REQUIRED.get(tool_name, ()):
+            if mode.strip().lower() in exempt_modes:
+                continue
             if all(_is_absent(kwargs.get(p)) for p in group):
                 return (
                     f"MISSING_REQUIRED_INPUT: {tool_name} requires at least one of "
