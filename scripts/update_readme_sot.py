@@ -199,6 +199,13 @@ def update_readme_sot(dry_run: bool = False) -> dict:
             changes["deployment_drift_status"] = (old_drift.group(), new_drift)
             content = content.replace(old_drift.group(), new_drift)
 
+    # Patch the public tool count from the same live registry read.
+    old_tools = re.search(r"tools_exposed_via_mcp: .*", content)
+    new_tools = f"tools_exposed_via_mcp: {tools} (verified by live health registry on {now_iso})"
+    if old_tools and old_tools.group() != new_tools:
+        changes["tools_exposed_via_mcp"] = (old_tools.group(), new_tools)
+        content = content.replace(old_tools.group(), new_tools)
+
     # Patch last_verified
     old_ts = re.search(r"last_verified: .*", content)
     new_ts = f"last_verified: {now_iso}"

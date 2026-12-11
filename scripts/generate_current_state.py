@@ -153,7 +153,7 @@ def render_block(state: dict) -> str:
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
             f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"
             f"{' (source=built=deployed)' if s['drift'] is False else ''} · "
-            f"tools exposed {s['tools_exposed']}. Per-floor provenance: `.well-known/current-state.json`."
+            f"{s['tools_exposed']} tools exposed. Per-floor provenance: `.well-known/current-state.json`."
         )
     _unm_distinct = a.get("floors_unmeasured_distinct", a["floors_unmeasured"])
     _unm_note = a.get("floors_unmeasured_note", "")
