@@ -1,27 +1,12 @@
 <a id="current-verified-state"></a>
-<!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
-> ### ⚠️ Current verified state — generated, never hand-edited
->
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-11-21T06:06:38Z`): kernel **degraded** · floors **12/13 measured pass** · vault999 stale · release `arifos-9d5d743` · drift `aligned` (source=built=deployed) · tools exposed 9. Per-floor provenance: `.well-known/current-state.json`.
->
-> **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
->
-> **These are two different witness objects.** Self-measurement ≠ independent audit;
-> unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint
-> wins — re-run `python scripts/generate_current_state.py`.
->
-> Machine state: [`.well-known/current-state.json`](./.well-known/current-state.json) ·
-> Badge feed: [`.well-known/badges/`](./.well-known/badges/) ·
-> Known gaps: [What Is Not Yet Proven](#what-is-not-yet-proven)
-<!-- GENERATED:CURRENT-STATE:END -->
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-10T09:55:58+00:00
-live_commit: 88ad22d58 (chore(gitignore): category-A junk patterns cannot come back (Phase 3.4))
-source_commit: 88ad22d58
-built_commit: 51025b2
-deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=51025b2) — this says nothing about the repo tree above, which is 88ad22d (deploy pending))
-tools_exposed_via_mcp: 8 (verified by live POST /mcp tools/list on 2026-10-18: arif_init, arif_observe, arif_think, arif_route, arif_memory, arif_judge, arif_forge, arif_seal)
+last_verified: 2026-12-11T02:45:41+00:00
+live_commit: 0cb828e64 (docs: point CLAUDE and cursorrules at AGENTS, refresh generated state)
+source_commit: 0cb828e64
+built_commit: 8c1a74946443
+deployment_drift_status: repo_live_divergence (kernel self-report drift=true (built=8c1a749) — this says nothing about the repo tree above, which is 0cb828e (deploy pending))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-11T02:45:41+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status and last_verified; every other machine value in this README lives in the generated block above
 -->
@@ -141,3 +126,21 @@ one event omitted from organ counters. Unmeasured is not pass. Sources:
 | Public MCP | https://mcp.arif-fazil.com/mcp (canonical; live alias: https://arifos.arif-fazil.com/mcp) |
 | Flow graph | [FEDERATION_CONTRACT.md](./FEDERATION_CONTRACT.md) §4 authority chain · §2 organ map (in-repo; the AAA mirror `github.com/ariffazil/AAA/FEDERATION.md` returned 404, observed 2026-11-18) |
 <!-- FEDERATION-STANDARD v2026-10-17 END -->
+
+<!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
+> ### ⚠️ Current verified state — generated, never hand-edited
+>
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-11T03:26:28Z`): kernel **degraded** · floors **12/13 measured pass** · vault999 stale · release `arifos-8c1a74946443` · drift `DRIFT` · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+>
+> **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
+>
+> **These are two different witness objects.** Self-measurement ≠ independent audit;
+> unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint
+> wins — re-run `python scripts/generate_current_state.py`.
+>
+> **Badges:** [actor-binding](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/actor-binding.json) · [floors](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/floors.json) · [kernel](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/kernel.json) · [vault](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/vault.json)
+>
+> Machine state: [`.well-known/current-state.json`](./.well-known/current-state.json) ·
+> Badge feed: [`.well-known/badges/`](./.well-known/badges/) ·
+> Known gaps: [What Is Not Yet Proven](#what-is-not-yet-proven)
+<!-- GENERATED:CURRENT-STATE:END -->
