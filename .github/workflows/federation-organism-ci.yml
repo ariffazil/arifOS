@@ -96,14 +96,9 @@ jobs:
 
       - name: Gate 3 — high count may not exceed baseline
         run: |
-          BASELINE_HIGH=$(python3 - <<'PY'
-          import sys
-          import yaml
-          with open("_retired/reports-federation-organism-2026-09-17/federation_baseline.yaml", encoding="utf-8") as handle:
-              data = yaml.safe_load(handle)
-          print(data["baseline"]["counts"]["high"])
-          PY
-          )
+          BASELINE_HIGH=$(sed -n '/^  counts:/,/^  total:/p' \
+            _retired/reports-federation-organism-2026-09-17/federation_baseline.yaml \
+            | awk '$1 == "high:" { print $2; exit }')
           CURRENT_HIGH=${{ steps.parse.outputs.high }}
           echo "Baseline high: $BASELINE_HIGH; current high: $CURRENT_HIGH"
           if ! [[ "$BASELINE_HIGH" =~ ^[0-9]+$ ]]; then
