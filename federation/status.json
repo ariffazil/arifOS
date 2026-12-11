@@ -1,0 +1,742 @@
+{
+  "components": [
+    {
+      "authority_ceiling": "EXECUTE_AFTER_SEAL",
+      "class": "CORE",
+      "display_name": "A-FORGE",
+      "health": {},
+      "id": "a-forge",
+      "mcp_port": 7072,
+      "port": 7072,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 37.39,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": "https://mcp.arif-fazil.com/mcp",
+      "role": "execution_actuator"
+    },
+    {
+      "authority_ceiling": "DISPLAY_ONLY",
+      "class": "CORE",
+      "display_name": "AAA",
+      "health": {},
+      "id": "aaa",
+      "mcp_port": 3002,
+      "port": 3002,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 36.99,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": "https://aaa.arif-fazil.com",
+      "role": "control_plane"
+    },
+    {
+      "authority_ceiling": "CRYPTO_HELPER",
+      "class": "SUPPORT",
+      "display_name": "AAA Signing",
+      "health": {},
+      "id": "aaa-signing",
+      "mcp_port": null,
+      "port": 18900,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 23.27,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": null
+    },
+    {
+      "authority_ceiling": "ACTUATE_AFTER_LEASE",
+      "class": "SUPPORT",
+      "display_name": "apa-calendar-bridge",
+      "health": {},
+      "id": "apa-calendar-bridge",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": null
+    },
+    {
+      "authority_ceiling": "ACTUATE_AFTER_LEASE",
+      "class": "SUPPORT",
+      "display_name": "apa-email-bridge",
+      "health": {},
+      "id": "apa-email-bridge",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": null
+    },
+    {
+      "authority_ceiling": "ACTUATE_AFTER_LEASE",
+      "class": "SUPPORT",
+      "display_name": "apa-github-bridge",
+      "health": {},
+      "id": "apa-github-bridge",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": null
+    },
+    {
+      "authority_ceiling": "ACTUATE_AFTER_LEASE",
+      "class": "SUPPORT",
+      "display_name": "apa-telegram-bridge",
+      "health": {},
+      "id": "apa-telegram-bridge",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": null
+    },
+    {
+      "authority_ceiling": "DISPLAY_ONLY",
+      "class": "EDGE",
+      "display_name": "arif-fazil.com",
+      "health": {},
+      "id": "arif-fazil-com",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": "public_projection"
+    },
+    {
+      "authority_ceiling": "METABOLIZE_ONLY",
+      "class": "METABOLISM",
+      "display_name": "arifFLOW",
+      "health": {},
+      "id": "arifflow",
+      "mcp_port": 7075,
+      "port": 7075,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 35.33,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "federation_metabolism"
+    },
+    {
+      "authority_ceiling": "JUDGE_ONLY",
+      "class": "CORE",
+      "display_name": "arifOS",
+      "health": {
+        "deployed_commit": "8c1a749",
+        "floors_active": 13,
+        "mcp_protocol_version": "2026-07-28",
+        "service_health": "green",
+        "status": "degraded",
+        "tools_loaded": 9,
+        "version": "2026.12.10-8c1a749"
+      },
+      "id": "arifos",
+      "mcp_port": 8088,
+      "port": 8088,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 148.12,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": "https://arifos.arif-fazil.com/mcp",
+      "role": "governance_kernel"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "caddy",
+      "health": {},
+      "id": "caddy",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": "ingress_membrane"
+    },
+    {
+      "authority_ceiling": "COMPUTE_ONLY",
+      "class": "METABOLISM",
+      "display_name": "CHRON",
+      "health": {
+        "status": "ok"
+      },
+      "id": "chron",
+      "mcp_port": 18102,
+      "port": 18102,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 65.19,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": "https://chron.arif-fazil.com/mcp",
+      "role": "temporal_consequence_tracker"
+    },
+    {
+      "authority_ceiling": "APPEND_ONLY",
+      "class": "MEMORY",
+      "display_name": "Claim Ledger MCP",
+      "health": {},
+      "id": "claim-ledger",
+      "mcp_port": 8791,
+      "port": 8791,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 30.5,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "provenance_ledger"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "falkordb",
+      "health": {},
+      "id": "falkordb",
+      "mcp_port": null,
+      "port": 6380,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 18.52,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "graph"
+    },
+    {
+      "authority_ceiling": "ADVISORY_ONLY",
+      "class": "ADVISORY",
+      "display_name": "FED",
+      "health": {
+        "status": "healthy"
+      },
+      "id": "fed",
+      "mcp_port": 7074,
+      "port": 7074,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 59.15,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "model_route_advisor"
+    },
+    {
+      "authority_ceiling": "READ_ONLY",
+      "class": "DATA",
+      "display_name": "Filings MCP",
+      "health": {},
+      "id": "filings",
+      "mcp_port": 18410,
+      "port": 18410,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 30.24,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "structured_filings_access"
+    },
+    {
+      "authority_ceiling": "ADVISORY_WORKER",
+      "class": "ADVISORY",
+      "display_name": "FLAME",
+      "health": {},
+      "id": "flame",
+      "mcp_port": null,
+      "port": 18901,
+      "probe": {
+        "error": "ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 18901)",
+        "latency_ms": null,
+        "method": "tcp_connect",
+        "status": "DOWN"
+      },
+      "public_mcp": null,
+      "role": "rm0_free_inference_mesh"
+    },
+    {
+      "authority_ceiling": "OBSERVE_ONLY",
+      "class": "CORE",
+      "display_name": "FRAME",
+      "health": {
+        "status": "ok",
+        "version": "1.0.0"
+      },
+      "id": "frame",
+      "mcp_port": 18086,
+      "port": 18085,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 69.43,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "federation_measurement"
+    },
+    {
+      "authority_ceiling": "COMPUTE_ONLY",
+      "class": "CORE",
+      "display_name": "GEOX",
+      "health": {
+        "status": "degraded",
+        "tool_count": 29,
+        "tools_loaded": 29,
+        "version": "v2026.10.03"
+      },
+      "id": "geox",
+      "mcp_port": 8081,
+      "port": 8081,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 330.07,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": "https://geox.arif-fazil.com/mcp",
+      "role": "domain_evidence"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "graphiti-mcp",
+      "health": {},
+      "id": "graphiti-mcp",
+      "mcp_port": null,
+      "port": 18412,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 18.36,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "knowledge_graph_mcp"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "headscale",
+      "health": {},
+      "id": "headscale",
+      "mcp_port": null,
+      "port": 8083,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 17.45,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "mesh_coordination"
+    },
+    {
+      "authority_ceiling": "RELAY_ONLY",
+      "class": "EDGE",
+      "display_name": "HERMES",
+      "health": {},
+      "id": "hermes",
+      "mcp_port": 18087,
+      "port": 18087,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 23.87,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "multimodal_telegram_bridge"
+    },
+    {
+      "authority_ceiling": "IDENTITY_SOVEREIGN",
+      "class": "IDENTITY",
+      "display_name": "i-ARIF",
+      "health": {},
+      "id": "i-arif",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": "sovereign_identity_core"
+    },
+    {
+      "authority_ceiling": "OBSERVE_AND_GENERATE",
+      "class": "SUPPORT",
+      "display_name": "Media Ingest MCP",
+      "health": {},
+      "id": "media-ingest",
+      "mcp_port": 18411,
+      "port": 18411,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 29.66,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "governed_media_ingestion"
+    },
+    {
+      "authority_ceiling": "OBSERVE_AND_GENERATE",
+      "class": "SUPPORT",
+      "display_name": "MiniMax Media MCP",
+      "health": {},
+      "id": "minimax-media",
+      "mcp_port": 18100,
+      "port": 18100,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 32.28,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "multimodal_generation"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "minio",
+      "health": {},
+      "id": "minio",
+      "mcp_port": null,
+      "port": 9000,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 18.2,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "object_storage"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "nats",
+      "health": {},
+      "id": "nats",
+      "mcp_port": null,
+      "port": 4222,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 17.82,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "message_bus"
+    },
+    {
+      "authority_ceiling": "ADVISORY_ONLY",
+      "class": "SUPPORT",
+      "display_name": "Numeric Audit MCP",
+      "health": {},
+      "id": "numeric-audit",
+      "mcp_port": 3013,
+      "port": 3013,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 28.9,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "deterministic_recomputation"
+    },
+    {
+      "authority_ceiling": "T1",
+      "class": "EDGE",
+      "display_name": "OpenClaw",
+      "health": {},
+      "id": "openclaw",
+      "mcp_port": null,
+      "port": 18789,
+      "probe": {
+        "error": "ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 18789)",
+        "latency_ms": null,
+        "method": "tcp_connect",
+        "status": "DOWN"
+      },
+      "public_mcp": null,
+      "role": "agentic_mesh_router"
+    },
+    {
+      "authority_ceiling": "EDGE_AGENT",
+      "class": "EDGE",
+      "display_name": "OpenCode",
+      "health": {},
+      "id": "opencode",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": "edge_agent_forge_hands"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "postgres",
+      "health": {},
+      "id": "postgres",
+      "mcp_port": null,
+      "port": 5432,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 19.54,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "durable_state"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "qdrant",
+      "health": {},
+      "id": "qdrant",
+      "mcp_port": null,
+      "port": 6333,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 18.7,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "vector_similarity_not_truth"
+    },
+    {
+      "authority_ceiling": "COMPUTE_ONLY",
+      "class": "DATA",
+      "display_name": "Qwen Code",
+      "health": {},
+      "id": "qwen",
+      "mcp_port": null,
+      "port": 4170,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 13.78,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "coding_agent_bridge"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "redis",
+      "health": {},
+      "id": "redis",
+      "mcp_port": null,
+      "port": 6379,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 18.87,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "ephemeral_locks_session"
+    },
+    {
+      "authority_ceiling": null,
+      "class": "DATA",
+      "display_name": "searxng",
+      "health": {},
+      "id": "searxng",
+      "mcp_port": null,
+      "port": 8080,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 17.65,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "search"
+    },
+    {
+      "authority_ceiling": "READ_ONLY",
+      "class": "SUPPORT",
+      "display_name": "Session Federation MCP",
+      "health": {},
+      "id": "session-federation",
+      "mcp_port": 18088,
+      "port": 18088,
+      "probe": {
+        "http_status": null,
+        "latency_ms": 28.28,
+        "method": "tcp_connect",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "session_discovery"
+    },
+    {
+      "authority_ceiling": "OBSERVE_ONLY",
+      "class": "CORE",
+      "display_name": "SIGNAL",
+      "health": {
+        "status": "ok",
+        "version": "1.0.0"
+      },
+      "id": "signal",
+      "mcp_port": 18084,
+      "port": 18084,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 66.33,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": null,
+      "role": "signal_membrane"
+    },
+    {
+      "authority_ceiling": "OBSERVE_ALERT",
+      "class": "SUPPORT",
+      "display_name": "Surface Guard",
+      "health": {},
+      "id": "surface-guard",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": null
+    },
+    {
+      "authority_ceiling": "APPEND_ONLY",
+      "class": "MEMORY",
+      "display_name": "VAULT999",
+      "health": {},
+      "id": "vault999",
+      "mcp_port": null,
+      "port": null,
+      "probe": {
+        "latency_ms": null,
+        "method": "not_networked",
+        "status": "NOT_NETWORKED"
+      },
+      "public_mcp": null,
+      "role": "immutable_audit_memory"
+    },
+    {
+      "authority_ceiling": "COMPUTE_ONLY",
+      "class": "CORE",
+      "display_name": "WEALTH",
+      "health": {
+        "status": "healthy",
+        "tools_loaded": 14,
+        "version": "v2026.07.24"
+      },
+      "id": "wealth",
+      "mcp_port": 18082,
+      "port": 18082,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 183.72,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": "https://wealth.arif-fazil.com/mcp",
+      "role": "domain_evidence"
+    },
+    {
+      "authority_ceiling": "REFLECT_ONLY",
+      "class": "CORE",
+      "display_name": "WELL",
+      "health": {
+        "deployed_commit": "610d0c3",
+        "status": "healthy",
+        "tool_count": 10,
+        "version": "v2026-12-07"
+      },
+      "id": "well",
+      "mcp_port": 18083,
+      "port": 18083,
+      "probe": {
+        "http_status": 200,
+        "latency_ms": 140.4,
+        "method": "http_health",
+        "status": "UP"
+      },
+      "public_mcp": "https://well.arif-fazil.com/mcp",
+      "role": "domain_evidence"
+    }
+  ],
+  "counts": {
+    "declared": 41,
+    "down": 2,
+    "networked": 31,
+    "not_networked": 10,
+    "overall_status": "degraded",
+    "unknown": 0,
+    "up": 29
+  },
+  "generated_at_utc": "2026-12-11T03:18:58.247877Z",
+  "registry": {
+    "declared_components": 41,
+    "file": "organs.yaml",
+    "generated": "2026-10-18T12:04:31+00:00 (entries re-probed 2026-10-18; live health snapshot)",
+    "schema_version": 2,
+    "sha256": "6a0aceae5bf3d38282ad0c395d4ce9d7e0612d1d98da607e7764acb15ab43636",
+    "source": "AAA/federation/organs.yaml"
+  },
+  "schema": "arifos.federation-status.v1"
+}
