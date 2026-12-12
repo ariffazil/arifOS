@@ -1934,6 +1934,12 @@ def collect_extras() -> dict[str, Any]:
             extras["chain_canonical_gap_count"] = _sc.get("gap_count")
             extras["chain_canonical_head_seq"] = _sc.get("head_seq")
             extras["chain_canonical_head_count_seq"] = _sc.get("head_count_seq")
+        elif sd.get("canonical_entries") is not None:
+            extras["chain_scope"] = "canonical + historical"
+            extras["chain_canonical_verified"] = sd.get("chain_verified") if sd.get("chain_verified") is not None else sd.get("verified")
+            extras["chain_canonical_gap_count"] = 0 if sd.get("unsigned_after_cutover") == 0 else sd.get("gap_count")
+            extras["chain_canonical_head_seq"] = sd.get("head_seq")
+            extras["chain_canonical_head_count_seq"] = sd.get("canonical_entries")
             try:
                 extras["chain_historical_gap_count"] = int(sd.get("gap_count") or 0) - int(
                     _sc.get("gap_count") or 0

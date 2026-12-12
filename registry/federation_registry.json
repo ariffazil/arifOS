@@ -1,13 +1,18 @@
 {
   "schema": "arifOS-federation-registry/v1",
-  "version": "2026.05.26",
+  "version": "observed-2026-12-12",
   "tool_count": {
-    "arifOS": 13,
-    "WEALTH": 26,
-    "GEOX": 16,
-    "WELL": 13,
-    "A-FORGE": 0,
-    "total": 68
+    "arifOS": 9,
+    "WEALTH": 14,
+    "GEOX": 29,
+    "WELL": 10,
+    "A-FORGE": 99,
+    "total": 231,
+    "FRAME": 11,
+    "HERMES": 15,
+    "CHRON": 29,
+    "arifFlow": 8,
+    "FED": 7
   },
   "servers": [
     {
@@ -18,8 +23,10 @@
       "transport": "streamable-http",
       "role": "Constitutional Kernel",
       "git_commit": "0bb99a5",
-      "tools": 13,
-      "floors_active": 13
+      "tools": 9,
+      "floors_active": 13,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
     },
     {
       "organ": "WEALTH",
@@ -29,7 +36,9 @@
       "transport": "streamable-http",
       "role": "Capital Intelligence",
       "version": "2026.05.02",
-      "tools": 26
+      "tools": 14,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
     },
     {
       "organ": "GEOX",
@@ -42,7 +51,9 @@
       "internal_count": 0,
       "alias_count": 0,
       "categories": 4,
-      "tools": 16
+      "tools": 29,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
     },
     {
       "organ": "WELL",
@@ -52,9 +63,77 @@
       "transport": "streamable-http",
       "role": "Body/Mind Vitality",
       "version": "2026.05.15-ΩWELL+GWELL+FEDERATION",
-      "tools": 13,
+      "tools": 10,
       "somatic_tools": 13,
-      "note": "A-FORGE (port 7071) exposes no /tools endpoint; execution bridge via OpenClaw A2A mesh on port 18789"
+      "note": "A-FORGE (port 7071) exposes no /tools endpoint; execution bridge via OpenClaw A2A mesh on port 18789",
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
+    },
+    {
+      "organ": "A-FORGE",
+      "symbol": "🔨",
+      "port": 7072,
+      "endpoint": "/mcp",
+      "transport": "streamable-http",
+      "role": "Execution Substrate",
+      "tools": 99,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
+    },
+    {
+      "organ": "FRAME",
+      "symbol": "📐",
+      "port": 18086,
+      "endpoint": "/mcp",
+      "transport": "streamable-http",
+      "role": "Independent Witness",
+      "tools": 11,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
+    },
+    {
+      "organ": "HERMES",
+      "symbol": "🧭",
+      "port": 18087,
+      "endpoint": "/mcp",
+      "transport": "streamable-http",
+      "role": "Interpretation Organ",
+      "tools": 15,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
+    },
+    {
+      "organ": "CHRON",
+      "symbol": "🕑",
+      "port": 18102,
+      "endpoint": "/mcp",
+      "transport": "streamable-http",
+      "role": "Temporal Ledger",
+      "tools": 29,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
+    },
+    {
+      "organ": "arifFlow",
+      "symbol": "🌀",
+      "port": 7075,
+      "endpoint": "/mcp",
+      "transport": "streamable-http",
+      "role": "Metabolic Flow Ledger",
+      "tools": 8,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
+    },
+    {
+      "organ": "FED",
+      "symbol": "🌐",
+      "port": 7074,
+      "endpoint": "/mcp",
+      "transport": "streamable-http",
+      "role": "Federation Router",
+      "tools": 7,
+      "observed_at": "2026-12-12T17:06:53+08:00",
+      "registration_status": "observed"
     }
   ],
   "tools": [
@@ -1193,7 +1272,39 @@
     "critique": 1
   },
   "registry_hash": "REGISTRY_v2026.05.26_70tools",
-  "verified_at": "2026-05-26T12:55:00+08:00",
+  "verified_at": "2026-12-12T17:06:53+08:00",
   "source": "live_registry_probe",
-  "seal": "DITEMPA BUKAN DIBERI"
+  "seal": "DITEMPA BUKAN DIBERI",
+  "verified_at_source": "/root/scripts/observe_federation_registry.py (live MCP tools/list probe)",
+  "observation": {
+    "observed_at": "2026-12-12T17:06:53+08:00",
+    "method": "MCP initialize + tools/list over HTTP, per organ",
+    "measured": {
+      "arifOS": 9,
+      "GEOX": 29,
+      "A-FORGE": 99,
+      "WEALTH": 14,
+      "WELL": 10,
+      "FRAME": 11,
+      "HERMES": 15,
+      "CHRON": 29,
+      "arifFlow": 8,
+      "FED": 7
+    },
+    "unwitnessed": [],
+    "catalogue_partial": true,
+    "catalogue_note": "tools[] is the ratified semantic catalogue and was NOT regenerated. Counts are measurements; the catalogue is a governance claim and requires arif_judge.",
+    "registration_status_legend": {
+      "observed": "kernel can see this surface; it is NOT approved",
+      "ratified": "SEALed by arif_judge with sovereign witness"
+    },
+    "added_organs": [
+      "A-FORGE",
+      "FRAME",
+      "HERMES",
+      "CHRON",
+      "arifFlow",
+      "FED"
+    ]
+  }
 }

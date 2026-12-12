@@ -751,22 +751,29 @@ async def arif_seal(
                 )
             )
 
+    _is_readonly_mode = str(mode) in _SEAL_SAFE_MODES or str(mode) in (
+        "ledger",
+        "changelog",
+        "status",
+    )
+
     # ── AKAL I5: Latency enforcement ─────────────────────────────────────────
     from arifosmcp.core.akal_wiring import akal_pre_seal as _akal_latency
 
-    try:
-        _akal_lat = _akal_latency(
-            session_id=session_id,
-            blast_radius="irreversible" if not ack_irreversible else "high",
-            passes_completed=1,  # Default — actual count from session
-            branches_explored=1,
-            cooling_elapsed=0,
-        )
-        if not _akal_lat.get("proceed"):
-            # Latency requirements not met — log but dont block (advisory for now)
-            pass
-    except Exception:
-        pass  # AKAL latency is advisory
+    if not _is_readonly_mode:
+        try:
+            _akal_lat = _akal_latency(
+                session_id=session_id,
+                blast_radius="irreversible" if not ack_irreversible else "high",
+                passes_completed=1,  # Default — actual count from session
+                branches_explored=1,
+                cooling_elapsed=0,
+            )
+            if not _akal_lat.get("proceed"):
+                # Latency requirements not met — log but dont block (advisory for now)
+                pass
+        except Exception:
+            pass  # AKAL latency is advisory
 
     # ── SABAR cooldown gate (internal hardening) ──
     cooldown_meta: dict = {}
@@ -1366,13 +1373,14 @@ async def arif_seal(
         result["reversion_event"] = reversion_event
 
     # ── HIB: inject blast_radius into seal for payload filtering ─────────
-    result["blast_radius"] = blast_radius
+    result["blast_radius"] = "L0_READ_ONLY" if _is_readonly_mode else blast_radius
 
     # ── DAG Bridge L2→L3: post-seal auto-index into semantic layer ──────
     # After successful seal, index the sealed entry into arif_memory sacred tier.
+    # Read-only modes (audit/verify/ledger/etc.) NEVER write to sacred memory.
     # Best-effort — seal already succeeded; index failure is non-fatal (Layer 3 is
     # disposable and rebuildable from the seal chain at any time).
-    if result.get("verdict", "SEAL") == "SEAL":
+    if result.get("verdict") == "SEAL" and str(mode) in ("seal", "session_close"):
         try:
             from arifosmcp.runtime.memory_store import store_v2 as _store
 

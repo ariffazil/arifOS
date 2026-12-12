@@ -10,6 +10,12 @@ set -uo pipefail
 BACKUP_DIR="/root/VAULT999/backups"
 LOG="/var/log/arifos/cron.log"
 mkdir -p "$BACKUP_DIR" /var/log/arifos
+# ZEN FIX 2026-12-12 (irfanclaw, KVM8): $BACKUP_DIR (VAULT999/backups) is
+# hardened chattr +i, so tar could not write into it -> rc=2 -> "VAULT999
+# backup FAILED" every day since the hardening (last ok: 2026-11-20), and the
+# retention line below never ran. Own the sanctioned immutability cycle.
+source /root/arifOS/scripts/immutability_cycle.sh
+immutability_unlock "$BACKUP_DIR"
 DATE=$(date +%Y%m%d)
 TARGET="$BACKUP_DIR/vault999-$DATE.tar.gz"
 
@@ -26,6 +32,7 @@ RC=$?
 if [ $RC -ge 2 ]; then
 	rm -f "$TARGET"
 	echo "$(date -u): VAULT999 backup FAILED (tar rc=$RC) — no file left behind" >>"$LOG"
+	immutability_relock_now
 	exit 1
 fi
 
@@ -34,11 +41,28 @@ SIZE=$(stat -c%s "$TARGET" 2>/dev/null || echo 0)
 if [ "$SIZE" -lt 10240 ]; then
 	rm -f "$TARGET"
 	echo "$(date -u): VAULT999 backup FAILED (size=${SIZE}B < 10KB floor) — removed" >>"$LOG"
+	immutability_relock_now
 	exit 1
 fi
 
 # Retention: 30 days of real backups; purge legacy 0-byte .sql theater.
-find "$BACKUP_DIR" -name "vault999-*.tar.gz" -mtime +30 -delete
-find "$BACKUP_DIR" -name "vault999-*.sql" -size 0 -delete
+# retention: UNCONDITIONAL (runs even if tar was unhappy)
+# ZEN FIX 2026-12-12b (irfanclaw, KVM8): the archived tarballs carry chattr +i.
+# Unlocking only the DIRECTORY cannot unlink a +i inode -> `find -delete` failed
+# with "Operation not permitted" and the retention silently did nothing. Unlock
+# each expired candidate first, then delete; the EXIT relock re-arms survivors.
+while IFS= read -r -d '' OLD; do
+	immutability_unlock "$OLD"
+	rm -f "$OLD" 2>/dev/null || true
+done < <(find "$BACKUP_DIR" -name "vault999-*.tar.gz" -mtime +30 -print0 2>/dev/null)
+while IFS= read -r -d '' OLD; do
+	immutability_unlock "$OLD"
+	rm -f "$OLD" 2>/dev/null || true
+done < <(find "$BACKUP_DIR" -name "vault999-*.sql" -size 0 -print0 2>/dev/null)
+
+# New archive joins the same immutable posture as its +i siblings.
+immutability_lock_new "$TARGET"
+
+immutability_relock_now
 
 echo "$(date -u): VAULT999 backup complete (${SIZE} bytes -> $TARGET) [rc=$RC]" >>"$LOG"
