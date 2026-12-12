@@ -1434,6 +1434,26 @@ async def arif_judge(
             action_tier=action_tier,
             auth_reason=_auth.get("reason"),
         )
+        # ── Rule #1 (F13 P0 2026-12-13): empty evidence HOLDs on EVERY path ──
+        # The sessionless L11 path previously returned four-plane SABAR for an
+        # anonymous caller with zero evidence — PROCEED_CAUTIOUSLY on nothing.
+        # Empty = STOP, uniformly: override the four-plane verdict to HOLD and
+        # name it. (escalate/seal keep their separate evidence contracts.)
+        _ev_empty_l11 = (
+            evidence is None
+            or not isinstance(evidence, dict)
+            or not evidence
+            or all(v is None or v == "" or v == [] for v in evidence.values())
+        )
+        _rule1_reason = (
+            "EVIDENCE_EMPTY: judge received no evidence. "
+            "No receipt, no verdict — Rule #1 (empty=STOP). "
+            "Call arif_observe first, then resubmit."
+            if _ev_empty_l11 and mode not in ("escalate", "seal")
+            else None
+        )
+        if _rule1_reason:
+            _const_v = "HOLD"
         _out_verdict = _const_v
         # T3 (F2 TRUTH 2026-11-13): surface WELL staleness even on the
         # session-gate path — a stale human-readiness reading must not be
@@ -1456,7 +1476,11 @@ async def arif_judge(
             "action_disposition": _disp,
             "constitutional_verdict": _const_v,
             "remediation": _rem,
-            "reasons": [_auth.get("reason", "L11 AUTH: session required")] + _well_stale_reason,
+            "reasons": (
+                ([_rule1_reason] if _rule1_reason else [])
+                + [_auth.get("reason", "L11 AUTH: session required")]
+                + _well_stale_reason
+            ),
             "next_safe_action": (
                 "Call arif_init(mode='init') first to bind a session."
                 if not _rem.get("human_required")
