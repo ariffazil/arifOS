@@ -723,7 +723,7 @@ def _build_trinity_matrix(
     violated_laws = sorted(
         law_id
         for law_id, score in floors.items()
-        if law_id in LAW_SPEC_KEYS and not _floor_passes(law_id, float(score))
+        if law_id in LAW_SPEC_KEYS and not _floor_passes(law_id, score)
     )
     f9_triggered = "F9" in violated_laws or float(thermo.get("shadow") or 0.0) >= 0.3
     schema_violation = (
