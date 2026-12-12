@@ -314,7 +314,11 @@ _SOVEREIGN_IDENTITY_MAP: dict[str, str] = {
     "ARIF_FAZIL": "arif",
     "888": "arif",
 }
-_VALID_ACTOR_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_\-\.]{1,64}$")
+_VALID_ACTOR_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_\-\./]{1,64}$")
+# '/' is permitted above so the canonical alias 'kimi-code/fi-008' is accepted.
+# Widening the class must not admit path-traversal-shaped ids, so those are
+# rejected separately: no leading '/' and no '..' segment.
+_ACTOR_ID_TRAVERSAL_PATTERN = re.compile(r"(^/)|\.\.")
 
 # ── Session Identity Storage ──────────────────────────────────────────────
 # Stores the resolved identity for each anchored session.
@@ -1624,9 +1628,13 @@ def _resolve_canonical_actor(actor_id: str | None, declared_name: str | None) ->
     dname = (declared_name or "").strip()
 
     # Strict pattern validation — reject malformed actor_id before any processing
-    if aid and not _VALID_ACTOR_ID_PATTERN.match(aid):
+    if aid and (
+        not _VALID_ACTOR_ID_PATTERN.match(aid) or _ACTOR_ID_TRAVERSAL_PATTERN.search(aid)
+    ):
         aid = ""
-    if dname and not _VALID_ACTOR_ID_PATTERN.match(dname):
+    if dname and (
+        not _VALID_ACTOR_ID_PATTERN.match(dname) or _ACTOR_ID_TRAVERSAL_PATTERN.search(dname)
+    ):
         dname = ""
 
     aid_normalized = aid.lower().replace("_", "-") if aid else ""
