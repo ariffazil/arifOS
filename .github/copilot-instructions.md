@@ -157,7 +157,7 @@ Use the current runtime and lock files as source of truth. Older prose docs in t
 
 ### Build, test, and lint
 
-- Install dependencies: `uv sync --all-extras`
+- Install dependencies: `uv sync --frozen` (light default; `uv sync --frozen --all-extras` only when the full CI test-suite is the target — the heavy tier is ≈7 GB)
 - Start the canonical local server: `uv run python -m arifosmcp.runtime.server`
 - The repository-root `server.py` is only a compatibility shim; the packaged authority is `arifosmcp.server`, and `arifosmcp/runtime/server.py` is the runtime re-export used by `python -m`.
 - Full test suite: `uv run pytest tests/ -q --tb=short`
