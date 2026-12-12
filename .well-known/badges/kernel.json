@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "kernel",
-  "message": "degraded",
-  "color": "orange"
+  "message": "probe down",
+  "color": "critical"
 }
