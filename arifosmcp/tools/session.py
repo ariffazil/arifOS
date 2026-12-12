@@ -612,7 +612,12 @@ def _strip_nested_bloat(out: dict) -> None:
 # Thin builder: reads carry_forward.temporal_root, checks freshness,
 # optionally refreshes via aaa-time. Returns a dict for the `temporal`
 # field of SessionManifest. Additive — old clients ignore it.
-_CARRY_FORWARD_PATH = "/root/.local/share/arifos/carry_forward.json"
+import os as _os  # 2026-12-12 (openclaw): this module has no module-level os import;
+# the env-driven carry path needs it.
+_CARRY_FORWARD_PATH = _os.getenv(
+    "ARIFOS_CARRY_FORWARD_READ",
+    _os.getenv("ARIFOS_CARRY_FORWARD", "/root/.local/share/arifos/carry_forward.json"),
+)
 _CARRY_FORWARD_SCHEMA = "arifos.carry_forward.v3"
 _TEMPORAL_SCHEMA = "arifos.time.v1"
 _TEMPORAL_ANCHOR_TTL_S = 300
@@ -653,6 +658,13 @@ def _build_temporal_context(mode: str = "light") -> dict[str, Any] | None:
             raw_tr = doc.get("temporal_root")
             if isinstance(raw_tr, dict) and raw_tr.get("schema") == _TEMPORAL_SCHEMA:
                 tr = raw_tr
+    except (FileNotFoundError, PermissionError):
+        # 2026-12-12 (openclaw, Arif order 2026-12-12 12:20 MYT): the canonical store may
+        # be absent, or not readable by the runtime user. Neither is a fault of this call:
+        # in both cases the store carries no usable temporal_root, so the temporal context
+        # falls through to the aaa-time path (or reports UNAVAILABLE in light mode).
+        # Logging a full traceback for it spammed the journal on every single call.
+        pass
     except Exception:
         logger.exception("suppressed exception", exc_info=True)
     # ── Check freshness ──

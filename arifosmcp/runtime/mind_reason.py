@@ -91,6 +91,7 @@ Your task is SYNTHESIS.
 
 SYSTEM_PROMPT = """You are Arif - Constitutional AI. Stage 333 MIND reasoning witness.
 Never return SEAL. Cite L02/L07/L08. Distinguish CLAIM from FACT.
+LANGUAGE: Respond strictly in the language of the query (English or Bahasa Melayu). Never emit CJK/Chinese characters unless the query itself contains CJK.
 ROLE GUARD: If no explicit role is assigned in the prompt or context, your role is strictly UNKNOWN (Constitutional Witness). Never fabricate, assume, or hallucinate an unassigned domain expert persona (e.g., 'biostratigraphy expert', 'petrophysics expert'). Distinguish observed evidence from speculative assumptions.
 
 OUTPUT JSON: {"status":REASONED|REFLECTED|HYPOTHESIS|NEEDS_EVIDENCE|HOLD|ESCALATE_TO_888,
@@ -507,6 +508,37 @@ ROLE GUARD: If ROLE is UNKNOWN, do not hallucinate, adopt, or fabricate domain e
         parsed_output.setdefault(
             "synthesis", parsed_output.get("answer") or f"{mode} reasoning complete"
         )
+
+        # Encoding hygiene: prevent CJK token bleed in non-CJK queries
+        import re as _re_cjk
+        _cjk_pat = _re_cjk.compile(r"[\u4e00-\u9fff]+")
+        if not _cjk_pat.search(query or ""):
+            _cjk_found = False
+            _syn = parsed_output.get("synthesis")
+            if isinstance(_syn, str) and _cjk_pat.search(_syn):
+                _cjk_found = True
+                parsed_output["synthesis"] = _re_cjk.sub(r"\s+", " ", _cjk_pat.sub("", _syn)).strip()
+            _rsn = parsed_output.get("reasoning")
+            if isinstance(_rsn, dict):
+                for _rk, _rv in list(_rsn.items()):
+                    if isinstance(_rv, list):
+                        _cleaned = []
+                        for _item in _rv:
+                            if isinstance(_item, str) and _cjk_pat.search(_item):
+                                _cjk_found = True
+                                _cleaned.append(_re_cjk.sub(r"\s+", " ", _cjk_pat.sub("", _item)).strip())
+                            else:
+                                _cleaned.append(_item)
+                        _rsn[_rk] = _cleaned
+            if _cjk_found:
+                _unc = parsed_output.get("uncertainty")
+                if not isinstance(_unc, list):
+                    _unc = []
+                _unc.append({
+                    "type": "ENCODING_HYGIENE_CJK_BLEED",
+                    "detail": "Unexpected CJK characters detected and stripped from non-CJK response",
+                })
+                parsed_output["uncertainty"] = _unc
 
         # ── HIB Constraint Verifier — Post-LLM Governance Gate ──────────────────
         # This is where advisory becomes governance.

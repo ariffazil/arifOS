@@ -2104,6 +2104,20 @@ TOOL_AFFORDANCE_CONTRACTS: dict[str, dict[str, Any]] = {
         "safe_autonomous_use": False,
         "known": True,
     },
+    "arif_report": {
+        "action_class": "MUTATE",
+        "mutation": True,
+        "external_side_effect": False,
+        "irreversible": False,
+        "requires_session": False,
+        "requires_lease": False,
+        "requires_human_ack": False,
+        "expected_blast_radius": "LOW",
+        "output_is_evidence": False,
+        "output_is_approval": False,
+        "safe_autonomous_use": True,
+        "known": True,
+    },
     # ── EXECUTE-class (irreversible, requires lease + ack) ────────────────
     "arif_forge": {
         "action_class": "EXECUTE",
@@ -2540,6 +2554,71 @@ MODE_AFFORDANCE_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
             "safe_autonomous_use": True,
         },
         "list": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "ledger": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "dry_run": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "seal_card": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "render": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "status": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+    },
+    "arif_report": {
+        "inbox": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "stats": {
             "action_class": "OBSERVE",
             "mutation": False,
             "irreversible": False,
@@ -23592,8 +23671,8 @@ async def _arif_vault_seal_tool(
     try:
         # Verify mode is read-only — no irreversible ack needed
         if mode in ("verify", "chain", "list", "verify_chain", "chain_status", "audit", "ledger"):
-            # ledger joins read-only set: no elicitation, no irreversible ack (FIX 2026-11-02)
-            ack_irreversible = True
+            # Read-only modes never elicit or mark ack_irreversible=True (prevents false HIGH/irreversible flagging)
+            ack_irreversible = False
             hold = None
         else:
             ack_irreversible, hold = await _elicit_irreversible_ack(
@@ -26339,10 +26418,24 @@ async def _arif_report(
     # peer emitters; anonymous READING was measured returning peer reports on
     # the PUBLIC ingress (RECEIPT-audit-verification-2026-11-11.md). The label
     # said "Requires a session from arif_init" — now the runtime enforces it.
+    _sess_obj: dict[str, Any] | None = None
     if m in ("inbox", "ack", "flush", "stats"):
         _sess_obj, _hold_resp = _require_session("arif_report", session_id)
         if _hold_resp is not None:
             return _hold_resp
+    elif session_id:
+        _sess_obj = _SESSIONS.get(session_id)
+
+    _resolved_actor = _caller_actor()
+    _resolved_verified = _caller_verified()
+    if _resolved_actor == "anonymous" and isinstance(_sess_obj, dict):
+        _sess_actor = str(_sess_obj.get("actor_id") or "").strip()
+        if _sess_actor and _sess_actor != "anonymous":
+            _resolved_actor = _sess_actor
+        if not _resolved_verified and bool(
+            _sess_obj.get("actor_verified") or _sess_obj.get("identity_verified")
+        ):
+            _resolved_verified = True
 
     if m == "report":
         # producer-context v1 (2026-10-31): mint server-side from kernel state;
@@ -26365,9 +26458,9 @@ async def _arif_report(
             thread_id=thread_id,
             evidence=evidence,
             needs_human=needs_human,
-            verified_actor=_caller_verified(),
+            verified_actor=_resolved_verified,
             dry_run=dry_run,
-            server_actor=_caller_actor(),
+            server_actor=_resolved_actor,
             producer_context=_pc,
         )
     elif m == "inbox":

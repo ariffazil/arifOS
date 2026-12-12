@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 #           floors_referenced, federation_layer
 # Hooks compose the governed agentic intelligence loop.
 
+# Registration order lists 777_FORGE before 888_JUDGE. Do not sort this tuple.
+# Call order is s888_judge (execution_order 80) before s777_forge (execution_order 90).
 PIPELINE_STAGES = (
     "000_IGNITE",
     "111_SENSE",
@@ -99,7 +101,8 @@ def register_arifos_prompts(mcp: Any) -> list[str]:
     """Register the 13 governed hooks.
 
     Wire names are ASCII slugs. Emoji stays in the title.
-    Run order is s888_judge before s777_forge. Registration order is unchanged.
+    Call order is s888_judge (execution_order 80) before s777_forge (execution_order 90).
+    Registration order is unchanged. Do not sort PIPELINE_STAGES.
     s666_dignity is advisory until F6 is measured.
     s999_seal is the vault write and needs a human ack.
     s_govern sequences the loop and does not enforce gates.
@@ -148,7 +151,7 @@ Position Zero (/000) Sovereign Anchor: All authority in the federation originate
 Identity before action. VOID is final without new evidence.
 
 ## What to do
-1. Call arif_init(actor_id='{actor_id}', intent='{intent}') → bind identity to session. intent is required.
+1. Call arif_init(actor_id='{actor_id}', intent='{intent}') to bind identity to the session. intent is required. actor_id is optional. Do not send actor or authority. A missing session_token is not a bound session.
 2. Verify identity binding returned a valid session_id and verified Position Zero authority.
 3. If binding fails → HALT. Do not proceed without identity.
 4. Load genesis attestation & sovereign claims: arifos://000/genesis, arifos://000/claims, arifos://identity.
@@ -167,6 +170,7 @@ ANTI-BANGANG LAW: Reality first, human first, system second. Satu masalah, satu 
 Return an IGNITE block:
   identity_bound: true|false
   session_id: <string>
+  session_token: <string or UNMEASURED>
   actor_id: <string>
   position_zero_verified: true|false
   carry_forward_loaded: true|false
@@ -527,6 +531,8 @@ Return a DIGNITY block:
             "execution_role": "step",
             "runs_after": "s888_judge",
             "verdict_handle": "judge_state_hash",
+            "requires_seal_verdict_id": True,
+            "requires_approved_action_hash": True,
             "vault_write": False,
             "legacy_name": "777 🔥 FORGE",
         },
@@ -534,6 +540,8 @@ Return a DIGNITY block:
     def hook_777_forge(
         action: str,
         judge_state_hash: str,
+        seal_verdict_id: str,
+        approved_action_hash: str,
         ack_irreversible: str = "false",
         mode: str = "engineer",
     ) -> str:
@@ -544,25 +552,33 @@ Return a DIGNITY block:
 manifest: {action}
 mode: {mode}
 judge_state_hash: {judge_state_hash}
+seal_verdict_id: {seal_verdict_id}
+approved_action_hash: {approved_action_hash}
 ack_irreversible: {ack}
 
 ## Names
-SEAL, SABAR, HOLD, and VOID are verdict tokens from s888_judge.
+SEAL, HOLD, SABAR, and VOID are the verdict tokens this prompt teaches.
 They are not a vault write. The vault write is s999_seal only.
 Pass the judge handle as judge_state_hash.
+Pass seal_verdict_id and approved_action_hash from the judged action.
 Pass the work as manifest. The forge tool has no action parameter.
+A missing seal_verdict_id, or an approved_action_hash that does not match the judged action, returns REFUSED and changes nothing.
+The published schema still marks those two fields nullable. Refusal is the tool behaviour, not a required-array claim.
 
 ## What to do
-1. Require a prior s888_judge result. Proceed only when the verdict token is SEAL or SABAR and judge_state_hash is present.
-2. Call arif_forge(mode='{mode}', manifest='{action}', judge_state_hash='{judge_state_hash}', ack_irreversible={ack}).
+1. Require a prior s888_judge result. A consequential write proceeds only when the verdict token is SEAL and judge_state_hash, seal_verdict_id, and approved_action_hash are present. SABAR is not execution authority for a consequential write. HOLD and VOID stop.
+2. Call arif_forge(mode='{mode}', manifest='{action}', seal_verdict_id='{seal_verdict_id}', approved_action_hash='{approved_action_hash}', judge_state_hash='{judge_state_hash}', ack_irreversible={ack}).
 3. Pass ack_irreversible as true only when the human confirmed an irreversible mode such as commit or deploy. Otherwise leave it false.
 4. MUTATE and ATOMIC refuse without judge_state_hash even when the published schema required list is empty.
 5. Read forge_status from the tool result. If the tool did not return it, write UNMEASURED.
+6. Read the written bytes back before s999_seal. A written file is produced. A running process may still serve old bytes.
 
 ## Output
 Return a FORGE block:
   forge_status: from the tool, or UNMEASURED
   judge_state_hash: {judge_state_hash}
+  seal_verdict_id: {seal_verdict_id}
+  bytes_read_back: true|false|UNMEASURED
   vault_write: false
   next_stage: s999_seal
 """
@@ -604,16 +620,18 @@ Verdict, not invention. VOID = branch dead.
 
 ## What to do
 1. Call arif_judge(mode='judge', candidate='{proposal}', evidence='{evidence}').
+   This prompt passes evidence as a string. Do not send action_summary, reversibility, evidence_hash, or floor_matrix.
    The result must include judge_state_hash for the next forge call.
-   SEAL, SABAR, HOLD, and VOID are verdict tokens. They are not a vault write.
+   The tool tokens this prompt teaches are SEAL, HOLD, SABAR, and VOID. They are not a vault write.
+   The kernel may still carry internal rank names. This prompt does not teach those names as the tool verdict set, and it does not claim the kernel refuses them.
 2. Load arifos://doctrine → constitutional doctrine.
 3. Load arifos://affordances → current affordance surface.
-4. Compute verdict across 7-rank lattice (non-compensatory):
-   SEAL > PROVISIONAL > PARTIAL > SABAR > HOLD > HOLD_888 > VOID.
+4. Teach the tool verdict tokens SEAL, HOLD, SABAR, and VOID.
    Floors are never averaged; one failing floor drops the verdict.
+   Do not teach any other rank name as the tool verdict set.
 5. Verify every epistemic tag has provenance_source (F2 PROVENANCE GATE).
 6. Tags without provenance → VOID. Do not seal.
-7. Only verdicts of SEAL or SABAR permit proceeding to execution.
+7. A consequential write proceeds only when the verdict token is SEAL. HOLD and VOID stop. SABAR is not execution authority for a consequential write.
 
 ## Floors
 F1 AMANAH — verdict must be auditable.
@@ -633,7 +651,7 @@ Return a JUDGE block:
   floors_passed: [list of F-IDs]
   floors_failed: [list of F-IDs]
   remediation_required: <string or null>
-  next_stage: s777_forge if the verdict token is SEAL or SABAR
+  next_stage: s777_forge only when the verdict token is SEAL. HOLD and VOID stop. SABAR is not execution authority for a consequential write.
 """
 
     registered.append("s888_judge")
@@ -840,7 +858,7 @@ arif_init, arif_observe, arif_think, arif_route, arif_memory.
 linked_tool_count: 5
 
 ## What to do
-1. Call arif_init(intent=<session purpose>) to bind the session. intent is required.
+1. Call arif_init(intent=<session purpose>) to bind the session. intent is required. Do not send actor or authority. A missing session_token is not a bound session.
 2. Call arif_observe for the live kernel state.
 3. Call arif_think(mode='reason', query=<session question>).
 4. Call arif_route to pick the organ.
@@ -849,6 +867,7 @@ linked_tool_count: 5
 7. If depth is summary, return the five tool names and whether each call returned.
    If depth is full, include the tool results you actually received.
 8. A missing result is UNMEASURED. This prompt does not read a host file and does not write the vault.
+9. Record session_id and session_token from arif_init. A missing session_token is not a bound session.
 """
 
     registered.append("s_init")

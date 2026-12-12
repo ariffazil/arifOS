@@ -94,13 +94,15 @@ class MemoryEntry:
     project_id: str = "default"
     source: str = "unknown"
     source_agent: str = "unknown"
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime | None = None
+    authority_state: str = "UNKNOWN"
     # FIX 2026-09-05 (bug #2): score may be None = retrieval signal unavailable.
     # Never coerce None to 0.0 — that fabricates a known-bad signal (F2/F9).
     score: float | None = 1.0
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        ts_iso = self.timestamp.isoformat() if self.timestamp is not None else None
         return {
             "id": self.id,
             "content": self.content,
@@ -108,7 +110,9 @@ class MemoryEntry:
             "project_id": self.project_id,
             "source": self.source,
             "source_agent": self.source_agent,
-            "timestamp": self.timestamp.isoformat(),
+            "timestamp": ts_iso,
+            "created_at": ts_iso,
+            "authority_state": self.authority_state,
             "score": self.score,
             "metadata": self.metadata,
         }
@@ -207,10 +211,58 @@ class ConstitutionalMemoryStore:
             meta["query_hash"] = query_hash
             meta["retrieved_at"] = datetime.now(timezone.utc).isoformat()
             meta["content_source"] = content_source
+            raw_ts = payload.get("created_at") or payload.get("timestamp") or meta.get("created_at") or meta.get("timestamp")
+            parsed_ts: datetime | None = None
+            if isinstance(raw_ts, datetime):
+                parsed_ts = raw_ts
+            elif isinstance(raw_ts, str) and raw_ts.strip():
+                try:
+                    parsed_ts = datetime.fromisoformat(raw_ts.strip().replace("Z", "+00:00"))
+                except ValueError:
+                    parsed_ts = None
+
+            resolved_source = str(
+                payload.get("source")
+                or payload.get("provenance")
+                or payload.get("path")
+                or meta.get("source")
+                or meta.get("path")
+                or content_source
+                or "unknown"
+            )
+            resolved_agent = str(
+                payload.get("actor_id")
+                or payload.get("source_agent")
+                or meta.get("actor_id")
+                or "unknown"
+            )
+            tier_val = str(payload.get("tier") or meta.get("tier") or "").lower()
+            prov_val = str(payload.get("provenance") or meta.get("provenance") or "").lower()
+            resolved_auth = str(
+                payload.get("authority_state")
+                or payload.get("authority_band")
+                or meta.get("authority_state")
+                or (
+                    "CANON"
+                    if tier_val in ("sacred", "canon") or prov_val in ("sealed", "verified")
+                    else "EVIDENCE"
+                    if (payload.get("path") or payload.get("source") or meta.get("path"))
+                    else "UNKNOWN"
+                )
+            )
+            resolved_area = MemoryArea.from_string(str(payload.get("area") or "main"))
+            resolved_project = str(payload.get("project_id") or "default")
+
             entries.append(
                 MemoryEntry(
                     content=content if content is not None else "",
                     id=str(res.id),
+                    area=resolved_area,
+                    project_id=resolved_project,
+                    source=resolved_source,
+                    source_agent=resolved_agent,
+                    timestamp=parsed_ts,
+                    authority_state=resolved_auth,
                     score=float(raw_score) if raw_score is not None else None,
                     metadata=meta,
                 )
