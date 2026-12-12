@@ -41,7 +41,9 @@ federation: before an AI agent executes a consequential action, arifOS evaluates
 against thirteen constitutional floors (F1–F13) and returns one of four verdicts — `SEAL`
 (authorized), `HOLD` (paused), `SABAR` (partial), `VOID` (blocked). The human sovereign keeps
 the final veto (F13). Every governed action leaves a receipt in the append-only ledger
-(VAULT999). It runs as an MCP server (`pip install arifos`) so any MCP-capable agent can call it.
+(VAULT999). It runs as an MCP server (`pip install arifos`) so any MCP-capable agent can call it —
+**9 tools** on the wire (measured 2026-12-12: the canonical 8 verbs plus the declared coordination
+lane `arif_report`; live `tools/list` remains the source of truth).
 
 The verdicts are ordered and non-compensatory: a stronger verdict always dominates a weaker one.
 
