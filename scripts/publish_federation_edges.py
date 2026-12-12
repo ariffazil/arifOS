@@ -21,12 +21,17 @@
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
+import os
+import subprocess
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 SNAPSHOT = Path("/root/.arifos/observatory/snapshots/snapshot_latest.json")
+RELEASE_JSON = Path("/var/www/html/arifos/release.json")
 TARGETS = (
     Path("/root/.arifos/observatory/public-state.json"),
     Path("/var/www/html/arifos/public-state.json"),
@@ -58,6 +63,43 @@ KEEP = (
 
 FRESHNESS_WINDOW_S = 3600
 CANARY_CADENCE_S = 21600
+
+
+def build_release_projection(
+    health: dict[str, Any], heads: dict[str, str], *, generated_at: str
+) -> dict[str, Any]:
+    release = health.get("software_release") or {}
+    return {
+        "surface": "arifos",
+        "generated_at": generated_at,
+        "arif_fazil_origin_main": heads.get("arif_fazil_origin_main", "UNKNOWN"),
+        "arifos_live_commit": release.get("source_commit") or "UNKNOWN",
+        "wealth_live_commit": heads.get("wealth_live_commit", "UNKNOWN"),
+        "aaa_live_commit": heads.get("aaa_live_commit", "UNKNOWN"),
+        "chron_head_commit": heads.get("chron_head_commit", "UNKNOWN"),
+        "status": "DRIFT_PROJECTED" if release.get("drift") else "LIVE_PROJECTED",
+    }
+
+
+def write_release_projection(path: Path, projection: dict[str, Any]) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(projection, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _repo_head(repo: str, ref: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "--short=7", ref],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return result.stdout.strip() if result.returncode == 0 else "UNKNOWN"
+
+
+def _live_health() -> dict[str, Any]:
+    with urllib.request.urlopen("http://127.0.0.1:8088/health", timeout=10) as response:
+        return json.load(response)
 
 
 def _unwrap(val: Any) -> Any:
@@ -530,10 +572,25 @@ def main() -> None:
             raise SystemExit(f"unexpected schema in {path}")
         card["federation_edges"] = published
         enrich_card(card, snap)
-        path.write_text(json.dumps(card, indent=2) + "\n", encoding="utf-8")
+        write_release_projection(path, card)
+
+    generated_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    heads = {
+        "arif_fazil_origin_main": _repo_head("/root/arif-fazil.com", "origin/main"),
+        "wealth_live_commit": _repo_head("/root/WEALTH", "HEAD"),
+        "aaa_live_commit": _repo_head("/root/AAA", "HEAD"),
+        "chron_head_commit": _repo_head("/root/chron", "HEAD"),
+    }
+    projection = build_release_projection(
+        _live_health(),
+        heads,
+        generated_at=generated_at.isoformat().replace("+00:00", "Z"),
+    )
+    write_release_projection(RELEASE_JSON, projection)
     print(
         f"published {len(rows)} edges + C1-C5 + Knowledge Factory lifecycle "
-        f"semantic={published['semantic_proven']} aggregate={published['aggregate_state']}"
+        f"semantic={published['semantic_proven']} aggregate={published['aggregate_state']} "
+        f"release={projection['arifos_live_commit']} status={projection['status']}"
     )
 
 
