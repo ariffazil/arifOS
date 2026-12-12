@@ -73,6 +73,7 @@ from core.shared.laws import (
     get_health_report_floors,
 )
 
+from arifosmcp.runtime.tail_reader import tail_lines
 from arifosmcp.runtime.build import (
     get_build_info,
     get_deployment_mode,
@@ -723,7 +724,7 @@ def _build_trinity_matrix(
     violated_laws = sorted(
         law_id
         for law_id, score in floors.items()
-        if law_id in LAW_SPEC_KEYS and not _floor_passes(law_id, float(score))
+        if law_id in LAW_SPEC_KEYS and not _floor_passes(law_id, score)
     )
     f9_triggered = "F9" in violated_laws or float(thermo.get("shadow") or 0.0) >= 0.3
     schema_violation = (
@@ -1780,7 +1781,7 @@ def _build_governance_status_payload() -> dict[str, Any]:
             _receipt_rows: list[dict] = []
             _rp = _Path("/var/lib/arifflow/receipts.jsonl")
             if _rp.exists():
-                for _ln in _rp.read_text(errors="replace").splitlines()[-200:]:
+                for _ln in tail_lines(_rp, 200):
                     try:
                         _receipt_rows.append(_json.loads(_ln))
                     except Exception:
@@ -1828,7 +1829,7 @@ def _build_governance_status_payload() -> dict[str, Any]:
             _seal_rows: list[dict] = []
             _sp = _Path("/root/.local/share/arifos/vault999/seal_chain.jsonl")
             if _sp.exists():
-                for _ln in _sp.read_text(errors="replace").splitlines()[-100:]:
+                for _ln in tail_lines(_sp, 100):
                     try:
                         _row = _json.loads(_ln)
                         _ts = _row.get("timestamp") or _row.get("epoch") or _row.get("ts")
@@ -1850,7 +1851,7 @@ def _build_governance_status_payload() -> dict[str, Any]:
                 _seal_rows = []
                 _sp = _Path("/root/.local/share/arifos/vault999/seal_chain.jsonl")
                 if _sp.exists():
-                    for _ln in _sp.read_text(errors="replace").splitlines()[-100:]:
+                    for _ln in tail_lines(_sp, 100):
                         try:
                             _row = _json.loads(_ln)
                             _ts = _row.get("timestamp") or _row.get("epoch") or _row.get("ts")

@@ -35,6 +35,7 @@ tools:
       - epoch_seal
       - opt_out
       - opt_out_profiling
+      - challenge
 
   - id: arif_observe
     name: arif_observe

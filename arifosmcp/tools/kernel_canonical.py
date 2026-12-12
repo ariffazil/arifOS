@@ -590,6 +590,69 @@ def _bind_identity(actor_id: str | None, session_id: str | None) -> tuple[str | 
     return aid, sid
 
 
+def _probe_organ_health(port: int | None) -> tuple[bool | None, str]:
+    """One bounded GET /health against a loopback organ port.
+
+    Returns (alive, detail). Any HTTP answer proves the organ is listening;
+    only 200 counts as healthy, 404/405 as up-without-a-health-route. A
+    connection failure or timeout is alive=False. No declared port is
+    alive=None — reported, never guessed.
+    """
+    if not port:
+        return None, "no port declared in organ_intent_map.yaml"
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(  # nosec B310 — loopback port from the routing registry
+            f"http://127.0.0.1:{int(port)}/health", timeout=2
+        ) as resp:
+            return True, f"health {resp.status}"
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 405):
+            return True, f"listening; /health answered {exc.code}"
+        return False, f"health {exc.code}"
+    except Exception as exc:  # URLError, timeout, ConnectionRefused...
+        return False, f"unreachable: {str(exc)[:80]}"
+
+
+def _organ_status(only: str | None = None) -> dict[str, Any]:
+    """Organ state: the routing registry plus a measured /health probe.
+
+    Declared fields come from organ_intent_map.yaml, the routing source of
+    truth. ``alive`` is measured live — one probe per organ, 2 s ceiling, run
+    in parallel so a dead organ costs the caller no extra waiting.
+    """
+    routes = _load_intent_map().get("organ_routes", {})
+    names = [only] if only else sorted(routes)
+    organs: dict[str, dict[str, Any]] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, len(names)))) as pool:
+        futures = {
+            name: pool.submit(_probe_organ_health, (routes.get(name) or {}).get("port"))
+            for name in names
+        }
+        for name, future in futures.items():
+            cfg = routes.get(name) or {}
+            try:
+                alive, detail = future.result(timeout=5)
+            except Exception as exc:  # a probe must never take the status call down
+                alive, detail = None, f"probe failed: {str(exc)[:80]}"
+            organs[name] = {
+                "organ": cfg.get("organ", name.upper()),
+                "port": cfg.get("port"),
+                "tool_prefix": cfg.get("tool_prefix", ""),
+                "alive": alive,
+                "detail": detail,
+            }
+    return {
+        "organs": organs,
+        "organs_alive": sum(1 for o in organs.values() if o["alive"] is True),
+        "organs_total": len(organs),
+        "liveness": "MEASURED",
+        "registry": "organ_intent_map.yaml",
+    }
+
+
 @trace_tool("arif_route")
 def arif_route(
     intent: str | None = None,
@@ -611,6 +674,8 @@ def arif_route(
 
     CONTRACT REALITY: Accepts mode='route' (default) or mode='bridge' per published
     schema and tool charter, absorbing any forward-compat kwargs gracefully.
+    mode='status' returns organ state and needs no intent — a status probe is
+    a read, not a route (F13 2026-12-11).
 
     Args:
         intent:        Natural-language description of what the user wants.
@@ -710,6 +775,30 @@ def arif_route(
                 "arif_route",
                 "Kernel reject: _envelope.session_id does not match live session issued by kernel",
             )
+
+    # ── mode=status — organ state (F13 2026-12-11: must answer with no intent) ─
+    # Reports what the registry declares and what a live /health probe measured.
+    # It classifies nothing, so it never falls through to intent routing.
+    if (mode or "").strip().lower() == "status":
+        status_routes = _load_intent_map().get("organ_routes", {})
+        status_only = organ.lower().replace("-", "_") if organ else None
+        if status_only and status_only not in status_routes:
+            return _hold(
+                "arif_route",
+                f"UNKNOWN_ORGAN: '{organ}' is not a registered federation organ. "
+                f"Known organs: {sorted(status_routes)}.",
+                ["L08"],
+                session_id=session_id,
+            )
+        status = _organ_status(status_only)
+        status["mode"] = "status"
+        status["intent"] = intent or None
+        return _ok(
+            "arif_route",
+            status,
+            meta={"actor_id": actor_id},
+            session_id=session_id,
+        )
 
     # ── Mission binding (six-mission cockpit) ─────────────────────────────
     # Explicit mission_id wins; else classify free-text intent. Fail-soft if

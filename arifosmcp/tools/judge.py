@@ -1269,6 +1269,52 @@ def _evidence_postcondition_report(
         return {"applied": False, "error": type(exc).__name__}
 
 
+def _route_receipt_gate(evidence: Any) -> str | None:
+    """F1/F2 route-provenance gate (2026-12-11).
+
+    Fails only on a receipt that CLAIMS a substituted deployment with no VERIFIED
+    authorization covering the route. The kernel does not attest execution; it
+    refuses to pass on an unauthorised substituted route.
+
+    Accepts both shapes:
+      * full arifos.fed_route_receipt.v1 — route.substitution.state / authorization.state
+      * compact ref written by aaa-seal  — substitution_state / authorization_state
+    """
+    if not isinstance(evidence, dict):
+        return None
+    route = evidence.get("fed_route_receipt") or evidence.get("route_receipt")
+    if not isinstance(route, dict):  # path/string/sha-only ref carries nothing to adjudicate
+        return None
+    # Full receipt nests the route under "route"; the compact ref is flat.
+    node = route.get("route") if isinstance(route.get("route"), dict) else route
+
+    sub_block = node.get("substitution") if isinstance(node.get("substitution"), dict) else {}
+    sub_state = str(sub_block.get("state") or node.get("substitution_state") or "").strip().lower()
+    sub_observed = sub_block.get("observed") is True or sub_state == "true"
+
+    auth_block = route.get("authorization") if isinstance(route.get("authorization"), dict) else {}
+    if not auth_block and isinstance(node.get("authorization"), dict):
+        auth_block = node["authorization"]
+    auth_state = str(
+        auth_block.get("state") or node.get("authorization_state") or "NOT_DECLARED"
+    ).strip().upper()
+
+    if not sub_observed or auth_state == "VERIFIED":
+        return None
+
+    attempts = node.get("attempts") if isinstance(node.get("attempts"), list) else []
+    served = ""
+    if attempts and isinstance(attempts[0], dict):
+        served = str(attempts[0].get("served_model") or "")
+    served = served or str(node.get("served_model") or "")
+    return (
+        "ROUTE_SUBSTITUTION_UNAUTHORIZED: the route receipt records a substituted "
+        f"deployment{(' (' + served + ')') if served else ''} with authorization={auth_state}; "
+        "HOLD until the mandate names this route or a VERIFIED authorization covers it. "
+        "Kernel reads the declared receipt; execution remains unattested."
+    )
+
+
 async def arif_judge(
     mode: str = "judge",
     candidate: str | None = None,
@@ -1756,6 +1802,13 @@ async def arif_judge(
                 _hard_reasons.append(
                     "F2_TRUTH_VIOLATION: Substantive mutation requires structured observation/receipt grounding."
                 )
+
+    # Gate 6b (F1/F2 ROUTE PROVENANCE, 2026-12-11): a route receipt that records a
+    # substituted served deployment without a VERIFIED authorization must not pass.
+    # Reads the DECLARED receipt only — the kernel does not attest execution itself.
+    _route_reason = _route_receipt_gate(evidence)
+    if _route_reason:
+        _hard_reasons.append(_route_reason)
 
     # Gate 7 (F7 HUMILITY): Confidence Cap Enforcement (Omega_0 <= 0.97)
     _conf_val = None

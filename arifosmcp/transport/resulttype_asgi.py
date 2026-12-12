@@ -17,9 +17,13 @@ import logging
 logger = logging.getLogger(__name__)
 
 # ── G2: Method → (cacheScope, ttlMs) for result-level annotations ──
-# Tools are private (can mutate state), resources/prompts are public (static).
+# tools/list is private (the list may be scoped to the caller), but it is
+# stable per deploy and the 2026-07-28 spec says list endpoints no longer vary
+# per-connection. ttlMs=0 forced every client to refetch the full list (~76KB)
+# on every call. 5 min is a conservative freshness hint; listChanged still
+# signals real changes. Resources/prompts are public (static).
 _RESULT_CACHE: dict[str, tuple[str, int]] = {
-    "tools/list": ("private", 0),
+    "tools/list": ("private", 300_000),  # 5 min
     "resources/list": ("public", 300_000),  # 5 min
     "resources/templates/list": ("public", 300_000),
     "resources/read": ("public", 60_000),  # 1 min
@@ -179,11 +183,18 @@ def _inject_all(raw: bytes, method: str | None, out: bytearray) -> None:
     if method and method in _RESULT_CACHE:
         scope, ttl = _RESULT_CACHE[method]
 
-        # Inject result-level cache annotations
+        # Inject result-level cache annotations.
+        # G2-live (2026-12-11): the MCP SDK's ServerRunner fills `ttlMs` from a
+        # CacheHint whose default is ttl_ms=0 ("immediately stale") BEFORE this
+        # layer runs, so a bare `not in` test never fires on the live wire and
+        # the policy table is silently defeated. The policy is authoritative for
+        # the methods it names: absent-or-zero is an unfilled SDK default, not
+        # handler intent. To declare "never cache" for one of these methods,
+        # change the table — not a stray 0 on the wire.
         if "cacheScope" not in result:
             result["cacheScope"] = scope
             dirty = True
-        if "ttlMs" not in result:
+        if not result.get("ttlMs"):
             result["ttlMs"] = ttl
             dirty = True
 

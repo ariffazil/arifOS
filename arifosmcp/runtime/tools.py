@@ -2104,6 +2104,20 @@ TOOL_AFFORDANCE_CONTRACTS: dict[str, dict[str, Any]] = {
         "safe_autonomous_use": False,
         "known": True,
     },
+    "arif_report": {
+        "action_class": "MUTATE",
+        "mutation": True,
+        "external_side_effect": False,
+        "irreversible": False,
+        "requires_session": False,
+        "requires_lease": False,
+        "requires_human_ack": False,
+        "expected_blast_radius": "LOW",
+        "output_is_evidence": False,
+        "output_is_approval": False,
+        "safe_autonomous_use": True,
+        "known": True,
+    },
     # ── EXECUTE-class (irreversible, requires lease + ack) ────────────────
     "arif_forge": {
         "action_class": "EXECUTE",
@@ -2540,6 +2554,71 @@ MODE_AFFORDANCE_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
             "safe_autonomous_use": True,
         },
         "list": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "ledger": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "dry_run": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "seal_card": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "render": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "status": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+    },
+    "arif_report": {
+        "inbox": {
+            "action_class": "OBSERVE",
+            "mutation": False,
+            "irreversible": False,
+            "requires_lease": False,
+            "requires_human_ack": False,
+            "expected_blast_radius": "LOW",
+            "safe_autonomous_use": True,
+        },
+        "stats": {
             "action_class": "OBSERVE",
             "mutation": False,
             "irreversible": False,
@@ -13189,6 +13268,52 @@ def _cache_obs_result(session_id: str | None, result: dict[str, Any]) -> None:
         pass  # never break observe for caching
 
 
+def _fetch_readable_payload(url: str, render: str = "auto") -> dict[str, Any]:
+    """Fetch one URL and gate the result on READABLE TEXT (F2 / F13 2026-12-11).
+
+    Never claims ingested=true for a body nobody can read. Binary, images and
+    other non-text types are NON_TEXT; an empty or script-only page is
+    EMPTY_CONTENT; a request that did not answer 200 is FETCH_FAILED. HTML
+    comes back as extracted text, never as raw markup. Every refusal carries
+    ingested=false + claim_state=UNKNOWN, so the next agent is not handed a
+    hollow success.
+    """
+    from arifosmcp.runtime.reality_handlers import FETCH_FAILED, extract_readable_text
+    from arifosmcp.runtime.reality_handlers import handler as _rh_fetch
+
+    content_type = ""
+    status_code: int | None = None
+    detail: str | None = None
+    text = ""
+    reason: str | None = FETCH_FAILED
+    try:
+        fetched = _run_async(_rh_fetch.fetch_url(str(url), render=render or "auto"))
+        content_type = fetched.content_type or ""
+        status_code = fetched.status_code
+        if status_code != 200:
+            detail = fetched.error_message
+        else:
+            text, reason = extract_readable_text(fetched.raw_content, content_type)
+    except Exception as exc:
+        logger.warning("arif_observe fetch failed for %s: %s", url, exc)
+        text, reason, detail = "", FETCH_FAILED, str(exc)
+
+    ingested = reason is None
+    return {
+        "url": url,
+        "ingested": ingested,
+        "source": "text_extract" if ingested else "none",
+        "content_type": content_type or None,
+        "http_status": status_code,
+        "description": text,
+        "content_length": len(text),
+        "claim_state": "OBS" if ingested else "UNKNOWN",
+        "reason": reason,
+        "detail": (detail or "")[:200] or None,
+        "verdict": "SEAL" if ingested else "SABAR",
+    }
+
+
 def _arif_sense_observe(
     mode: str = "search",
     query: str | None = None,
@@ -13816,39 +13941,20 @@ def _arif_sense_observe(
                 {
                     "url": url,
                     "ingested": False,
+                    "source": "none",
                     "description": "",
+                    "claim_state": "UNKNOWN",
+                    "reason": "INVALID_URL",
+                    "verdict": "SABAR",
                     "note": "ingest requires a real http(s) URL; received malformed input",
                 },
                 delta_S=0.003,
             )
-        if minimax_bridge is not None:
-            try:
-                img_result = _run_async(
-                    minimax_bridge.understand_image(url, "Describe this image concisely")
-                )
-                return _ok(
-                    "arif_sense_observe",
-                    {
-                        "url": url,
-                        "ingested": True,
-                        "source": "minimax_vision",
-                        "description": img_result.get("description") or "",
-                        "verdict": img_result.get("verdict", "SEAL"),
-                        "metrics": img_result.get("metrics", {}),
-                    },
-                    delta_S=0.003,
-                )
-            except Exception as exc:
-                logger.error("minimax_bridge.understand_image failed: %s", exc)
-        # Fallback: always return a description field (even if empty/unavailable)
+        # Readable-text gate, not a length check: a PNG decodes to a long
+        # non-empty string and must still answer ingested=false (F13 2026-12-11).
         return _ok(
             "arif_sense_observe",
-            {
-                "url": url,
-                "ingested": False,
-                "description": "",
-                "note": "minimax_vision unavailable or failed — description not available",
-            },
+            _fetch_readable_payload(url),
             delta_S=0.003,
         )
     if mode == "compass":
@@ -23565,8 +23671,8 @@ async def _arif_vault_seal_tool(
     try:
         # Verify mode is read-only — no irreversible ack needed
         if mode in ("verify", "chain", "list", "verify_chain", "chain_status", "audit", "ledger"):
-            # ledger joins read-only set: no elicitation, no irreversible ack (FIX 2026-11-02)
-            ack_irreversible = True
+            # Read-only modes never elicit or mark ack_irreversible=True (prevents false HIGH/irreversible flagging)
+            ack_irreversible = False
             hold = None
         else:
             ack_irreversible, hold = await _elicit_irreversible_ack(
@@ -26312,10 +26418,24 @@ async def _arif_report(
     # peer emitters; anonymous READING was measured returning peer reports on
     # the PUBLIC ingress (RECEIPT-audit-verification-2026-11-11.md). The label
     # said "Requires a session from arif_init" — now the runtime enforces it.
+    _sess_obj: dict[str, Any] | None = None
     if m in ("inbox", "ack", "flush", "stats"):
         _sess_obj, _hold_resp = _require_session("arif_report", session_id)
         if _hold_resp is not None:
             return _hold_resp
+    elif session_id:
+        _sess_obj = _SESSIONS.get(session_id)
+
+    _resolved_actor = _caller_actor()
+    _resolved_verified = _caller_verified()
+    if _resolved_actor == "anonymous" and isinstance(_sess_obj, dict):
+        _sess_actor = str(_sess_obj.get("actor_id") or "").strip()
+        if _sess_actor and _sess_actor != "anonymous":
+            _resolved_actor = _sess_actor
+        if not _resolved_verified and bool(
+            _sess_obj.get("actor_verified") or _sess_obj.get("identity_verified")
+        ):
+            _resolved_verified = True
 
     if m == "report":
         # producer-context v1 (2026-10-31): mint server-side from kernel state;
@@ -26338,9 +26458,9 @@ async def _arif_report(
             thread_id=thread_id,
             evidence=evidence,
             needs_human=needs_human,
-            verified_actor=_caller_verified(),
+            verified_actor=_resolved_verified,
             dry_run=dry_run,
-            server_actor=_caller_actor(),
+            server_actor=_resolved_actor,
             producer_context=_pc,
         )
     elif m == "inbox":
