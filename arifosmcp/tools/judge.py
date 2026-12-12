@@ -1520,15 +1520,13 @@ async def arif_judge(
                     _evidence = dict(_last_obs)
         except Exception:
             logger.exception("suppressed exception", exc_info=True)
-        # If still empty but candidate exists, treat candidate as in-band evidence
-        if (
-            evidence is None
-            or not isinstance(evidence, dict)
-            or not evidence
-            or all(v is None or v == "" or v == [] for v in evidence.values())
-        ) and candidate:
-            evidence = {"candidate": candidate, "in_band": True, "observed_state": "in_band"}
-            _evidence = dict(evidence)
+        # ── Rule #1 (F13 P0 2026-12-13): NO candidate-as-evidence fabrication ───
+        # The block that previously substituted the candidate claim itself as
+        # `{"candidate": ..., "in_band": True}` evidence was REMOVED. A claim is
+        # a claim, not evidence: fabricating in-band evidence from the candidate
+        # let the judge consult the LLM on empty evidence and return SABAR/0.96
+        # (measured live 2026-12-13 04:4x). Empty stays empty: _ev_empty below
+        # now fires and the hard-deterministic gate HOLDs with llm_consulted=False.
 
     _ev_empty = (
         evidence is None
