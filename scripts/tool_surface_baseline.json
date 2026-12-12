@@ -1,0 +1,2284 @@
+{
+ "source": "static",
+ "tools": {
+  "internal:arif_init": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "0f3a9a10750a428e",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "ack_irreversible": {
+      "enum": [],
+      "type": [
+       "boolean"
+      ]
+     },
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "actor_signature": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "agent_policy": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "agent_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "context": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "evidence": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object"
+      ]
+     },
+     "intent": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "nonce": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "requested_authority": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tenant_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tooling": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object"
+      ]
+     },
+     "verbosity": {
+      "enum": [
+       "full",
+       "minimal",
+       "standard"
+      ],
+      "type": [
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "intent"
+    ]
+   },
+   "output_hash": "326313528ef18510"
+  },
+  "internal:arif_judge": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "1ee6b7784efbe41f",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "action_tier": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "actor_signature": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "authority_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "blast_radius": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "candidate": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "claim_class": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "claim_text": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "context_source": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "evidence": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object",
+       "string"
+      ]
+     },
+     "key_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "nonce": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "requested_capability": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "reversibility_level": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "seal_purpose": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "candidate"
+    ]
+   },
+   "output_hash": "076af443a810f19c"
+  },
+  "internal:arif_memory": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "99da1c300c5fd1bd",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "content": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "human_approval": {
+      "enum": [],
+      "type": [
+       "boolean"
+      ]
+     },
+     "idempotency_key": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "lease_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "memory_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "attest",
+       "audit",
+       "forget",
+       "inspect",
+       "metabolize",
+       "promote",
+       "recall",
+       "remember",
+       "revise"
+      ],
+      "type": [
+       "string"
+      ]
+     },
+     "new_content": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "payload": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "query": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tier": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "to_tier": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "trace_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "f43f4e188433d12e"
+  },
+  "internal:arif_observe": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "87aac56398e0f0c9",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "layers": {
+      "enum": [],
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "query": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "result_limit": {
+      "enum": [],
+      "type": [
+       "integer"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "uri": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "url": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "c0c8d4a7e8e3ea4d"
+  },
+  "internal:arif_route": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "50cf71a6a05392a9",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "arguments": {
+      "enum": [],
+      "type": [
+       "null",
+       "object",
+       "string"
+      ]
+     },
+     "contract_c_kwargs": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "intent": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mission_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "organ": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "organ_tool": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "task": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "1189733112c6bd2a"
+  },
+  "internal:arif_think": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "c7974a072f0e6e1a",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "concise": {
+      "enum": [],
+      "type": [
+       "boolean"
+      ]
+     },
+     "context": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "evidence": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "plan_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "query": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "witness_type": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "deb2cab935e44ea2"
+  },
+  "public:arif_init": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "0f3a9a10750a428e",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "ack_irreversible": {
+      "enum": [],
+      "type": [
+       "boolean"
+      ]
+     },
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "actor_signature": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "agent_policy": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "agent_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "context": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "evidence": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object"
+      ]
+     },
+     "intent": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "nonce": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "requested_authority": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tenant_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tooling": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object"
+      ]
+     },
+     "verbosity": {
+      "enum": [
+       "full",
+       "minimal",
+       "standard"
+      ],
+      "type": [
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "intent"
+    ]
+   },
+   "output_hash": "326313528ef18510"
+  },
+  "public:arif_judge": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "1ee6b7784efbe41f",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "action_tier": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "actor_signature": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "authority_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "blast_radius": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "candidate": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "claim_class": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "claim_text": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "context_source": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "evidence": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object",
+       "string"
+      ]
+     },
+     "key_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "nonce": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "requested_capability": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "reversibility_level": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "seal_purpose": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "candidate"
+    ]
+   },
+   "output_hash": "076af443a810f19c"
+  },
+  "public:arif_memory": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "99da1c300c5fd1bd",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "content": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "human_approval": {
+      "enum": [],
+      "type": [
+       "boolean"
+      ]
+     },
+     "idempotency_key": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "lease_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "memory_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [
+       "attest",
+       "audit",
+       "forget",
+       "inspect",
+       "metabolize",
+       "promote",
+       "recall",
+       "remember",
+       "revise"
+      ],
+      "type": [
+       "string"
+      ]
+     },
+     "new_content": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "payload": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "query": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tier": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "to_tier": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "trace_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "f43f4e188433d12e"
+  },
+  "public:arif_observe": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "87aac56398e0f0c9",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "layers": {
+      "enum": [],
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "query": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "result_limit": {
+      "enum": [],
+      "type": [
+       "integer"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "uri": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "url": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "c0c8d4a7e8e3ea4d"
+  },
+  "public:arif_route": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "50cf71a6a05392a9",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "arguments": {
+      "enum": [],
+      "type": [
+       "null",
+       "object",
+       "string"
+      ]
+     },
+     "contract_c_kwargs": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "intent": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mission_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "organ": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "organ_tool": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "task": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "1189733112c6bd2a"
+  },
+  "public:arif_think": {
+   "auth": {
+    "access": "n/a",
+    "canonical": "n/a",
+    "lane": "n/a",
+    "stage": "n/a"
+   },
+   "desc_hash": "c7974a072f0e6e1a",
+   "input": {
+    "additionalProperties": false,
+    "params": {
+     "actor_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "concise": {
+      "enum": [],
+      "type": [
+       "boolean"
+      ]
+     },
+     "context": {
+      "enum": [],
+      "type": [
+       "null",
+       "object"
+      ]
+     },
+     "evidence": {
+      "enum": [],
+      "type": [
+       "array",
+       "null",
+       "object"
+      ]
+     },
+     "mode": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     },
+     "plan_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "query": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_id": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "session_token": {
+      "enum": [],
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "witness_type": {
+      "enum": [],
+      "type": [
+       "string"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output_hash": "deb2cab935e44ea2"
+  },
+  "registry:arif_act": {
+   "auth": {
+    "access": "public=False auth=True irreversible=True",
+    "canonical": "critical",
+    "lane": "AGI",
+    "stage": "010"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_bridge_connect": {
+   "auth": {
+    "access": "public=True auth=True irreversible=False",
+    "canonical": "medium",
+    "lane": "AGI",
+    "stage": "555"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_canary": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_compose": {
+   "auth": {
+    "access": "public=True auth=True irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "444r"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_conformance_report": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_consequence_trace": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "medium",
+    "lane": "APEX",
+    "stage": "E5"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_correction_probe": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "E4"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_critique": {
+   "auth": {
+    "access": "public=True auth=True irreversible=False",
+    "canonical": "medium",
+    "lane": "ASI",
+    "stage": "666"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_detect_institutional_shadow_drift": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "medium",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_detect_narrative_tension": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "medium",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_entropy_observe": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "E2"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_entropy_route": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "E6"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_fetch": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_floor_status": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_forge": {
+   "auth": {
+    "access": "public=True auth=True irreversible=True",
+    "canonical": "critical",
+    "lane": "AGI",
+    "stage": "010"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_gate_judge": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_heartbeat": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_init": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "medium",
+    "lane": "AGI",
+    "stage": "000"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_initialize_probe": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_j_gate": {
+   "auth": {
+    "access": "public=True auth=True irreversible=False",
+    "canonical": "high",
+    "lane": "APEX",
+    "stage": "E7"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_j_state_assess": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "E3"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_judge": {
+   "auth": {
+    "access": "public=True auth=True irreversible=False",
+    "canonical": "critical",
+    "lane": "ASI",
+    "stage": "888"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_judge_deliberate": {
+   "auth": {
+    "access": "public=False auth=True irreversible=False",
+    "canonical": "critical",
+    "lane": "ASI",
+    "stage": "888"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_kernel_intercept": {
+   "auth": {
+    "access": "public=False auth=True irreversible=False",
+    "canonical": "critical",
+    "lane": "ASI",
+    "stage": "888"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_lease_inspect": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_lease_issue": {
+   "auth": {
+    "access": "public=None auth=True irreversible=False",
+    "canonical": "medium",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_lease_revoke": {
+   "auth": {
+    "access": "public=None auth=True irreversible=True",
+    "canonical": "medium",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_measure": {
+   "auth": {
+    "access": "public=False auth=True irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "777"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_memory": {
+   "auth": {
+    "access": "public=True auth=True irreversible=True",
+    "canonical": "medium",
+    "lane": "AGI",
+    "stage": "555m"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_model_compare": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_observe": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "111"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_organ_attest": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_organ_attest_all": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_organ_consensus": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_os_attest": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_peer_contract_attest": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_peer_contract_forbid": {
+   "auth": {
+    "access": "public=None auth=True irreversible=False",
+    "canonical": "medium",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_peer_contract_validate": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_ping": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_resolve_tool": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_route": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "555"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_runtime_health": {
+   "auth": {
+    "access": "public=False auth=True irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "777"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_scan_local_instructions": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_schema_echo": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_seal": {
+   "auth": {
+    "access": "public=True auth=True irreversible=True",
+    "canonical": "critical",
+    "lane": "APEX",
+    "stage": "999"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_search": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_self_evaluate": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_session_budget": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_stack_health_probe": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_telegram_send": {
+   "auth": {
+    "access": "public=False auth=True irreversible=True",
+    "canonical": "critical",
+    "lane": "AGI",
+    "stage": "777"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_telegram_send_voice": {
+   "auth": {
+    "access": "public=False auth=True irreversible=True",
+    "canonical": "critical",
+    "lane": "AGI",
+    "stage": "777"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_think": {
+   "auth": {
+    "access": "public=True auth=False irreversible=False",
+    "canonical": "medium",
+    "lane": "AGI",
+    "stage": "333"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_transport_echo": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_triage": {
+   "auth": {
+    "access": "public=False auth=True irreversible=False",
+    "canonical": "low",
+    "lane": "AGI",
+    "stage": "555"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_vault_query": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_verify": {
+   "auth": {
+    "access": "public=True auth=True irreversible=False",
+    "canonical": "high",
+    "lane": "APEX",
+    "stage": "E1"
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:arif_version_echo": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:forge_dry_run": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:forge_plan": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:forge_query": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:hermes_cross_verify": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "medium",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:hermes_epistemic_check": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:hermes_fact_check": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:hermes_memory_steward": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:hermes_plan_review": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:hermes_system_status": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  },
+  "registry:mcp_drift_check": {
+   "auth": {
+    "access": "public=None auth=False irreversible=False",
+    "canonical": "low",
+    "lane": null,
+    "stage": null
+   },
+   "desc_hash": "12ae32cb1ec02d01",
+   "input": {
+    "additionalProperties": false,
+    "params": {},
+    "required": []
+   },
+   "output_hash": "44136fa355b3678a"
+  }
+ }
+}

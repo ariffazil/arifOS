@@ -10,5 +10,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install package (the tool surface is built from the tree)
+        run: pip install -e .
+      - name: Tool capability diff (baseline)
+        # Fails when a tool, parameter, required flag, enum or access/risk/irreversible field moved.
+        # Intended change: run `python scripts/tool_surface_diff.py snapshot` in the same PR.
+        # Placed BEFORE the name-parity check so one red check cannot hide this verdict.
+        env:
+          ARIFOS_ENV: ci
+        run: python scripts/tool_surface_diff.py diff
+      - name: Tool surface diff — self-test
+        run: python tests/test_tool_surface_diff.py
       - name: One public tool list
         run: python scripts/check_tool_surface.py
