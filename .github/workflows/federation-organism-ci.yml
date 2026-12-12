@@ -27,7 +27,7 @@ on:
       - 'AAA/**'
       - 'A-FORGE/**'
       - '.github/workflows/federation-organism-ci.yml'
-      - 'reports/federation-organism-2026-09-17/**'
+      - '_retired/reports-federation-organism-2026-09-17/**'
   pull_request:
     branches: [main, master, develop]
 
@@ -53,7 +53,7 @@ jobs:
         id: probe
         run: |
           mkdir -p artifacts
-          python3 reports/federation-organism-2026-09-17/verify_federation_organism.py \
+          python3 _retired/reports-federation-organism-2026-09-17/verify_federation_organism.py \
             > artifacts/federation-organism.txt 2>&1
           cat artifacts/federation-organism.txt
 
@@ -85,7 +85,7 @@ jobs:
 
       - name: Gate 2 — I3 hard-zero (session_id fallback must not return)
         run: |
-          python3 reports/federation-organism-2026-09-17/verify_federation_organism.py 2>&1 \
+          python3 _retired/reports-federation-organism-2026-09-17/verify_federation_organism.py 2>&1 \
             | grep -E "I3::session_id_canonical" > /tmp/i3.txt || true
           COUNT=$(grep -c "I3::" /tmp/i3.txt || echo 0)
           if [ "$COUNT" -gt 0 ]; then
@@ -96,9 +96,19 @@ jobs:
 
       - name: Gate 3 — high count may not exceed baseline
         run: |
-          BASELINE_HIGH=$(grep -A 1 "counts:" reports/federation-organism-2026-09-17/federation_baseline.yaml | grep "high:" | awk '{print $2}')
+          BASELINE_HIGH=$(sed -n '/^  counts:/,/^  total:/p' \
+            _retired/reports-federation-organism-2026-09-17/federation_baseline.yaml \
+            | awk '$1 == "high:" { print $2; exit }')
           CURRENT_HIGH=${{ steps.parse.outputs.high }}
           echo "Baseline high: $BASELINE_HIGH; current high: $CURRENT_HIGH"
+          if ! [[ "$BASELINE_HIGH" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid baseline::baseline high count is not a number"
+            exit 1
+          fi
+          if ! [[ "$CURRENT_HIGH" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid current count::current high count is not a number"
+            exit 1
+          fi
           if [ "$CURRENT_HIGH" -gt "$BASELINE_HIGH" ]; then
             echo "::error title=High count regression::High findings increased from $BASELINE_HIGH to $CURRENT_HIGH. Sovereign re-baseline required."
             exit 1
