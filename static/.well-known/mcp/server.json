@@ -1214,9 +1214,9 @@
     {
       "annotations": {
         "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
         "title": "444 Route · Intent→Organ"
       },
       "capability_id": "intent.route",
