@@ -5,7 +5,7 @@ scripts/generate_current_state.py — ONE WITNESS OBJECT, MULTIPLE VIEWS.
 Probes the live kernel and generates:
   1. .well-known/current-state.json  — machine state (full provenance)
   2. .well-known/badges/*.json       — shields.io endpoint-badge payloads
-  3. README.md generated block       — between GENERATED:CURRENT-STATE markers
+  3. README.md generated block       — footer, between GENERATED:CURRENT-STATE markers
 
 Truth model (AGENTIC-README-DOCTRINE v1, rule 3):
   runtime self-measurement ≠ independent audit. Both are rendered, each
@@ -153,7 +153,7 @@ def render_block(state: dict) -> str:
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
             f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"
             f"{' (source=built=deployed)' if s['drift'] is False else ''} · "
-            f"tools exposed {s['tools_exposed']}. Per-floor provenance: `.well-known/current-state.json`."
+            f"{s['tools_exposed']} tools exposed. Per-floor provenance: `.well-known/current-state.json`."
         )
     _unm_distinct = a.get("floors_unmeasured_distinct", a["floors_unmeasured"])
     _unm_note = a.get("floors_unmeasured_note", "")
@@ -165,6 +165,13 @@ def render_block(state: dict) -> str:
         f"actor binding {a['actor_binding']} · receipt fidelity {a['receipt_fidelity']} · "
         f"independent reconstruction: {a['independent_reconstruction']}."
     )
+    badge_names = sorted(build_badges(state))
+    badge_links = " · ".join(
+        f"[{name.removesuffix('.json')}]"
+        f"(https://img.shields.io/endpoint?url="
+        f"https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/{name})"
+        for name in badge_names
+    )
     return f"""{BEGIN}
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
@@ -175,6 +182,8 @@ def render_block(state: dict) -> str:
 > **These are two different witness objects.** Self-measurement ≠ independent audit;
 > unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint
 > wins — re-run `python scripts/generate_current_state.py`.
+>
+> **Badges:** {badge_links}
 >
 > Machine state: [`.well-known/current-state.json`](./.well-known/current-state.json) ·
 > Badge feed: [`.well-known/badges/`](./.well-known/badges/) ·
@@ -190,9 +199,12 @@ def patch_readme(block: str, dry_run: bool) -> None:
     if BEGIN not in content or END not in content:
         print("ERROR: README markers missing — refusing to splice.", file=sys.stderr)
         sys.exit(2)
-    head, rest = content.split(BEGIN, 1)
-    _, tail = rest.split(END, 1)
-    new = head + block + tail
+    start = content.index(BEGIN)
+    end = content.index(END, start) + len(END)
+    prefix = content[:start].rstrip()
+    suffix = content[end:].strip()
+    sections = [section for section in (prefix, suffix) if section]
+    new = "\n\n".join(sections) + "\n\n" + block + "\n"
     if dry_run:
         print("DRY RUN — README block would be replaced with:\n" + block)
         return

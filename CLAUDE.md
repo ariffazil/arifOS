@@ -1,1 +1,1 @@
-/root/AAA/CLAUDE.md
+AGENTS.md
