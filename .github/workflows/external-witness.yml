@@ -132,6 +132,13 @@ jobs:
             if (externalAttestations.length === 0) {
               core.setFailed(
                 '❌ Gödel Lock: No valid SHA-bound external witness attestation.\n\n' +
+                'STATE: NO EXTERNAL WITNESS.\n' +
+                'This fleet currently has no non-author GitHub identity, so W3 cannot be\n' +
+                'satisfied here - it is not a check the author can satisfy by acting\n' +
+                'differently. A merge that proceeds with this red is PROVISIONAL\n' +
+                '(unwitnessed) and must be listed in the witness-less ledger.\n' +
+                'Until a distinct witness identity exists for this fleet, treat this red\n' +
+                'as a standing statement about the fleet, not as a red to be worked around.\n' +
                 'REQUIRED: A comment from someone OTHER than the PR author containing a\n' +
                 'structured attestation object with:\n' +
                 '  • schema: "arifos.witness.v1"\n' +
