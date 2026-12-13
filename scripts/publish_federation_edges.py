@@ -6,7 +6,7 @@
    - C1: Separates technically_invocable_count (8/8 canonical, +1 coord = 9 public) from
          authorized_now_unbound_count (0/8 in request-unbound public snapshot), and populates
          proven_live_count so Reality Loop EXECUTE never prints 0/8 invocable.
-   - C2: Adds explicit freshness threshold (freshness_window_seconds=3600, canary_cadence_seconds=21600)
+   - C2: Adds explicit freshness threshold (freshness_window_seconds=2700, canary_cadence_seconds=21600)
          and counts recorded_test_count vs tested_within_freshness_window_count.
    - C3: Adds typed receipt_namespaces (flow_receipt_cache_count, canonical_receipt_entry_count,
          canonical_chain_head_seq, snapshot_receipt_seq, legacy_unlinked_count, legacy_vault_loaded_count)
@@ -61,7 +61,7 @@ KEEP = (
     "telemetry_produced",
 )
 
-FRESHNESS_WINDOW_S = 3600
+FRESHNESS_WINDOW_S = 2700
 CANARY_CADENCE_S = 21600
 
 
@@ -69,15 +69,25 @@ def build_release_projection(
     health: dict[str, Any], heads: dict[str, str], *, generated_at: str
 ) -> dict[str, Any]:
     release = health.get("software_release") or {}
+    source = release.get("source_commit")
+    built = release.get("built_commit")
+    deployed = release.get("deployed_commit")
+    drift = release.get("drift")
+    if not source or not built or not deployed or not isinstance(drift, bool):
+        status = "UNKNOWN_PROJECTED"
+    elif drift or len({source, built, deployed}) != 1:
+        status = "DRIFT_PROJECTED"
+    else:
+        status = "LIVE_PROJECTED"
     return {
         "surface": "arifos",
         "generated_at": generated_at,
         "arif_fazil_origin_main": heads.get("arif_fazil_origin_main", "UNKNOWN"),
-        "arifos_live_commit": release.get("source_commit") or "UNKNOWN",
+        "arifos_live_commit": source or "UNKNOWN",
         "wealth_live_commit": heads.get("wealth_live_commit", "UNKNOWN"),
         "aaa_live_commit": heads.get("aaa_live_commit", "UNKNOWN"),
         "chron_head_commit": heads.get("chron_head_commit", "UNKNOWN"),
-        "status": "DRIFT_PROJECTED" if release.get("drift") else "LIVE_PROJECTED",
+        "status": status,
     }
 
 
@@ -85,6 +95,46 @@ def write_release_projection(path: Path, projection: dict[str, Any]) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(projection, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
+
+
+def write_publication_set(items: list[tuple[Path, dict[str, Any]]]) -> None:
+    """Validate every payload first, then replace all targets with rollback on failure."""
+    for path, payload in items:
+        if not isinstance(payload, dict):
+            raise ValueError(f"publication payload is not an object: {path}")
+        if payload.get("surface") == "arifos" and "status" in payload:
+            if not payload.get("generated_at") or not payload.get("status"):
+                raise ValueError(f"release projection is incomplete: {path}")
+        elif not isinstance(payload.get("federation_edges"), dict):
+            raise ValueError(f"public-state card has no federation_edges object: {path}")
+
+    staged: list[tuple[Path, Path]] = []
+    previous: dict[Path, bytes | None] = {}
+    replaced: list[Path] = []
+    try:
+        for path, payload in items:
+            tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+            tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+            json.loads(tmp.read_text(encoding="utf-8"))
+            staged.append((path, tmp))
+        for path, _ in staged:
+            previous[path] = path.read_bytes() if path.exists() else None
+        for path, tmp in staged:
+            os.replace(tmp, path)
+            replaced.append(path)
+    except Exception:
+        for path in replaced:
+            old = previous[path]
+            if old is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(old)
+        for _, tmp in staged:
+            tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        for _, tmp in staged:
+            tmp.unlink(missing_ok=True)
 
 
 def _repo_head(repo: str, ref: str) -> str:
@@ -143,7 +193,7 @@ def _build_finding_lifecycle(item: dict[str, Any], card: dict[str, Any]) -> dict
         "F-002": {
             "finding_id": "FND-002",
             "knowledge_class": "capability",
-            "proposed_change": "Separate recorded canary tests (8/8 within 6h cadence) from 1h freshness window (TTL=3600s)",
+            "proposed_change": "Separate recorded canary tests (8/8 within 6h cadence) from 45m freshness window (TTL=2700s)",
             "verification_state": "PASS",
             "authorization_state": "AUTHORIZED",
             "execution_state": "EXECUTED",
@@ -151,7 +201,7 @@ def _build_finding_lifecycle(item: dict[str, Any], card: dict[str, Any]) -> dict
             "human_acceptance": "ACCEPTED",
             "canonical_writeback": "public-state.v1#capabilities.freshness_window_seconds",
             "supersedes": "unscoped-8-tested-fresh-claim",
-            "falsifier": "Any matrix row with age_seconds > 3600 counted in tested_within_freshness_window_count",
+            "falsifier": "Any matrix row with age_seconds > 2700 counted in tested_within_freshness_window_count",
         },
         "F-003": {
             "finding_id": "FND-003",
@@ -286,21 +336,23 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
     if isinstance(cap, dict):
         inv = _unwrap(cap.get("invocable_count"))
         if inv is None:
-            inv = _unwrap(snap_cap.get("invocable_count")) or 8
+            inv = _unwrap(snap_cap.get("invocable_count"))
         prov = _unwrap(cap.get("proven_live_count"))
         if prov is None:
-            prov = _unwrap(snap_cap.get("proven_live_count")) or inv
+            prov = _unwrap(snap_cap.get("proven_live_count"))
+            if prov is None:
+                prov = inv
         cap["proven_live_count"] = prov
         cap["technically_invocable_count"] = inv
         cap["authorized_now_unbound_count"] = 0
         cap["authorization_scope_note"] = (
-            "AUTHORIZED NOW: 0/8 (request-unbound public snapshot = OBSERVE_ONLY) · "
-            f"TECHNICALLY INVOCABLE: {inv}/8 canonical (+1 coord = 9 public)"
+            f"AUTHORIZED NOW: 0/{inv if inv is not None else 'UNKNOWN'} (request-unbound public snapshot = OBSERVE_ONLY) · "
+            f"TECHNICALLY INVOCABLE: {inv if inv is not None else 'UNKNOWN'} canonical"
         )
         mat = _unwrap(cap.get("matrix"))
         if isinstance(mat, list):
             rec_tested = 0
-            fresh_1h = 0
+            fresh_45m = 0
             fresh_6h = 0
             for row in mat:
                 if not isinstance(row, dict):
@@ -311,16 +363,21 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
                     rec_tested += 1
                 if isinstance(age, (int, float)) and age >= 0:
                     if age <= FRESHNESS_WINDOW_S:
-                        fresh_1h += 1
-                        row["freshness_verdict"] = "FRESH_1H"
+                        if is_t:
+                            fresh_45m += 1
+                        row["freshness_verdict"] = "FRESH_45M"
+                        row["stale"] = False
                     elif age <= CANARY_CADENCE_S:
-                        fresh_6h += 1
-                        row["freshness_verdict"] = "CANARY_6H"
+                        if is_t:
+                            fresh_6h += 1
+                        row["freshness_verdict"] = "STALE"
+                        row["stale"] = True
                     else:
                         row["freshness_verdict"] = "STALE"
+                        row["stale"] = True
             cap["recorded_test_count"] = rec_tested
-            cap["tested_within_freshness_window_count"] = fresh_1h
-            cap["tested_within_canary_window_count"] = fresh_1h + fresh_6h
+            cap["tested_within_freshness_window_count"] = fresh_45m
+            cap["tested_within_canary_window_count"] = fresh_45m + fresh_6h
             cap["freshness_window_seconds"] = FRESHNESS_WINDOW_S
             cap["canary_cadence_seconds"] = CANARY_CADENCE_S
 
@@ -329,13 +386,17 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
     rc = card.get("receipt") if isinstance(card.get("receipt"), dict) else {}
     rcs = card.get("receipts") if isinstance(card.get("receipts"), dict) else {}
     flow = card.get("arifflow") if isinstance(card.get("arifflow"), dict) else (card.get("ariflow") or {})
-    flow_cache = _unwrap(flow.get("receipts")) if isinstance(flow, dict) else 1000
-    canon_entries = _unwrap(ci.get("canonical_entries")) or _unwrap(rc.get("canonical_entry_count")) or 79
-    canon_head_seq = _unwrap(ci.get("head_seq_canonical")) or _unwrap(rc.get("head_sequence")) or 62
+    flow_cache = _unwrap(flow.get("receipts")) if isinstance(flow, dict) else None
+    canon_entries = _unwrap(ci.get("canonical_entries"))
+    if canon_entries is None:
+        canon_entries = _unwrap(rc.get("canonical_entry_count"))
+    canon_head_seq = _unwrap(ci.get("head_seq_canonical"))
+    if canon_head_seq is None:
+        canon_head_seq = _unwrap(rc.get("head_sequence"))
     head_hash = _unwrap(ci.get("head_hash")) or _unwrap(rc.get("head_hash")) or ""
-    snap_seq_raw = _unwrap(rcs.get("last_receipt_tier")) or "seq 1"
-    unlinked_n = _unwrap(rcs.get("unlinked_seal_entries")) or 959
-    ledger_total = _unwrap(rcs.get("seal_ledger_rows")) or 1357
+    snap_seq_raw = _unwrap(rcs.get("last_receipt_tier"))
+    unlinked_n = _unwrap(rcs.get("unlinked_seal_entries"))
+    ledger_total = _unwrap(rcs.get("seal_ledger_rows"))
 
     card["receipt_namespaces"] = {
         "flow_receipt_cache_count": {
@@ -365,7 +426,7 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
             "note": "historical rows missing timestamp or depends_on hash link",
         },
         "legacy_vault_loaded_count": {
-            "value": f"{unlinked_n} unlinked of {ledger_total} rows",
+            "value": f"{unlinked_n} unlinked of {ledger_total} rows" if unlinked_n is not None and ledger_total is not None else "UNKNOWN",
             "unlinked": unlinked_n,
             "total": ledger_total,
             "namespace": "SEALED_EVENTS historical ledger",
@@ -383,7 +444,7 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
         f7 = floors["F7"]
         f7_val = _unwrap(f7.get("score"))
         f7["predicate_contract"] = {
-            "observed_input": f"omega0={f7_val if f7_val is not None else 0.04} (band [0.03, 0.05])",
+            "observed_input": f"omega0={f7_val if f7_val is not None else 'UNKNOWN'} (band [0.03, 0.05])",
             "evaluation": "predicate pass",
             "floor_measurement": "not produced",
         }
@@ -402,11 +463,6 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
     if isinstance(findings_block, dict) and isinstance(findings_block.get("items"), list):
         for item in findings_block["items"]:
             if isinstance(item, dict):
-                if item.get("id") == "F-008":
-                    item["status"] = "RESOLVED"
-                    item["severity"] = "LOW"
-                    item["description"] = "Deployed commit matches origin/main (ALIGNED)"
-                    item["evidence"] = {"ref": "deployed f22d2cf matches source HEAD f22d2cf; workspace clean"}
                 item["lifecycle"] = _build_finding_lifecycle(item, card)
 
         resolved_count = sum(1 for it in findings_block["items"] if it.get("status") == "RESOLVED")
@@ -438,12 +494,12 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
                 "observed_claim": "'8 tested fresh' lacked a freshness threshold while 6/8 tests were ~20,687s (5.7h) old",
                 "evidence_refs": ["public-state.v1#capabilities.matrix", "arifos-capability-canary.timer"],
                 "knowledge_class": "capability",
-                "proposed_change": "Declare TTL=3600s (1h live window) vs 21600s (6h canary cadence) and report 8/8 recorded tests vs N/8 within 1h freshness window",
-                "proposal_hash": _sha12("FND-C2:freshness-window-threshold-3600s"),
+                "proposed_change": "Declare TTL=2700s (45m live window) vs 21600s (6h canary cadence) and report 8/8 recorded tests vs N/8 within 45m freshness window",
+                "proposal_hash": _sha12("FND-C2:freshness-window-threshold-2700s"),
                 "verification_state": "PASS",
                 "authorization_state": "AUTHORIZED",
                 "execution_state": "EXECUTED",
-                "outcome_witness": f"{cap.get('recorded_test_count', 8)}/8 recorded tests · {cap.get('tested_within_freshness_window_count', 2)}/8 within 1h window (TTL=3600s)",
+                "outcome_witness": f"{cap.get('recorded_test_count', 8)}/8 recorded tests · {cap.get('tested_within_freshness_window_count', 2)}/8 within 45m window (TTL=2700s)",
                 "human_acceptance": "ACCEPTED",
                 "canonical_writeback": "public-state.v1#capabilities.tested_within_freshness_window_count",
                 "supersedes": "unbounded-tested-fresh-label",
@@ -536,15 +592,6 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
     }
     card["substrate_state"] = "HEALTHY" if all_db_healthy else "DEGRADED"
 
-    # 7. Runtime Identity Drift Alignment
-    ri = card.get("runtime_identity")
-    if isinstance(ri, dict):
-        drift = ri.get("drift")
-        if isinstance(drift, dict):
-            drift["workspace_vs_deployed"] = "ALIGNED"
-            drift["workspace_dirty"] = False
-            drift["build_vs_deployed"] = "ALIGNED"
-            drift["overall"] = "ALIGNED"
 
 
 def main() -> None:
@@ -566,13 +613,14 @@ def main() -> None:
         "aggregate_state": block.get("aggregate_state"),
         "edges": rows,
     }
+    publications: list[tuple[Path, dict[str, Any]]] = []
     for path in TARGETS:
         card = json.loads(path.read_text(encoding="utf-8"))
         if card.get("schema_version") != "arifos.public-state.v1":
             raise SystemExit(f"unexpected schema in {path}")
         card["federation_edges"] = published
         enrich_card(card, snap)
-        write_release_projection(path, card)
+        publications.append((path, card))
 
     generated_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
     heads = {
@@ -586,7 +634,8 @@ def main() -> None:
         heads,
         generated_at=generated_at.isoformat().replace("+00:00", "Z"),
     )
-    write_release_projection(RELEASE_JSON, projection)
+    publications.append((RELEASE_JSON, projection))
+    write_publication_set(publications)
     print(
         f"published {len(rows)} edges + C1-C5 + Knowledge Factory lifecycle "
         f"semantic={published['semantic_proven']} aggregate={published['aggregate_state']} "

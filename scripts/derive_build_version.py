@@ -13,24 +13,37 @@ Never edits the working tree it is run from: deploy-release.sh applies it to a `
 """
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from packaging.version import Version
+
 EPOCH = 1
 _SHA = re.compile(r"[0-9a-f]{7,40}")
 _VER_LINE = re.compile(r'(?m)^version = "([^"\n]*)"$')
 
 
-def derive(sha: str, day: str | None = None, epoch: int = EPOCH) -> str:
+def derive(sha: str, day: str | None = None, epoch: int = EPOCH, *, minimum_version: str | None = None) -> str:
     sha = sha.strip().lower()
     if not _SHA.fullmatch(sha):
         raise ValueError(f"not a git sha: {sha!r}")
     d = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     y, m, dd = (int(x) for x in d.split("-"))
-    return f"{epoch}!{y}.{m:02d}.{dd:02d}+g{sha[:7]}"
+    candidate = f"{epoch}!{y}.{m:02d}.{dd:02d}+g{sha[:7]}"
+    if minimum_version is not None and Version(candidate) < Version(minimum_version):
+        raise ValueError(f"candidate below installed version: {candidate} < {minimum_version}")
+    return candidate
+
+
+def _installed_version() -> str | None:
+    try:
+        return importlib.metadata.version("arifos")
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def apply(directory: Path, version: str) -> str:
@@ -64,7 +77,7 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__, file=sys.stderr)
         return 2
-    print(derive(argv[0], argv[1] if len(argv) > 1 else None))
+    print(derive(argv[0], argv[1] if len(argv) > 1 else None, minimum_version=_installed_version()))
     return 0
 
 

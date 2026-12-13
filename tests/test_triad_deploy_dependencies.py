@@ -77,3 +77,12 @@ def test_cli_exit_codes(tmp_path):
 def test_quoted_directory_concatenation_is_one_path():
     paths = vcd.referenced_paths('48 23 * * * "/root/.acme.sh"/acme.sh --cron --home "/root/.acme.sh" > /dev/null\n')
     assert "/root/.acme.sh/acme.sh" in paths and "/acme.sh" not in paths
+
+
+def test_derive_refuses_candidate_below_installed_version():
+    with pytest.raises(ValueError, match="below installed"):
+        dbv.derive("44b4dc3", "2026-12-08", minimum_version=OLD)
+    with pytest.raises(ValueError, match="below installed"):
+        dbv.derive("0000000", "2026-12-13", minimum_version="1!2026.12.13+gfffffff")
+
+    assert dbv.derive("44b4dc3", "2026-12-13", minimum_version=OLD) == "1!2026.12.13+g44b4dc3"
