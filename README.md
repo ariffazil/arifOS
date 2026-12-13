@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-13T07:36:54+00:00
-live_commit: 0bfa75e (Merge pull request #1082 from ariffazil/claude/readme-loop-link-20261213)
-source_commit: 0bfa75e
+last_verified: 2026-12-13T07:43:09+00:00
+live_commit: cb113d7 (docs(readme): qualify the SEAL claim, split measured/pass/unmeasured, re-stamp f)
+source_commit: cb113d7
 built_commit: 3854330
-deployment_drift_status: repo_live_divergence (kernel self-report drift=true (built=3854330) — this says nothing about the repo tree above, which is 0bfa75e (deploy pending))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T07:36:54+00:00)
+deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=3854330) — this says nothing about the repo tree above, which is cb113d7 (deploy pending))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T07:43:09+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
@@ -305,6 +305,11 @@ Unmeasured is not pass. Unknown is not false. A claim grows stronger through evi
 
 ## What is not yet proven
 
+Self-measured passes are produced by the system being measured. For F2, F11, F12 and F13 the
+instruments are proxies run by the floor producers themselves, and for F1 the federation
+constellation read `PARTIAL_WIRING` at the 2026-12-13 probe while F1 still counted as passing. None of
+that overturns the independent audit of 2026-10-11; F6 is still unmeasured.
+
 Independent reconstruction: no external verifier bound. Actor binding: observed calls unsigned.
 Receipt fidelity: HOLD persisted as ok:true on the invocation-telemetry surface. Sink agreement:
 one event omitted from organ counters. Unmeasured is not pass. Sources:
@@ -363,7 +368,7 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T07:36:54Z`): kernel **degraded** · floors **12 pass · 0 failing · 1 unmeasured (of 13)** · vault999 stale · release `arifos-3854330` · drift `DRIFT` · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T07:43:09Z`): kernel **degraded** · floors **12 counted pass (8 labelled PASS by their producer; 4 judged from a measured value: F1, F3, F4, F9) · 0 failing · 1 unmeasured (F6) (of 13)** · vault999 stale · release `arifos-3854330` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
 >
 > **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
 >

@@ -99,6 +99,38 @@ def build_state(health: dict | None) -> dict:
     return {"generated_at": now, "self_measurement": self_m, "independent_audit": AUDIT_SNAPSHOT}
 
 
+def split_pass(s: dict) -> tuple[int, list[str]]:
+    """Return (producer_labelled_pass, [floors counted as pass from a measured value only]).
+
+    The kernel's `floors_pass` counts every floor that is neither failing nor unmeasured. A floor
+    whose provenance reads `...:PASS:...` was labelled PASS by its producer; the rest were judged
+    from a measured value against a threshold (for example F1 quotient, F3 coherence). Both are
+    counted by the kernel; this keeps them from being read as one thing (MEASURED != PASS).
+    """
+    prov = s.get("floors_provenance") or {}
+    bad = set(s.get("floors_failing") or []) | set(s.get("floors_unmeasured") or [])
+    labelled, measured_only = 0, []
+    for floor in sorted(prov, key=lambda f: int(f[1:]) if f[1:].isdigit() else 99):
+        if floor in bad:
+            continue
+        if ":PASS:" in str(prov[floor]):
+            labelled += 1
+        else:
+            measured_only.append(floor)
+    return labelled, measured_only
+
+
+def floors_phrase(s: dict) -> str:
+    labelled, measured_only = split_pass(s)
+    unm = s.get("floors_unmeasured") or []
+    return (
+        f"{s['floors_pass']} counted pass ({labelled} labelled PASS by their producer"
+        f"{f'; {len(measured_only)} judged from a measured value: ' + ', '.join(measured_only) if measured_only else ''})"
+        f" · {len(s.get('floors_failing') or [])} failing · {len(unm)} unmeasured"
+        f"{f' ({', '.join(unm)})' if unm else ''} (of {s['floors_target']})"
+    )
+
+
 def badge(label: str, message: str, color: str) -> dict:
     return {"schemaVersion": 1, "label": label, "message": message, "color": color}
 
@@ -116,8 +148,8 @@ def build_badges(state: dict) -> dict[str, dict]:
         kernel_msg, kernel_color = "probe down", "critical"
     else:
         floors_msg = (
-            f"self {s['floors_pass']} pass/{len(s['floors_failing'] or [])} fail/"
-            f"{len(s['floors_unmeasured'] or [])} unmeasured of {s['floors_target']}"
+            f"self {s['floors_pass']} counted pass ({split_pass(s)[0]} labelled)/"
+            f"{len(s['floors_failing'] or [])} fail/{len(s['floors_unmeasured'] or [])} unmeasured of {s['floors_target']}"
             f" · audit {a['floors_pass']} pass/{len(a['floors_fail'])} fail/"
             f"{_audit_unmeasured} unmeasured (raw {a['floors_unmeasured']}) @{a['date']}"
         )
@@ -149,8 +181,7 @@ def render_block(state: dict) -> str:
     else:
         self_line = (
             f"**Runtime self-measurement** (`{s['probe']}`): kernel **{s['status']}** · "
-            f"floors **{s['floors_pass']} pass · {len(s['floors_failing'] or [])} failing · "
-            f"{len(s['floors_unmeasured'] or [])} unmeasured (of {s['floors_target']})**"
+            f"floors **{floors_phrase(s)}**"
             f"{f' · failing: {", ".join(s["floors_failing"])}' if s['floors_failing'] else ''} · "
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
             f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"
