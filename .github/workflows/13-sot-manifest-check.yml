@@ -96,6 +96,9 @@ jobs:
           # The stamp may lag HEAD by design (see above). What it may not do is say "aligned"
           # while built_commit differs from source_commit, or name a built_commit that is not
           # an ancestor of HEAD without labelling the divergence.
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            echo "❌ shallow clone: ancestry cannot be judged from partial history"; exit 1
+          fi
           BUILT=$(grep -m1 '^built_commit:' README.md | awk '{print $2}' | cut -c1-7)
           SOURCE=$(grep -m1 '^source_commit:' README.md | awk '{print $2}' | cut -c1-7)
           STATUS=$(grep -m1 '^deployment_drift_status:' README.md | cut -d: -f2- | sed 's/^ *//')

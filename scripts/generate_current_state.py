@@ -136,9 +136,12 @@ def floors_phrase(s: dict) -> str:
 # Sources are the producer code on arifOS main/branch forge/f6-apex-conformance-20261213
 # (arifosmcp/runtime/floor_producers.py, windowed_ds.py) and /health?detail=full.
 FLOOR_LIMITS = {
-    "F4": "If the outcome window has no variance the value is 0.0 and is flagged degenerate_window (windowed_ds.py); that reads as measured-zero, not as clear.",
+    "F1": "Quotient is judged against the 0.5 floor in fq_policy.yaml; the provenance also carries a constellation field that can read PARTIAL_WIRING while F1 passes.",
+    "F3": "The coherence score passes at or above PASS_THRESHOLD 0.5 (floor_producers.py); it is a score of the witness legs, not a check of any single claim.",
+    "F4": "A measured change-in-entropy of 0 is normalised to 0.80 and so passes (calibrated rule, rest_routes.py), including when the window has no variance, which windowed_ds.py flags as degenerate_window.",
     "F6": "Machine meters are read-only assurance. The kernel's own note: a pass on a meter does not show that people are treated well (/health?detail=full, measurement_basis.f6_maruah).",
     "F8": "The scoped G values share one baseline (baseline_shared: true in /health?detail=full).",
+    "F9": "Passes when the shadow audit reports no shadow rules and consistent counts; its scope in the provenance is authority_topology.",
     "F11": "Checks actor presence and parent link only (verification_scope in floor_producers.py).",
     "F13": "Checks seal-chain markers only (authority_scope in floor_producers.py).",
 }

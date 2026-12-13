@@ -560,6 +560,13 @@ jobs:
             tests/test_psi_shadow.py \
             -q --tb=no --no-header 2>&1 | tail -5
 
+      - name: Generated-state wording (golden test, gating)
+        run: |
+          cd "$WORKDIR"
+          # Separate step on purpose: the step above pipes pytest into `tail`, so its exit status
+          # is tail's. This one keeps pytest's own exit status.
+          uv run python3 -m pytest tests/test_generate_current_state_golden.py -q --no-header
+
   # ─────────────────────────────────────────────────────────────
   # JOB 8: Secrets scan gate (blocks on leak)
   # ─────────────────────────────────────────────────────────────

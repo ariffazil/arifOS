@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-13T07:46:30Z",
+  "generated_at": "2026-12-13T07:49:21Z",
   "self_measurement": {
     "status": "degraded",
-    "probe": "http://127.0.0.1:8088/health @2026-12-13T07:46:30Z",
+    "probe": "http://127.0.0.1:8088/health @2026-12-13T07:49:21Z",
     "floors_pass": 12,
     "floors_target": 13,
     "floors_failing": [],
