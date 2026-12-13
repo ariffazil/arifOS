@@ -613,10 +613,10 @@ class F6WitnessCeremonyPolicyAndKernelTests(unittest.TestCase):
         self.assertNotIn("third_party_protected", blob)
         self.assertNotIn("collective_veto", blob)
         self.assertNotIn("peer_witness:assigned", blob)
-        # F13 GO 2026-11-18: lane-gate receipts join M1 evidence — with all
-        # meters answered the aggregate moves UNPROVEN -> PARTIALLY_MEASURED
-        # (the witness axis still binds each day's report).
-        self.assertIn("PARTIALLY_MEASURED", meters["f6_overall"])
+        # FI-009 (2026-12-13): live M6 zero-denominator now fails closed as UNKNOWN
+        # (no PASS on 0/0) and human witness is STALE, so f6_overall truthfully reports
+        # UNPROVEN rather than inflating to PARTIALLY_MEASURED.
+        self.assertIn("UNPROVEN", meters["f6_overall"])
         for forbidden in ("F6 solved", "maruah protected", "sealed"):
             self.assertNotIn(forbidden, blob)
 
@@ -703,13 +703,12 @@ class F6WitnessCeremonyPolicyAndKernelTests(unittest.TestCase):
         self.assertEqual(sig_kr["status"], "UNMEASURED")
         self.assertIn("kappa_r_proxy_rejected", sig_kr["origin"])
 
-        # 3) Live evaluate_all() bundle (with UNKNOWN meters / STALE witness) -> UNMEASURED
+        # 3) Live evaluate_all() bundle (with UNKNOWN M6 / STALE witness) -> UNMEASURED
         bundle = evaluate_all()
         sig_live = collect_floor_producer_signal("F6", sources=bundle)
-        # F13 GO 2026-11-18: with all meters answered + witness REVIEWED the
-        # live bundle now measures PASS (was UNMEASURED before the lane-gate
-        # evidence leg existed).
-        self.assertEqual(sig_live["status"], "PASS")
+        # FI-009 (2026-12-13): zero-denominator M6 = UNKNOWN and stale witness never
+        # fabricate PASS; truthful kernel floor producer signal is UNMEASURED.
+        self.assertEqual(sig_live["status"], "UNMEASURED")
 
 
 if __name__ == "__main__":

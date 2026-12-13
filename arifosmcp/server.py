@@ -4253,6 +4253,162 @@ if app:
 
     app.add_route("/kernel/arif_verify", kernel_arif_verify, methods=["POST"])
 
+    # ── POST /kernel/f6/binding/verify — Authenticated execution-time gate ──
+    async def kernel_f6_binding_verify(request: Request) -> JSONResponse:
+        """POST /kernel/f6/binding/verify — authenticated execution-time F6 check."""
+        import hashlib as _hashlib
+        import hmac as _hmac
+        import json as _json
+        import time as _time
+        from starlette.responses import JSONResponse
+        from arifosmcp.runtime.act_token import verify_act as _verify_act
+        from arifosmcp.runtime.f6.authority_binding import (
+            ActionRequest,
+            BindingStore,
+            BindingVerdict,
+            check_binding,
+            resolve_binding_db_path,
+        )
+        from arifosmcp.runtime.f6.consent_scope import resolve_consent_ledger_path
+        from arifosmcp.runtime.f6.execution_boundary import (
+            _manifest_or_binding_state_guard,
+        )
+        from arifosmcp.runtime.request_trust import get_request_trust
+
+        def _err_resp(status: int, decision: str, code: str, bid: str | None = None) -> JSONResponse:
+            return JSONResponse(
+                {
+                    "valid": False,
+                    "decision": decision,
+                    "reason_code": code,
+                    "binding_id": bid,
+                    "checked_at_execution_time": True,
+                },
+                status_code=status,
+            )
+
+        # 1. Local loopback only (reject Cloudflare/Caddy proxied traffic)
+        if get_request_trust() != "LOCAL_LOOPBACK":
+            return _err_resp(403, BindingVerdict.REJECT_BYPASS, "EXTERNAL_PROXY_FORBIDDEN")
+
+        raw_bytes = await request.body()
+        raw_text = raw_bytes.decode("utf-8", errors="replace")
+
+        # 2. Authenticate caller before any DB lookup or state mutation
+        auth_header = request.headers.get("authorization") or ""
+        ts_header = (request.headers.get("x-arifos-binding-timestamp") or "").strip()
+        sig_header = (request.headers.get("x-arifos-binding-signature") or "").strip().lower()
+        act_claims: dict[str, Any] | None = None
+        hmac_ok = False
+
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+            act_claims = _verify_act(token)
+        elif ts_header and sig_header:
+            secret = (os.environ.get("ARIFOS_SESSION_SECRET") or "").strip()
+            if secret:
+                try:
+                    ts_val = float(ts_header)
+                    if abs(_time.time() - ts_val) <= 60.0:
+                        expected_sig = _hmac.new(
+                            secret.encode("utf-8"),
+                            f"{ts_header}.{raw_text}".encode("utf-8"),
+                            _hashlib.sha256,
+                        ).hexdigest()
+                        hmac_ok = len(sig_header) == 64 and _hmac.compare_digest(expected_sig, sig_header)
+                except (ValueError, TypeError):
+                    hmac_ok = False
+
+        if act_claims is None and not hmac_ok:
+            return _err_resp(401, BindingVerdict.REJECT_BYPASS, "UNAUTHENTICATED_CALLER")
+
+        # 3. Parse JSON body cleanly
+        try:
+            body = _json.loads(raw_text)
+        except Exception:
+            return _err_resp(400, BindingVerdict.UNKNOWN, "INVALID_JSON")
+
+        if not isinstance(body, dict):
+            return _err_resp(403, BindingVerdict.REJECT_BYPASS, "INVALID_BODY")
+
+        binding_id = str(body.get("binding_id") or body.get("f6_binding_id") or "").strip()
+        seal_verdict_id = str(body.get("seal_verdict_id") or "").strip() or None
+        actor_id = str(body.get("actor_id") or "").strip()
+        action = str(body.get("action") or "").strip()
+        resource = str(body.get("resource") or "").strip()
+
+        if not binding_id and not seal_verdict_id:
+            return _err_resp(403, BindingVerdict.REJECT_BYPASS, "MISSING_BINDING_ID")
+        if not actor_id or not action or not resource:
+            return _err_resp(403, BindingVerdict.REJECT_BYPASS, "MISSING_ACTION_CORRESPONDENCE", binding_id or None)
+
+        if act_claims is not None:
+            claim_actor = str(act_claims.get("actor") or "").strip().lower()
+            claim_auth = str(act_claims.get("auth") or "").strip().upper()
+            service_trusted = claim_actor in ("arif", "a-forge") and claim_auth in ("FULL", "SOVEREIGN")
+            if not service_trusted and _verify_act(auth_header[7:].strip(), expected_actor=actor_id) is None:
+                return _err_resp(403, BindingVerdict.REJECT_DELEGATION, "ACTOR_TOKEN_MISMATCH", binding_id or None)
+
+        # 4. Always resolve server-side DB & consent paths (never caller-supplied paths)
+        try:
+            store = BindingStore(resolve_binding_db_path())
+            stored = store.get(binding_id) if binding_id else None
+            if stored is None and seal_verdict_id:
+                stored = store.get_by_seal_verdict_id(seal_verdict_id)
+        except Exception:
+            return _err_resp(403, BindingVerdict.UNKNOWN, "BINDING_STORE_UNAVAILABLE", binding_id or None)
+
+        if stored is None:
+            return _err_resp(403, BindingVerdict.UNKNOWN, "BINDING_NOT_FOUND", binding_id or None)
+
+        raw_manifest = body.get("manifest")
+        if isinstance(raw_manifest, dict):
+            from arifosmcp.runtime.f6.execution_boundary import canonical_json as _canon_json
+
+            manifest_str = _canon_json(raw_manifest)
+        else:
+            manifest_str = str(raw_manifest or "")
+
+        approved_action_hash = (
+            str(body.get("approved_action_hash") or "").strip() or None
+        )
+        guard = None
+        if raw_manifest is not None or approved_action_hash or stored.approved_action_hash:
+            guard = _manifest_or_binding_state_guard(
+                manifest_str,
+                approved_action_hash,
+                seal_verdict_id=seal_verdict_id,
+            )
+
+        req = ActionRequest(
+            binding_id=stored.binding_id,
+            actor_id=actor_id,
+            action=action,
+            resource=resource,
+            params=dict(body.get("params") or {}),
+            scope=(str(body["scope"]) if body.get("scope") is not None else None),
+        )
+        verdict = check_binding(
+            req,
+            store,
+            state_guard=guard,
+            consent_ledger_path=resolve_consent_ledger_path(),
+            consume_nonce=bool(body.get("consume_nonce", True)),
+            require_consent=bool(body.get("require_consent", False)),
+        )
+        decision = str(verdict.get("decision") or BindingVerdict.UNKNOWN)
+        ok = decision == BindingVerdict.ALLOW
+        payload = {
+            "valid": ok,
+            "decision": decision,
+            "reason_code": "ALLOW" if ok else decision,
+            "binding_id": stored.binding_id,
+            "checked_at_execution_time": True,
+        }
+        return JSONResponse(payload, status_code=200 if ok else 403)
+
+    app.add_route("/kernel/f6/binding/verify", kernel_f6_binding_verify, methods=["POST"])
+
     # Register REST routes from rest_routes.py — /000, /999, /constitution, etc.
     try:
         from arifosmcp.runtime.rest_routes import register_rest_routes
