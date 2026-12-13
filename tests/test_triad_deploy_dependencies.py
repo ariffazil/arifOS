@@ -86,3 +86,11 @@ def test_derive_refuses_candidate_below_installed_version():
         dbv.derive("0000000", "2026-12-13", minimum_version="1!2026.12.13+gfffffff")
 
     assert dbv.derive("44b4dc3", "2026-12-13", minimum_version=OLD) == "1!2026.12.13+g44b4dc3"
+
+
+def test_deploy_provisions_cron_payload_before_dependency_gate():
+    text = (ROOT / "scripts" / "deploy-release.sh").read_text()
+    assert "CRON_SCRIPT_DIR=/opt/arifos/app/scripts" in text
+    assert 'install -m 0644 "$WORK_DIR/scripts/$cron_script" "$CRON_SCRIPT_DIR/$cron_script"' in text
+    assert 'for cron_script in emit_observatory_honest.py publish_federation_edges.py; do' in text
+    assert text.index("CRON_SCRIPT_DIR=/opt/arifos/app/scripts") < text.index("Step 8b")

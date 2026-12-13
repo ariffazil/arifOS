@@ -532,6 +532,17 @@ echo "$GIT_COMMIT" >"$STAMP_FILE"
 # all three flows). STRICT — a failed write must fail the deploy loudly.
 printf "%s\n" "$GIT_COMMIT" >/opt/arifos/app/.git_commit
 
+# Provision the exact scripts the observatory crontab executes. Versioning them
+# only detects the defect; the cron paths must exist after every deploy.
+CRON_SCRIPT_DIR=/opt/arifos/app/scripts
+mkdir -p "$CRON_SCRIPT_DIR"
+for cron_script in emit_observatory_honest.py publish_federation_edges.py; do
+  if [[ ! -f "$WORK_DIR/scripts/$cron_script" ]]; then
+    die "missing cron payload in release archive: $WORK_DIR/scripts/$cron_script"
+  fi
+  install -m 0644 "$WORK_DIR/scripts/$cron_script" "$CRON_SCRIPT_DIR/$cron_script"
+done
+
 # ── Deploy receipt (F2 2026-10-21, 333-AGI): the kernel's /health top-level
 # deployed_commit reads /opt/arifos/current/receipts/latest.json. This script
 # never wrote it, so the field served a stale SHA from an older pipeline while
