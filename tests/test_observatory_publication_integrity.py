@@ -29,6 +29,20 @@ def test_missing_or_inconsistent_release_identity_is_not_live():
     )
     assert inconsistent["status"] == "DRIFT_PROJECTED"
 
+    healthy_missing_heads = module.build_release_projection(
+        {
+            "software_release": {
+                "source_commit": "aaaaaaa",
+                "built_commit": "aaaaaaa",
+                "deployed_commit": "aaaaaaa",
+                "drift": False,
+            }
+        },
+        {},
+        generated_at="fixture",
+    )
+    assert healthy_missing_heads["status"] == "UNKNOWN_PROJECTED"
+
 
 def test_invalid_payload_aborts_before_any_file_changes(tmp_path):
     first = tmp_path / "first.json"
@@ -148,3 +162,28 @@ def test_build_public_state_rolls_back_partial_write(tmp_path, monkeypatch):
     assert json.loads(first.read_text()) == {"old": True}
     assert json.loads(second.read_text()) == {"old": True}
     assert json.loads(third.read_text()) == {"old": True}
+
+
+def test_main_health_failure_leaves_every_publication_untouched(tmp_path, monkeypatch):
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_text(json.dumps({"federation_edges": {"edges": []}}))
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    release = tmp_path / "release.json"
+    for path in (first, second):
+        path.write_text(json.dumps({"schema_version": "arifos.public-state.v1", "old": True}))
+    release.write_text(json.dumps({"old": True}))
+    monkeypatch.setattr(module, "SNAPSHOT", snapshot)
+    monkeypatch.setattr(module, "TARGETS", (first, second))
+    monkeypatch.setattr(module, "RELEASE_JSON", release)
+
+    def fail_health():
+        raise OSError("simulated health outage")
+
+    monkeypatch.setattr(module, "_live_health", fail_health)
+    with pytest.raises(OSError, match="simulated health outage"):
+        module.main()
+
+    assert json.loads(first.read_text()) == {"schema_version": "arifos.public-state.v1", "old": True}
+    assert json.loads(second.read_text()) == {"schema_version": "arifos.public-state.v1", "old": True}
+    assert json.loads(release.read_text()) == {"old": True}

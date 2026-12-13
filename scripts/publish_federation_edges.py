@@ -73,10 +73,18 @@ def build_release_projection(
     built = release.get("built_commit")
     deployed = release.get("deployed_commit")
     drift = release.get("drift")
+    required_heads = (
+        "arif_fazil_origin_main",
+        "wealth_live_commit",
+        "aaa_live_commit",
+        "chron_head_commit",
+    )
     if not source or not built or not deployed or not isinstance(drift, bool):
         status = "UNKNOWN_PROJECTED"
     elif drift or len({source, built, deployed}) != 1:
         status = "DRIFT_PROJECTED"
+    elif any(not heads.get(key) or heads.get(key) == "UNKNOWN" for key in required_heads):
+        status = "UNKNOWN_PROJECTED"
     else:
         status = "LIVE_PROJECTED"
     return {
