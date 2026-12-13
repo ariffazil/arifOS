@@ -97,13 +97,17 @@ def measure_windowed_ds(window: int | None = None, use_cache: bool = True) -> di
         if h_next is None or h_prev is None:
             _cache = {"ts": now, "value": None}
             return None
+        h_next_r = round(h_next, 6)
+        h_prev_r = round(h_prev, 6)
+        degenerate = h_next_r == 0.0 and h_prev_r == 0.0
         result = {
             "value": (lambda v: 0.0 if v == 0 else v)(round(h_next - h_prev, 6)),  # normalize -0.0
             "instrument": "windowed-outcome-shannon.v1",
             "store": "public.arifosmcp_tool_calls",
             "window": window,
-            "h_next_bits": round(h_next, 6),
-            "h_prev_bits": round(h_prev, 6),
+            "h_next_bits": h_next_r,
+            "h_prev_bits": h_prev_r,
+            "degenerate_window": degenerate,
             "classes_next": dict(Counter(next_classes)),
             "classes_prev": dict(Counter(prev_classes)),
             "n_rows": len(rows),
@@ -113,6 +117,11 @@ def measure_windowed_ds(window: int | None = None, use_cache: bool = True) -> di
                 "H(rows[:100]) - H(rows[100:200])"
             ),
         }
+        if degenerate:
+            result["zero_variance_note"] = (
+                "degenerate zero-variance window (h_prev=h_next=0.0); "
+                "dS=0.0 does not prove information gain"
+            )
         _cache = {"ts": now, "value": result}
         return result
     except Exception:

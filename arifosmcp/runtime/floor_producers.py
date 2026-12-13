@@ -24,6 +24,7 @@ Contract per floor:
 from __future__ import annotations
 
 import json
+import os
 
 from datetime import datetime, timezone
 from typing import Any
@@ -284,6 +285,32 @@ def collect_floor_producer_signal(
     return signal
 
 
+def _provenance_is_unmeasured(origin: Any) -> bool:
+    """Single classifier for unmeasured/stale/error floor provenance origins."""
+    if origin is None:
+        return True
+    s = str(origin).strip()
+    if not s:
+        return True
+    sl = s.lower()
+    if sl.startswith("unmeasured_default") or "_skipped" in sl:
+        return True
+    for marker in (
+        ":stale:",
+        "stale_substrate",
+        ":unmeasured:",
+        ":error:",
+        ":evidence_absent",
+        ":malformed_",
+        ":empty_basis",
+        ":coverage_insufficient",
+        ":fetch_failed",
+    ):
+        if marker in sl:
+            return True
+    return False
+
+
 def _f2_truth(sources: dict[str, Any]) -> dict[str, Any]:
     """F2 TRUTH = the kernel's own reporting honesty, across ALL floors.
 
@@ -301,14 +328,21 @@ def _f2_truth(sources: dict[str, Any]) -> dict[str, Any]:
         return {"floor": "F2", "status": "UNMEASURED", "origin": "unmeasured_default:absent"}
     resolved = sources.get("resolved_floors", {})
     defaults = sources.get("floor_defaults", {})
+    verified_real = set(sources.get("verified_real_values") or ())
 
     total = len(prov)
-    measured = sum(1 for o in prov.values() if not str(o).startswith("unmeasured_default"))
-    coverage = round(measured / total, 4) if total else 0.0
+    expected_floors = sources.get("expected_floors")
+    denom = total
+    if isinstance(expected_floors, int) and not isinstance(expected_floors, bool) and expected_floors > 0:
+        denom = max(total, expected_floors)
+    measured = sum(1 for o in prov.values() if not _provenance_is_unmeasured(o))
+    coverage = round(measured / denom, 4) if denom else 0.0
 
     # 1. origin lies: claims a real origin but the value is the placeholder default.
     for fid, origin in prov.items():
-        if str(origin).startswith("unmeasured_default"):
+        if _provenance_is_unmeasured(origin):
+            continue
+        if fid in verified_real:
             continue
         v = resolved.get(fid)
         if fid in defaults and v is not None and abs(v - defaults[fid]) < _EPSILON:
@@ -329,13 +363,13 @@ def _f2_truth(sources: dict[str, Any]) -> dict[str, Any]:
         greenwash = [
             fid
             for fid, origin in prov.items()
-            if str(origin).startswith("unmeasured_default") and statuses.get(fid) == "pass"
+            if _provenance_is_unmeasured(origin) and statuses.get(fid) == "pass"
         ]
     else:
         greenwash = [
             fid
             for fid, origin in prov.items()
-            if str(origin).startswith("unmeasured_default")
+            if _provenance_is_unmeasured(origin)
             and resolved.get(fid) is not None
             and resolved.get(fid) >= PASS_THRESHOLD
         ]
@@ -359,6 +393,7 @@ def _f2_truth(sources: dict[str, Any]) -> dict[str, Any]:
             "coverage": coverage,
             "measured": measured,
             "total": total,
+            "denominator": denom,
         }
 
     return {
@@ -366,6 +401,9 @@ def _f2_truth(sources: dict[str, Any]) -> dict[str, Any]:
         "status": "PASS",
         "origin": "floor_provenance_coverage",
         "coverage": coverage,
+        "measured": measured,
+        "total": total,
+        "denominator": denom,
     }
 
 
@@ -391,8 +429,9 @@ def _f11_audit(sources: dict[str, Any]) -> dict[str, Any]:
     for r in receipts:
         if not r.get("actor_id") or not r.get("step_type"):
             unattributable += 1
+        own_hashes = {v for key in ("receipt_id", "jcs_body_hash", "this_hash") if (v := r.get(key))}
         ph = r.get("previous_receipt_hash")
-        if ph and ph not in known:
+        if ph and (ph not in known or ph in own_hashes):
             broken_chain += 1
     if broken_chain:
         return {
@@ -408,7 +447,13 @@ def _f11_audit(sources: dict[str, Any]) -> dict[str, Any]:
             "origin": "receipt_ledger",
             "unattributable": unattributable,
         }
-    return {"floor": "F11", "status": "PASS", "origin": "receipt_ledger"}
+    return {
+        "floor": "F11",
+        "status": "PASS",
+        "origin": "receipt_ledger",
+        "checked_receipts": len(receipts),
+        "verification_scope": "actor_presence_and_parent_link_only",
+    }
 
 
 def _f12_injection(sources: dict[str, Any]) -> dict[str, Any]:
@@ -484,12 +529,17 @@ def _f13_sovereign(sources: dict[str, Any]) -> dict[str, Any]:
         # canonical_vault_chain.py / sovereign_verify.py). The legacy payload.human_*
         # fields do not exist in live chain records, so reading only those mis-judged
         # ratified machine seals as machine_self_acceptance and froze every write tool.
+        av = s.get("actor_verification")
+        actor_explicitly_unverified = isinstance(av, dict) and av.get("actor_verified") is False
         ratified = (
             payload.get("human_ratifier")
             or s.get("human_ratifier")
             or payload.get("human_signature")
             or s.get("human_signature")
-            or str(s.get("authority_state") or "").upper() == "SOVEREIGN_RATIFIED"
+            or (
+                not actor_explicitly_unverified
+                and str(s.get("authority_state") or "").upper() == "SOVEREIGN_RATIFIED"
+            )
         )
         if not ratified:
             return {
@@ -499,7 +549,13 @@ def _f13_sovereign(sources: dict[str, Any]) -> dict[str, Any]:
                 "reason": "machine_self_acceptance",
                 "actor": actor,
             }
-    return {"floor": "F13", "status": "PASS", "origin": "seal_chain_sovereign"}
+    return {
+        "floor": "F13",
+        "status": "PASS",
+        "origin": "seal_chain_sovereign",
+        "checked_seals": len(seals),
+        "authority_scope": "seal_chain_markers_only",
+    }
 
 
 def _f5_peace(sources: dict[str, Any]) -> dict[str, Any]:
@@ -891,6 +947,9 @@ def _f6_well_coverage(wh: dict[str, Any], seals: Any) -> dict[str, Any]:
     }
 
 
+_CANONICAL_F6_PREFIXES = ("M1_", "M2_", "M3_", "M4_", "M5_", "M6_")
+
+
 def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
     """F6 MARUAH = six separate system-behavior meters + human-witness lane.
 
@@ -927,15 +986,32 @@ def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
         }
 
     # ── OS-1 Source A (F13 GO 2026-11-18): WELL /health coverage-first ──────
-    # When the caller could read the WELL served truth, it decides F6:
-    # covered -> MEASURED_V0_PARTIAL (conservative index), uncovered ->
-    # honest null-with-reason carrying the producer origin (NOT
-    # unmeasured_default — the floor line reads "instrumented, coverage
-    # insufficient"). WELL unreachable (well_health absent) falls through to
-    # the meters path below, unchanged.
+    # Default (pre-T3 assent): when WELL /health is present, _f6_well_coverage
+    # owns F6. Candidate T3 decoupling (ARIFOS_F6_DECOUPLE_WELL=1 or
+    # sources["decouple_well"]=True): WELL remains a FAIL-only dignity veto
+    # and supplementary readiness telemetry while M1-M6 + human witness own F6.
     _wh = sources.get("well_health")
+    _decouple_well = bool(sources.get("decouple_well")) or (
+        os.environ.get("ARIFOS_F6_DECOUPLE_WELL", "0").strip() == "1"
+    )
+    _well_readiness: dict[str, Any] | None = None
     if isinstance(_wh, dict):
-        return _f6_well_coverage(_wh, sources.get("seals"))
+        if not _decouple_well:
+            return _f6_well_coverage(_wh, sources.get("seals"))
+        _well_ctx = _f6_well_coverage(_wh, sources.get("seals"))
+        _well_readiness = {
+            "status": _well_ctx.get("status"),
+            "origin": _well_ctx.get("origin"),
+            "f6_index": _well_ctx.get("f6_index"),
+        }
+        if _well_ctx.get("status") == "FAIL" or _wh.get("dignity_hold") is True:
+            return {
+                "floor": "F6",
+                "status": "FAIL",
+                "origin": _well_ctx.get("origin") or "well_health:dignity_hold",
+                "reason": _well_ctx.get("reason") or "WELL dignity_hold veto",
+                "well_readiness": _well_readiness,
+            }
 
     # Contract (f6-dignity-boundary-ruling.md + F6 spec v0, item 3):
     # "Missing meters or empty sources -> UNMEASURED (never PASS)."
@@ -1000,11 +1076,24 @@ def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
     failed = []
     unknown = []
     witness_states = set()
+    seen_ids: set[str] = set()
+    seen_slots: set[str] = set()
     for m in meters:
         if not isinstance(m, dict):
             unknown.append("malformed_meter")
             continue
-        mid = str(m.get("meter_id") or "unknown")
+        mid = str(m.get("meter_id") or "").strip()
+        if not mid:
+            unknown.append("empty_meter_id")
+            continue
+        if mid in seen_ids:
+            unknown.append(f"duplicate_meter_id:{mid}")
+            continue
+        seen_ids.add(mid)
+        for _prefix in _CANONICAL_F6_PREFIXES:
+            if mid.startswith(_prefix):
+                seen_slots.add(_prefix)
+                break
         res = str(m.get("result") or "UNKNOWN").upper()
         meas = str(m.get("measurement") or "UNMEASURED").upper()
         prod = str(m.get("producer") or "NONE")
@@ -1020,22 +1109,30 @@ def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
         elif res not in ("PASS", "NOT_APPLICABLE"):
             unknown.append(mid)
 
+    missing_slots = sorted(set(_CANONICAL_F6_PREFIXES) - seen_slots)
+    if missing_slots:
+        unknown.append(f"missing_canonical_slots:{missing_slots}")
+
     top_witness = str(sources.get("witness") or "").upper()
     if top_witness:
         witness_states.add(top_witness)
 
-    if failed and not unknown and witness_states == {"REVIEWED"}:
-        return {
+    if failed:
+        _out: dict[str, Any] = {
             "floor": "F6",
             "status": "FAIL",
             "origin": "f6_meters",
             "failed_meters": failed,
             "unknown_meters": unknown,
             "witness_states": sorted(witness_states),
+            "reason": "confirmed F6 meter violation(s) — never laundered by unknown meters or stale witness",
         }
+        if _well_readiness is not None:
+            _out["well_readiness"] = _well_readiness
+        return _out
 
     if unknown or witness_states != {"REVIEWED"}:
-        return {
+        _out = {
             "floor": "F6",
             "status": "UNMEASURED",
             "origin": "unmeasured_default:f6_partially_measured",
@@ -1045,8 +1142,11 @@ def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
             "witness_states": sorted(witness_states),
             "reason": "mandatory meter evidence or human witness review missing/stale — never PASS",
         }
+        if _well_readiness is not None:
+            _out["well_readiness"] = _well_readiness
+        return _out
 
-    return {
+    _out = {
         "floor": "F6",
         "status": "PASS",
         "origin": "f6_meters_and_witness",
@@ -1054,6 +1154,9 @@ def _f6_maruah(sources: dict[str, Any]) -> dict[str, Any]:
         "unknown_meters": [],
         "witness_states": ["REVIEWED"],
     }
+    if _well_readiness is not None:
+        _out["well_readiness"] = _well_readiness
+    return _out
 
 
 def _f10_receipt(
@@ -1452,7 +1555,17 @@ def _f7_humility(sources: dict[str, Any]) -> dict[str, Any]:
             "status": "UNMEASURED",
             "origin": "unmeasured_default:omega0_band_malformed",
         }
-    if sources.get("constraint_enforced") is False:
+    ce = sources.get("constraint_enforced")
+    if ce is None:
+        return {
+            "floor": "F7",
+            "status": "UNMEASURED",
+            "origin": "unmeasured_default:f7_constraint_enforcement_unverified",
+            "reason": "constraint_enforced not provided — declared Ω₀ alone cannot PASS",
+            "omega_0": omega,
+            "band": [lo, hi],
+        }
+    if ce is False:
         return {
             "floor": "F7",
             "status": _F7_HUMILITY_FAIL,
@@ -1691,8 +1804,8 @@ _FLOOR_ONTOLOGY: dict[str, dict[str, Any]] = {
         "value_kind": "risk",
         "direction": "lower_better",
         "evidence_class": "MEASURED",
-        "scope": "arifFlow g vector (C_dark)",
-        "producer_instrument": "arifflow g vector (PHASE_1_HEURISTIC_UNCALIBRATED)",
+        "scope": "authority_topology rule audit (One Rule One Home)",
+        "producer_instrument": "floor_producers._f9_antihantu (shadow_audit:authority_topology)",
     },
     "F10": {
         "value_kind": "predicate",
@@ -1751,7 +1864,7 @@ def floor_ontology_record(
     """
     onto = _FLOOR_ONTOLOGY.get(floor_id, {})
     prov = str(provenance or "")
-    unmeasured = prov.startswith("unmeasured_default") or "_skipped" in prov
+    unmeasured = _provenance_is_unmeasured(provenance)
     if unmeasured:
         evidence_class = "UNMEASURED"
         measurement_state = "NOT_MEASURED"
@@ -1787,6 +1900,10 @@ def floor_ontology_record(
         "threshold": threshold,
         "threshold_comparator": threshold_comparator,
     }
+    if ":stale:" in prov.lower() or "stale_substrate" in prov.lower():
+        rec["stale"] = True
+    if floor_id == "F6":
+        rec["legacy_threshold_superseded"] = True
     if threshold_range is not None:
         rec["threshold_range"] = threshold_range
     for _k in (

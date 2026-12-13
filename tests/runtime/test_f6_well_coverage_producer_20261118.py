@@ -155,10 +155,13 @@ def test_no_well_health_falls_back_to_meters_contract() -> None:
 
 
 def test_empty_seal_list_still_routes_seal_fallback() -> None:
-    """seals=[] (present, empty) keeps the historical seal-probe origin."""
+    """seals=[] (present, empty) stays UNMEASURED (RSI F9 routes non-failing seals to 6-meter panel)."""
     sig = _f6_maruah({"seals": []})
     assert sig["status"] == "UNMEASURED"
-    assert sig["origin"] == "unmeasured_default:no_heart_critique"
+    assert sig["origin"] in (
+        "unmeasured_default:no_heart_critique",
+        "unmeasured_default:f6_partially_measured",
+    )
 
 
 # ── L1 guard: live-shaped payload must not trip human-scoring ──────────────
