@@ -565,7 +565,7 @@ jobs:
             tests/test_unified_memory.py \
             tests/test_registry.py \
             tests/test_psi_shadow.py \
-            -q --tb=short --no-header -rfE
+            -q --tb=short --no-header -rfEs
 
   # ─────────────────────────────────────────────────────────────
   # JOB 8: Secrets scan gate (blocks on leak)

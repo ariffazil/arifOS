@@ -5,31 +5,43 @@ Run with: python -m pytest tests/ -v
 """
 
 import json
+import os
 import pytest
 from pathlib import Path
 
 REGISTRY_PATH = Path(__file__).parent.parent
 
 
+def _exists(path: Path) -> bool:
+    # Path.exists() re-raises PermissionError (EACCES) on Python 3.12+. On a CI runner the host-only
+    # paths below sit under a directory the runner cannot traverse, which used to abort collection of
+    # the whole run.
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def _resolve_registry_paths() -> tuple[Path, Path, Path, Path, Path]:
-    candidates = [
-        Path("/root/arifOS/registry"),  # NEW: in-repo registry (v3)
-        Path("/root/arifos-model-registry"),  # Legacy separate repo
+    candidates = []
+    if os.environ.get("ARIFOS_REGISTRY_ROOT"):
+        candidates.append(Path(os.environ["ARIFOS_REGISTRY_ROOT"]))  # set by CI and by deploy
+    candidates += [
+        Path("/root/arifOS/registry"),  # in-repo registry (v3), on the host
+        Path("/root/arifos-model-registry"),  # Legacy separate repo, on the host
         REGISTRY_PATH / "archive",
         REGISTRY_PATH / "00_legacy_materials" / "arifOS-upstream" / "archive",
     ]
     for root in candidates:
         models = root / "models"
         souls = root / "provider_souls"
-        if models.exists() and souls.exists():
+        if _exists(models) and _exists(souls):
             return models, souls, root / "runtime_profiles", root / "catalog.json", root / "schemas"
 
-    return (
-        candidates[0] / "models",
-        candidates[0] / "provider_souls",
-        candidates[0] / "runtime_profiles",
-        candidates[0] / "catalog.json",
-        candidates[0] / "schemas",
+    # Nothing to test against: say so as an explicit skip (listed by -rs), not as a collection error.
+    pytest.skip(
+        "model registry not found; tried: " + ", ".join(str(c) for c in candidates),
+        allow_module_level=True,
     )
 
 
