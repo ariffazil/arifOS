@@ -38,6 +38,10 @@ def _resolve_registry_paths() -> tuple[Path, Path, Path, Path, Path]:
         if _exists(models) and _exists(souls):
             return models, souls, root / "runtime_profiles", root / "catalog.json", root / "schemas"
 
+    # Where a registry must exist (deploy, prod verification) set ARIFOS_REQUIRE_REGISTRY=1: absence is a failure.
+    if os.environ.get("ARIFOS_REQUIRE_REGISTRY") == "1":
+        raise RuntimeError("ARIFOS_REQUIRE_REGISTRY=1 but no model registry found; tried: "
+                           + ", ".join(str(c) for c in candidates))
     # Nothing to test against: say so as an explicit skip (listed by -rs), not as a collection error.
     pytest.skip(
         "model registry not found; tried: " + ", ".join(str(c) for c in candidates),

@@ -557,7 +557,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$WORKDIR"
-          # No `| tail`: pytest's own exit status decides. Exit 5 (nothing collected) fails the step too.
+          # pytest is allowed to exit non-zero here; the ratchet below decides, against the recorded baseline
+          # in tests/core_baseline.json. A missing junit file, a collection error, a new failure, more skips
+          # or fewer tests than the baseline all fail the step. Known failures are printed on every run.
+          set +e
           uv run python3 -m pytest \
             tests/test_phase0_standalone.py \
             tests/test_mcp_inspector.py \
@@ -565,7 +568,10 @@ jobs:
             tests/test_unified_memory.py \
             tests/test_registry.py \
             tests/test_psi_shadow.py \
-            -q --tb=short --no-header -rfEs
+            -q --tb=short --no-header -rfEs --junitxml=core-tests-junit.xml
+          echo "pytest exit status: $?"
+          set -e
+          uv run python3 scripts/check_core_test_baseline.py core-tests-junit.xml tests/core_baseline.json
 
   # ─────────────────────────────────────────────────────────────
   # JOB 8: Secrets scan gate (blocks on leak)

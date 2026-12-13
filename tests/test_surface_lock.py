@@ -99,9 +99,20 @@ def test_meta_skills_registered():
 
 
 def test_version_string():
-    """Version must match the current sealed runtime release."""
+    """Version must match the project's single declared release (pyproject), not a pinned old string.
+
+    The previous assertion hard-coded the June 2026 release label, so it failed on every release after
+    it (CI log, run 49088366610). Compared after PEP 440 normalisation, because pyproject says
+    1!2026.12.09 and the package reports 1!2026.12.9.
+    """
+    import tomllib
+    from pathlib import Path
+
+    from packaging.version import Version
+
     from arifosmcp import __version__
 
-    assert __version__ == "2026.06.11-FIQHGEOM", (
-        f"Version drift: expected 2026.06.11-FIQHGEOM, got {__version__}. VOID."
+    declared = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text())["project"]["version"]
+    assert Version(__version__) == Version(declared), (
+        f"Version drift: package says {__version__}, pyproject says {declared}. VOID."
     )
