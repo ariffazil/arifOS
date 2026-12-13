@@ -32,6 +32,9 @@ from typing import Any
 
 from arifosmcp.runtime.memory_store import (
     _PG_URL,
+    _pg_fetch_pending_projections,
+    _pg_mark_projection_synced,
+    _pg_update_qdrant_id,
     execute_reality_veto,
     reality_veto_check,
 )
@@ -132,6 +135,8 @@ class MemoryReconciler:
     ):
         self.pg_url = pg_url or _PG_URL
         self.dry_run = dry_run
+        self._projection_lock = asyncio.Lock()
+        self.last_success_at: str | None = None
 
     async def fetch_active_claims(self, limit: int = 100) -> list[dict[str, Any]]:
         """Fetch active, un-superseded memory claims from PostgreSQL."""
@@ -253,18 +258,192 @@ class MemoryReconciler:
             "execution": exec_res,
         }
 
+    async def reconcile_projections(
+        self,
+        *,
+        limit: int = 50,
+        max_retries: int = 3,
+        backoff_s: float = 0.05,
+    ) -> dict[str, Any]:
+        """Bounded, lock-protected, idempotent canonical PG -> Qdrant projection reconciliation."""
+        if self._projection_lock.locked():
+            return {
+                "status": "SKIPPED_LOCKED",
+                "synced_inserts": 0,
+                "synced_supersessions": 0,
+                "pending_count": 0,
+                "oldest_pending_age_s": 0.0,
+                "failed_count": 0,
+                "degraded": False,
+                "last_success_at": self.last_success_at,
+                "errors": [],
+            }
+
+        async with self._projection_lock:
+            now = datetime.now(UTC)
+            try:
+                pending = await _pg_fetch_pending_projections(limit=max(1, min(limit, 500)))
+            except Exception as exc:
+                logger.warning("Projection fetch failed (degraded): %s", exc)
+                return {
+                    "status": "DEGRADED",
+                    "synced_inserts": 0,
+                    "synced_supersessions": 0,
+                    "pending_count": 0,
+                    "oldest_pending_age_s": 0.0,
+                    "failed_count": 1,
+                    "degraded": True,
+                    "last_success_at": self.last_success_at,
+                    "errors": [str(exc)],
+                }
+
+            oldest_age_s = 0.0
+            for row in pending:
+                ts = row.get("created_at") or row.get("recorded_at")
+                if isinstance(ts, str):
+                    try:
+                        ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                    except ValueError:
+                        ts = None
+                if isinstance(ts, datetime):
+                    dt = ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+                    age = max(0.0, (now - dt).total_seconds())
+                    if age > oldest_age_s:
+                        oldest_age_s = age
+
+            if self.dry_run:
+                return {
+                    "status": "DRY_RUN",
+                    "synced_inserts": 0,
+                    "synced_supersessions": 0,
+                    "pending_count": len(pending),
+                    "oldest_pending_age_s": round(oldest_age_s, 3),
+                    "failed_count": 0,
+                    "degraded": False,
+                    "last_success_at": self.last_success_at,
+                    "errors": [],
+                }
+
+            from arifosmcp.memory.vector_memory_qdrant import (  # noqa: PLC0415
+                vector_store,
+                vector_sync_lifecycle,
+            )
+
+            synced_inserts = 0
+            synced_supersessions = 0
+            failed_count = 0
+            errors: list[str] = []
+
+            for row in pending:
+                mid = str(row["id"])
+                meta = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+                superseded_by = row.get("superseded_by") or meta.get("superseded_by")
+                deleted_at = row.get("deleted_at")
+                needs_lifecycle = bool(superseded_by or deleted_at)
+
+                last_err: str | None = None
+                ok_row = False
+                for attempt in range(max(1, max_retries)):
+                    try:
+                        if needs_lifecycle:
+                            lstatus = str(meta.get("lifecycle_status") or ("RETRACTED" if meta.get("resolution_kind") == "retract" else "SUPERSEDED")).upper()
+                            res = vector_sync_lifecycle(
+                                memory_id=mid,
+                                point_id=row.get("qdrant_id"),
+                                lifecycle_status=lstatus,
+                                superseded_by=str(superseded_by) if superseded_by else None,
+                                reason=meta.get("supersession_reason"),
+                                now_iso=meta.get("superseded_at"),
+                            )
+                            if res.get("ok"):
+                                await _pg_mark_projection_synced(mid, "indexed")
+                                synced_supersessions += 1
+                                ok_row = True
+                                break
+                            last_err = str(res.get("error") or "vector_sync_lifecycle failed")
+                        else:
+                            prov = meta.get("provenance") if isinstance(meta.get("provenance"), dict) else {}
+                            store_meta = {
+                                **meta,
+                                "memory_id": mid,
+                                "tier": row.get("tier") or meta.get("tier_hint") or "L3",
+                                "actor_id": prov.get("actor_id") or meta.get("actor_id") or "",
+                                "principal_id": meta.get("principal_id") or prov.get("principal_id") or "",
+                                "valid_at": (
+                                    row["valid_at"].isoformat() if isinstance(row.get("valid_at"), datetime)
+                                    else meta.get("valid_at")
+                                ),
+                                "recorded_at": (
+                                    row["recorded_at"].isoformat() if isinstance(row.get("recorded_at"), datetime)
+                                    else meta.get("recorded_at")
+                                ),
+                                "kernel_seal": True,
+                            }
+                            res = await vector_store(
+                                content=row.get("text") or "",
+                                metadata=store_meta,
+                                session_id=row.get("session_id") or "",
+                                actor_id=store_meta["actor_id"],
+                                point_id=mid,
+                            )
+                            pid = res.get("point_id") or res.get("qdrant_id")
+                            if res.get("ok") and pid:
+                                await _pg_update_qdrant_id(mid, str(pid))
+                                synced_inserts += 1
+                                ok_row = True
+                                break
+                            last_err = str(res.get("error") or "vector_store failed")
+                    except Exception as exc:
+                        last_err = str(exc)
+
+                    if attempt + 1 < max_retries and backoff_s > 0:
+                        await asyncio.sleep(backoff_s * (2**attempt))
+
+                if not ok_row:
+                    failed_count += 1
+                    if last_err:
+                        errors.append(f"{mid}: {last_err}")
+
+            remaining = max(0, len(pending) - synced_inserts - synced_supersessions)
+            if failed_count == 0:
+                self.last_success_at = datetime.now(UTC).isoformat()
+
+            return {
+                "status": "DEGRADED" if failed_count > 0 else "COMPLETED",
+                "synced_inserts": synced_inserts,
+                "synced_supersessions": synced_supersessions,
+                "pending_count": remaining,
+                "oldest_pending_age_s": round(oldest_age_s, 3),
+                "failed_count": failed_count,
+                "degraded": failed_count > 0,
+                "last_success_at": self.last_success_at,
+                "errors": errors,
+            }
+
     async def run(
         self,
         *,
         limit: int = 100,
         trace_id: str | None = None,
         objective_id: str = "obj-memory-homeostasis",
+        include_projections: bool = True,
     ) -> dict[str, Any]:
-        """Run full reconciliation pass across stored memory claims."""
+        """Run full reconciliation pass across stored memory claims + projections."""
         start_t = time.time()
         tid = trace_id or f"trc-reconcile-{int(time.time())}"
 
-        claims = await self.fetch_active_claims(limit=limit)
+        projection_report: dict[str, Any] | None = None
+        if include_projections:
+            projection_report = await self.reconcile_projections(limit=limit)
+
+        claims: list[dict[str, Any]] = []
+        claims_error: str | None = None
+        try:
+            claims = await self.fetch_active_claims(limit=limit)
+        except Exception as exc:
+            claims_error = str(exc)
+            logger.debug("fetch_active_claims skipped/degraded: %s", exc)
+
         scanned = len(claims)
         evaluated = 0
         consistent = 0
@@ -291,13 +470,16 @@ class MemoryReconciler:
                 details.append(action_res)
 
         elapsed = round(time.time() - start_t, 3)
+        degraded = bool((projection_report or {}).get("degraded")) or (claims_error is not None and not projection_report)
         summary = {
-            "status": "completed",
+            "status": "degraded" if degraded else "completed",
             "dry_run": self.dry_run,
             "scanned_claims": scanned,
             "evaluated_claims": evaluated,
             "consistent_claims": consistent,
             "vetoes_triggered": vetoes,
+            "projection_reconciliation": projection_report,
+            "claims_error": claims_error,
             "trace_id": tid,
             "objective_id": objective_id,
             "duration_seconds": elapsed,

@@ -79,7 +79,7 @@ _FAILSAFE_POLICY: dict[str, Any] = {
     "api_version": "arifos.memory_admissibility.v1",
     "policy_version": 0,
     "sro_schema_version": 1,
-    "status_vocabulary": ["ACTIVE", "STALE", "EXPIRED", "SUPERSEDED"],
+    "status_vocabulary": ["ACTIVE", "STALE", "EXPIRED", "SUPERSEDED", "RETRACTED", "DISPUTED"],
     "expiry_defaults_days": {"OBS": 365, "DER": 180, "INT": 90, "SPEC": 30},
     "temporal": {"enforce_expires_at": True},
     "modes": {
@@ -93,6 +93,12 @@ _FAILSAFE_POLICY: dict[str, Any] = {
             "permit_superseded": True,
             "min_confidence": None,
             "label": "HISTORICAL",
+        },
+        "audit": {
+            "admit_statuses": ["ACTIVE", "STALE", "EXPIRED", "SUPERSEDED", "RETRACTED", "DISPUTED"],
+            "permit_superseded": True,
+            "min_confidence": None,
+            "label": "AUDIT_LINEAGE",
         },
     },
 }
@@ -322,21 +328,55 @@ def evaluate(
 
     # Temporal guard — effective status may demote ACTIVE to EXPIRED
     effective = status
+    meta = payload.get("metadata") if isinstance(payload, dict) else None
+    meta_dict = meta if isinstance(meta, dict) else {}
+
+    valid_at_raw = (
+        (payload.get("valid_at") if isinstance(payload, dict) else None)
+        or meta_dict.get("valid_at")
+    )
+    valid_until_raw = (
+        (payload.get("valid_until") if isinstance(payload, dict) else None)
+        or meta_dict.get("valid_until")
+    )
+    epistemic_kind = (
+        (payload.get("epistemic_kind") if isinstance(payload, dict) else None)
+        or meta_dict.get("epistemic_kind")
+    )
+
     if (
         status == "ACTIVE"
         and pol.get("temporal", {}).get("enforce_expires_at", True)
-        and (_parse_iso(expiry.get("expires_at")) or now) < now
+        and (
+            (_parse_iso(expiry.get("expires_at")) or now) < now
+            or (_parse_iso(valid_until_raw) is not None and _parse_iso(valid_until_raw) < now)  # type: ignore[operator]
+        )
     ):
         effective = "EXPIRED"
+
+    # Retraction & Dispute gates — never surface as active present truth
+    admitted_statuses = set(mode_cfg.get("admit_statuses", []))
+    if status == "RETRACTED" and "RETRACTED" not in admitted_statuses:
+        return AdmissibilityDecision(False, "RETRACTED", "RETRACTED", None)
+    if status == "DISPUTED" and "DISPUTED" not in admitted_statuses:
+        return AdmissibilityDecision(False, "DISPUTED", "DISPUTED", None)
 
     # Supersession — chain pointer or status, whichever speaks first
     sup = sro.get("supersession")
     superseded_by = sup.get("superseded_by") if isinstance(sup, dict) else None
     was_superseded = bool(superseded_by) or status == "SUPERSEDED" or effective == "SUPERSEDED"
-    if was_superseded and not mode_cfg.get("permit_superseded", False):
+    if status != "RETRACTED" and was_superseded and not mode_cfg.get("permit_superseded", False):
         return AdmissibilityDecision(False, "SUPERSEDED", "SUPERSEDED", None)
 
-    if effective not in set(mode_cfg.get("admit_statuses", [])):
+    # Operational present-tense epistemic & valid_at gates (default mode only)
+    if mode == "default":
+        if epistemic_kind == "intention":
+            return AdmissibilityDecision(False, "INTENTION_NOT_FACT", "INTENTION", None)
+        valid_at_dt = _parse_iso(valid_at_raw)
+        if valid_at_dt is not None and valid_at_dt > now:
+            return AdmissibilityDecision(False, "FUTURE_NOT_YET_VALID", "FUTURE", None)
+
+    if effective not in admitted_statuses:
         if status == "ACTIVE" and effective == "EXPIRED":
             reason = "EXPIRED_BY_TIME"
         else:
@@ -349,7 +389,7 @@ def evaluate(
     if isinstance(min_conf, (int, float)) and isinstance(conf, (int, float)) and conf < min_conf:
         return AdmissibilityDecision(False, "LOW_CONFIDENCE", effective, None)
 
-    # Historical mode labels only non-current records; ACTIVE stays unlabeled
+    # Historical / Audit mode labels non-current records; ACTIVE stays unlabeled
     label = None
     if mode_cfg.get("label") and (effective != "ACTIVE" or was_superseded):
         label = str(mode_cfg["label"])
