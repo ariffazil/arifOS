@@ -299,4 +299,11 @@ def test_m6_join_with_grants_names_mapping_gap(monkeypatch, tmp_path: Path) -> N
     )
     stats = m6._m6_traffic_join(consent_path=consent)
     assert stats["consent_grants"] == 1
-    assert "mapping" in (stats["dependency"] or "")
+    assert isinstance(stats.get("mapping"), dict)
+    assert stats["mapping"]["uncovered_count"] == 0
+    # Zero covered/uncovered denominator must NOT yield PASS in evaluate_meter_6_consent_scope
+    monkeypatch.setattr(m6, "CONSENT_LEDGER_PATH", consent)
+    monkeypatch.setattr(m6, "_m6_traffic_join", lambda *a, **k: stats)
+    res = m6.evaluate_meter_6_consent_scope(witness_path=tmp_path / "missing_w.jsonl")
+    assert res.result == "UNKNOWN"
+    assert res.measurement == m6.Axis.UNMEASURED
