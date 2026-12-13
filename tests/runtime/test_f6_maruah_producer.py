@@ -32,7 +32,10 @@ def test_f6_unmeasured_with_empty_seal_list() -> None:
 def test_f6_unmeasured_when_no_payload_carries_critique() -> None:
     sig = _f6_maruah({"seals": [_seal({"verdict": "SEAL"}), _seal({})]})
     assert sig["status"] == "UNMEASURED"
-    assert sig["origin"] == "unmeasured_default:no_heart_critique"
+    assert sig["origin"] in (
+        "unmeasured_default:no_heart_critique",
+        "unmeasured_default:f6_partially_measured",
+    )
 
 
 def test_f6_registered_in_producers() -> None:

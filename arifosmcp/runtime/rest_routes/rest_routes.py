@@ -2386,6 +2386,8 @@ def _build_governance_status_payload() -> dict[str, Any]:
         for _scope in ("g_task_verdict", "g_well_state", "g_authorization", "g_metabolism"):
             apex_scalars[_scope] = dict(_g_scoped)
             apex_scalars[_scope]["scope"] = _scope
+            apex_scalars[_scope]["baseline_shared"] = True
+            apex_scalars[_scope]["baseline_source"] = "apex_scalars.G"
             # KX-010: the scoped copy inherits G's contract; the scope key is
             # named on the contract too. g_authorization is capped at NONE —
             # an uncalibrated number may not promise authorization.

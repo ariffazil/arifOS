@@ -11,10 +11,12 @@
 
 ### E1 — G: Genius Index (F8)
 
-**Canonical form (from 000_FOUNDATIONS.md §21):**
+**Canonical V3 form (executed in `apex_canonical.py` & `apex_primitives.py`):**
 ```
-G = A × P × X × E²
+G = (A · P · E · X)^(1/4)
 ```
+> **Historical form (superseded per `APEX_MATH_CANON.md` §E², retained below for lineage):** `G = A × P × X × E²`.
+> **Reference verification vector (2026-12-13 live telemetry):** `A = 0.9583, P = 0.9836, E = 0.9994, X = 0.8442` → `(A·P·E·X)^(1/4) = 0.9443` (canonical), whereas historical `A·P·X·E² = 0.7948`.
 
 | Variable | Name | Meaning | Range |
 |---|---|---|---|
@@ -44,7 +46,7 @@ G = A × P × X × E²
 - The **operational form** `G = (1-S_comp)×P_verify` from ZEN99 is a measurement proxy, not the theoretical formula. It's how you MEASURE G in practice, not what G IS conceptually.
 - The `(1-h)` and `(1-C_dark)` corrections are **post-hoc adjustments** applied at judgment time, not part of the base formula.
 
-**CANONICAL VERDICT:** `G = A × P × X × E²` (4-primitive, from 000_FOUNDATIONS.md). Operational measurement via `(1-S_comp)×P_verify`. Φ integration pending F13 decision.
+**CANONICAL VERDICT:** `G = (A · P · E · X)^(1/4)` (4-primitive geometric mean, single `E`, canonical V3 executed in `apex_canonical.compute_apex` and `apex_primitives.compute_apex_from_metrics`). Historical `A × P × X × E²` is superseded. Operational measurement via `(1-S_comp)×P_verify`. Φ integration pending F13 decision.
 
 ---
 
@@ -198,9 +200,9 @@ QDF = (τ × Peace² × κ × (1 - shadow))^0.25
 | **F2 TRUTH** | τ = P(claim \| evidence) | τ ≥ 0.99 | VOID if below |
 | **F4 CLARITY** | ΔS = H_out - H_in | ΔS ≤ 0 | VOID if positive |
 | **F5 PEACE²** | P² = SafetyBuffers / RiskCurvature | P² ≥ 1.0 | SABAR if below |
-| **F6 EMPATHY** | κᵣ = Impact(S_min) / Vulnerability(S_min) | κᵣ ≥ 0.7 | HOLD if below |
-| **F7 HUMILITY** | Ω₀ = 1.0 - max(confidence) | Ω₀ ∈ [0.03, 0.05] | VOID if outside |
-| **F8 GENIUS** | G = A × P × X × E² | G ≥ 0.80 | HOLD if below |
+| **F6 MARUAH** *(historical scalar superseded 2026-10-23)* | *(historical: `κᵣ = Impact(S_min) / Vulnerability(S_min) ≥ 0.7`)* — **Live F6:** 6 machine-restraint meters `M1..M6` + human witness (`docs/canon/F6_MARUAH_CANON.md`); never scores human dignity | PASS only when all 6 meters PASS + witness REVIEWED | HOLD/UNMEASURED if incomplete; FAIL on violation |
+| **F7 HUMILITY** | Ω₀ = 1.0 - max(confidence) *(distinct from `apex_scalars.h = 1 - P` tool-call evidence gap)* | Ω₀ ∈ [0.03, 0.05] | VOID if outside |
+| **F8 GENIUS** | G = (A · P · E · X)^(1/4) *(historical: A × P × X × E²)* | G ≥ 0.80 | HOLD if below |
 | **F9 ANTI-HANTU** | C_dark = A × (1-P) × (1-X) | C_dark < 0.30 | VOID if above |
 
 ---
