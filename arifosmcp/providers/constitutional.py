@@ -12,7 +12,7 @@ import logging
 from typing import Any
 
 from fastmcp.server.providers import Provider
-from fastmcp.tools.tool import Tool, ToolResult
+from fastmcp.tools import Tool, ToolResult
 from mcp.types import TextContent
 
 from arifosmcp.constitutional_map import CANONICAL_TOOLS
