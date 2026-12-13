@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from fastmcp.server.transforms import Transform
-from fastmcp.tools.tool import Tool
+from fastmcp.tools import Tool
 
 logger = logging.getLogger(__name__)
 
