@@ -21,7 +21,27 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 **A constitutional governance kernel for human-directed AI agents.**
 
+**Ships** [![PyPI](https://img.shields.io/pypi/v/arifos?style=flat-square)](https://pypi.org/project/arifos/) [![Python](https://img.shields.io/pypi/pyversions/arifos?style=flat-square)](https://pypi.org/project/arifos/) [![Downloads](https://img.shields.io/pypi/dm/arifos?style=flat-square)](https://pypi.org/project/arifos/) [![License](https://img.shields.io/github/license/ariffazil/arifOS?style=flat-square)](LICENSE)
+
+**Listed** [![Glama](https://glama.ai/mcp/servers/ariffazil/arifos/badges/score.svg)](https://glama.ai/mcp/servers/ariffazil/arifos) [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2Fservers%2Fio.github.ariffazil%252Farifos%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.ariffazil/arifos) [![ClaudeRules](https://clauderules.net/api/badge/io-github-ariffazil-arifos)](https://clauderules.net/mcp/io-github-ariffazil-arifos) [![Public MCP endpoint](https://img.shields.io/website?url=https%3A%2F%2Fmcp.arif-fazil.com%2Fhealth&label=public%20MCP&style=flat-square)](https://mcp.arif-fazil.com/mcp)
+
+**Checked by machines** [![CI](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/01-unified-ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml) [![MCP conformance](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/06-mcp-conformance.yml?branch=main&label=MCP%20conformance&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/06-mcp-conformance.yml) [![Secrets gate](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/03-secrets-gate.yml?branch=main&label=secrets%20gate&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/03-secrets-gate.yml) [![Tool surface](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/98-tool-surface.yml?branch=main&label=tool%20surface&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/98-tool-surface.yml) [![Vault integrity](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/07-vault-integrity.yml?branch=main&label=vault%20integrity&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/07-vault-integrity.yml)
+
+**Honest state** [![Floors](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/floors.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Kernel](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/kernel.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Vault](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/vault.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Actor binding](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/actor-binding.json&style=flat-square)](#what-is-not-yet-proven)
+
+<sub>Each badge is read live from a registry, a CI run or a generated state file. Red and grey badges stay visible on purpose: they show what is failing or not yet measured.</sub>
+
 [Project site](https://arifos.arif-fazil.com) · [Federation contract](FEDERATION_CONTRACT.md) · [Agent instructions](AGENTS.md) · [Verified state](CURRENT_VERIFIED_STATE.md) · [Contributing](CONTRIBUTING.md)
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **The problem** | An AI agent that can do something is not thereby allowed to do it. |
+| **What arifOS does** | Checks a proposed action against thirteen rules and answers `SEAL`, `SABAR`, `HOLD` or `VOID` before anything runs. |
+| **Who decides** | A human. No agent can override the final veto (F13). |
+| **Try it** | Point any MCP client at `https://mcp.arif-fazil.com/mcp`. Connecting does not authorize anything. |
+| **What is not proven yet** | Independent verification, signed actors and some receipts. Read [the gaps](#what-is-not-yet-proven) before relying on it. |
 
 ## Why arifOS exists
 
