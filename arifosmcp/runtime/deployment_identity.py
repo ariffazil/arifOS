@@ -21,7 +21,7 @@ This module resolves identity ONCE and every surface renders from it:
                         2ba6627eb, identical author/time/subject; divergence
                         from merge-base 63cf8e46c (2026-04-23) = 4666/4660)
   - drift            — widened: identity_drift = (repo vs deployed out of sync)
-                        OR (deployed stamp unreachable from any branch).
+                        OR (deployed stamp on no off-box remote branch).
 
 Fail-soft by contract: any probe failure yields None/UNKNOWN and never raises —
 identity must never wedge the kernel.
@@ -44,6 +44,14 @@ DEFAULT_STAMP_CHAIN = (
     "/opt/arifos/releases/deployed-commit",
     "/opt/arifos/app/.git_commit",
     "/root/arifOS/.git_commit",
+)
+
+# Remotes that live on another machine (GitHub). Override with a comma list if the
+# remote is renamed; `git branch -r` prints refs as "<remote>/<branch>".
+_OFFBOX_REMOTE_PREFIXES = tuple(
+    f"{name.strip()}/"
+    for name in (os.getenv("ARIFOS_IDENTITY_OFFBOX_REMOTES", "") or "origin,github").split(",")
+    if name.strip()
 )
 
 _CACHE: dict[str, Any] | None = None
@@ -142,13 +150,19 @@ def canonical_identity(
         except ValueError:
             gap["deployed_ahead_of_repo"] = None
 
-    # Reachability: is the stamp commit on ANY branch (local or remote)?
+    # Reachability: is the stamp commit on an OFF-BOX remote branch?
+    # A local branch is not a copy: 2026-12-13 the live build 60da61e sat on two local
+    # branches only, and the old `branch -a` check called that "reachable". Only
+    # refs/remotes under _OFFBOX_REMOTES count (the `runtime` and `vps-mirror` remotes
+    # are paths on this same machine and do not).
     deployed_reachable: bool | None = None
     if deployed != "unknown" and repo and Path(repo).exists():
-        contains = _git(repo, "branch", "-a", "--contains", deployed, timeout=12)
+        contains = _git(repo, "branch", "-r", "--contains", deployed, timeout=12)
         if contains is not None:
             deployed_reachable = any(
-                line.strip() for line in contains.splitlines() if line.strip()
+                line.strip().startswith(_OFFBOX_REMOTE_PREFIXES)
+                for line in contains.splitlines()
+                if line.strip()
             )
 
     in_sync: bool | None = None
@@ -160,8 +174,8 @@ def canonical_identity(
         reasons.append("repo_head_vs_deployed: source checkout is not at the deployed stamp")
     if deployed_reachable is False:
         reasons.append(
-            "stamp_reachability: deployed commit is unreachable from any branch "
-            "(pre-rewrite history line — same author/time/subject exists on main)"
+            "stamp_reachability: deployed commit is on no off-box remote branch "
+            "(local-only build, or a pre-rewrite history line)"
         )
     identity_drift = bool(reasons)
 
