@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-13T07:49:21+00:00
-live_commit: 620c90f (chore(state): re-stamp after merging main (includes #1084, deployed 3854330))
-source_commit: 620c90f
+last_verified: 2026-12-13T07:59:40+00:00
+live_commit: bae27c0 (ci+docs: gate the golden test, record the thresholds behind F1/F3/F4/F9, note th)
+source_commit: bae27c0
 built_commit: 3854330
-deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=3854330) — this says nothing about the repo tree above, which is 620c90f (deploy pending))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T07:49:21+00:00)
+deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=3854330) — this says nothing about the repo tree above, which is bae27c0 (deploy pending))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T07:59:40+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
@@ -370,27 +370,27 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T07:49:21Z`): kernel **degraded** · floors **12 counted pass (8 labelled PASS by their producer; 4 judged from a measured value: F1, F3, F4, F9) · 0 failing · 1 unmeasured (F6) (of 13)** · vault999 stale · release `arifos-3854330` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T07:59:39Z`): kernel **degraded** · floors **12 counted pass (8 labelled PASS by their producer; 4 judged from a measured value: F1, F3, F4, F9) · 0 failing · 1 unmeasured (F6) (of 13)** · vault999 stale · release `arifos-3854330` · kernel build-vs-source `matches` (the kernel compares itself with its own source; the repo HEAD can be ahead, see the manifest) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
 >
 > **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
 >
 > **What each floor's instrument measures** (live provenance, with the limits the code or `/health` itself states). A floor passing means its instrument passed; it does not mean the model behaved well in that respect. A dash means the instrument states no limit, not that it has none.
 >
-> | Floor | State | Instrument (from live provenance) | What it is stated not to show |
-> |---|---|---|---|
-> | F1 | pass from measured value | `arifflow_probe` | Quotient is judged against the 0.5 floor in fq_policy.yaml; the provenance also carries a constellation field that can read PARTIAL_WIRING while F1 passes. |
-> | F2 | PASS (producer label) | `floor_provenance_coverage` | — |
-> | F3 | pass from measured value | `witness_coherence` | The coherence score passes at or above PASS_THRESHOLD 0.5 (floor_producers.py); it is a score of the witness legs, not a check of any single claim. |
-> | F4 | pass from measured value | `windowed_ds_measured` | A measured change-in-entropy of 0 is normalised to 0.80 and so passes (calibrated rule, rest_routes.py), including when the window has no variance, which windowed_ds.py flags as degenerate_window. |
-> | F5 | PASS (producer label) | `seal_chain_peace` | — |
-> | F6 | unmeasured | `unmeasured_default` | Machine meters are read-only assurance. The kernel's own note: a pass on a meter does not show that people are treated well (/health?detail=full, measurement_basis.f6_maruah). |
-> | F7 | PASS (producer label) | `f7_omega0_band` | — |
-> | F8 | PASS (producer label) | `f8_logic_contradiction_register` | The scoped G values share one baseline (baseline_shared: true in /health?detail=full). |
-> | F9 | pass from measured value | `shadow_audit` | Passes when the shadow audit reports no shadow rules and consistent counts; its scope in the provenance is authority_topology. |
-> | F10 | PASS (producer label) | `f10_guard` | — |
-> | F11 | PASS (producer label) | `receipt_ledger` | Checks actor presence and parent link only (verification_scope in floor_producers.py). |
-> | F12 | PASS (producer label) | `request_trust` | — |
-> | F13 | PASS (producer label) | `seal_chain_sovereign` | Checks seal-chain markers only (authority_scope in floor_producers.py). |
+> | Floor | State now (self-measured) | Independent audit 2026-10-11 | Instrument (from live provenance) | What it is stated not to show |
+> |---|---|---|---|---|
+> | F1 | pass from measured value | not itemised as a failure | `arifflow_probe` | Quotient is judged against the 0.5 floor in fq_policy.yaml; the provenance also carries a constellation field that can read PARTIAL_WIRING while F1 passes. |
+> | F2 | PASS (producer label) | fail | `floor_provenance_coverage` | — |
+> | F3 | pass from measured value | not itemised as a failure | `witness_coherence` | The coherence score passes at or above PASS_THRESHOLD 0.5 (floor_producers.py); it is a score of the witness legs, not a check of any single claim. |
+> | F4 | pass from measured value (zero-variance window) | not itemised as a failure | `windowed_ds_measured` | A measured change-in-entropy of 0 is normalised to 0.80 and so passes (calibrated rule, rest_routes.py), including when the window has no variance, which windowed_ds.py flags as degenerate_window. |
+> | F5 | PASS (producer label) | not itemised as a failure | `seal_chain_peace` | — |
+> | F6 | unmeasured | not itemised as a failure | `unmeasured_default` | Machine meters are read-only assurance. The kernel's own note: a pass on a meter does not show that people are treated well (/health?detail=full, measurement_basis.f6_maruah). |
+> | F7 | PASS (producer label) | not itemised as a failure | `f7_omega0_band` | — |
+> | F8 | PASS (producer label) | not itemised as a failure | `f8_logic_contradiction_register` | The scoped G values share one baseline (baseline_shared: true in /health?detail=full). |
+> | F9 | pass from measured value | not itemised as a failure | `shadow_audit` | Passes when the shadow audit reports no shadow rules and consistent counts; its scope in the provenance is authority_topology. |
+> | F10 | PASS (producer label) | not itemised as a failure | `f10_guard` | — |
+> | F11 | PASS (producer label) | fail | `receipt_ledger` | Checks actor presence and parent link only (verification_scope in floor_producers.py). |
+> | F12 | PASS (producer label) | fail | `request_trust` | — |
+> | F13 | PASS (producer label) | fail | `seal_chain_sovereign` | Checks seal-chain markers only (authority_scope in floor_producers.py). |
 >
 > **These are two different witness objects.** Self-measurement ≠ independent audit;
 > unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint

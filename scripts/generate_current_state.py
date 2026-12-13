@@ -133,7 +133,7 @@ def floors_phrase(s: dict) -> str:
 
 # What each floor's instrument is stated, in code or in /health, NOT to show. Floors that are not
 # listed state no limit of their own: the table prints a dash, never an invented caveat.
-# Sources are the producer code on arifOS main/branch forge/f6-apex-conformance-20261213
+# Sources are the producer code on arifOS main (merged in #1084)
 # (arifosmcp/runtime/floor_producers.py, windowed_ds.py) and /health?detail=full.
 FLOOR_LIMITS = {
     "F1": "Quotient is judged against the 0.5 floor in fq_policy.yaml; the provenance also carries a constellation field that can read PARTIAL_WIRING while F1 passes.",
@@ -159,13 +159,17 @@ def instrument_name(prov: str) -> str:
     return name.split("=")[0][:48]
 
 
-def floor_table(s: dict) -> list[str]:
+def floor_table(s: dict, audit_fail: list[str] | None = None) -> list[str]:
     prov = s.get("floors_provenance") or {}
     if not prov:
         return []
+    audit_fail = set(audit_fail or [])
     failing = set(s.get("floors_failing") or [])
     unmeasured = set(s.get("floors_unmeasured") or [])
-    rows = ["| Floor | State | Instrument (from live provenance) | What it is stated not to show |", "|---|---|---|---|"]
+    rows = [
+        "| Floor | State now (self-measured) | Independent audit 2026-10-11 | Instrument (from live provenance) | What it is stated not to show |",
+        "|---|---|---|---|---|",
+    ]
     for f in sorted(prov, key=lambda x: int(x[1:]) if x[1:].isdigit() else 99):
         label = str(prov[f])
         if f in failing:
@@ -176,7 +180,10 @@ def floor_table(s: dict) -> list[str]:
             state = "PASS (producer label)"
         else:
             state = "pass from measured value"
-        rows.append(f"| {f} | {state} | `{instrument_name(label)}` | {FLOOR_LIMITS.get(f, '—')} |")
+        if state == "pass from measured value" and "measured-zero" in label:
+            state += " (zero-variance window)"
+        audit = "fail" if f in audit_fail else "not itemised as a failure"
+        rows.append(f"| {f} | {state} | {audit} | `{instrument_name(label)}` | {FLOOR_LIMITS.get(f, '—')} |")
     return rows
 
 
@@ -233,8 +240,8 @@ def render_block(state: dict) -> str:
             f"floors **{floors_phrase(s)}**"
             f"{f' · failing: {", ".join(s["floors_failing"])}' if s['floors_failing'] else ''} · "
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
-            f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"
-            f"{' (source=built=deployed)' if s['drift'] is False else ''} · "
+            f"kernel build-vs-source `{'matches' if s['drift'] is False else 'DIFFERS'}`"
+            f"{' (the kernel compares itself with its own source; the repo HEAD can be ahead, see the manifest)' if s['drift'] is False else ''} · "
             f"{s['tools_exposed']} tools exposed. Per-floor provenance: `.well-known/current-state.json`."
         )
     _unm_distinct = a.get("floors_unmeasured_distinct", a["floors_unmeasured"])
@@ -254,7 +261,7 @@ def render_block(state: dict) -> str:
         f"https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/{name})"
         for name in badge_names
     )
-    _rows = floor_table(s) if s.get("status") != "UNMEASURED" else []
+    _rows = floor_table(s, a.get("floors_fail")) if s.get("status") != "UNMEASURED" else []
     table_block = (
         "> **What each floor's instrument measures** (live provenance, with the limits the code or "
         "`/health` itself states). A floor passing means its instrument passed; it does not mean the "

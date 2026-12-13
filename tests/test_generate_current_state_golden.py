@@ -79,8 +79,9 @@ def test_failing_floor_is_not_counted_as_labelled_pass():
 
 def test_instrument_table_names_instruments_and_pins_stated_limits():
     block = gcs.render_block(_state(PROVENANCE))
-    assert "| Floor | State | Instrument (from live provenance) | What it is stated not to show |" in block
-    assert "| F11 | PASS (producer label) | `probe_11` |" in block  # fixture instrument name, no values or timestamps
+    assert "| Floor | State now (self-measured) | Independent audit 2026-10-11 | Instrument (from live provenance) | What it is stated not to show |" in block
+    assert "| F11 | PASS (producer label) | fail | `probe_11` |" in block  # self PASS and audit fail sit on one row
+    assert "| F5 | PASS (producer label) | not itemised as a failure | `probe_5` |" in block
     assert "verification_scope" in block and "authority_scope" in block and "degenerate_window" in block
     assert "| F6 | unmeasured |" in block
     assert "A dash means the instrument states no limit, not that it has none." in block
@@ -91,3 +92,17 @@ def test_instrument_name_strips_values_and_timestamps():
     assert gcs.instrument_name("floor_producer:MEASURED:witness_coherence=0.84@t") == "witness_coherence"
     assert gcs.instrument_name("arifflow_probe:quotient=1.03;floor=0.5@t") == "arifflow_probe"
     assert gcs.instrument_name("floor_producer:UNMEASURED:unmeasured_default:f6_partially_measured@t") == "unmeasured_default"
+
+
+def test_zero_variance_window_is_labelled_not_hidden():
+    prov = dict(PROVENANCE)
+    prov["F4"] = "windowed_ds_measured:value=0.0|normalized:0.80(measured-zero,calibrated-rule)@t"
+    block = gcs.render_block(_state(prov))
+    assert "| F4 | pass from measured value (zero-variance window) |" in block
+
+
+def test_block_does_not_call_the_build_aligned():
+    block = gcs.render_block(_state(PROVENANCE))
+    assert "aligned" not in block
+    assert "kernel build-vs-source `matches`" in block
+    assert "the repo HEAD can be ahead" in block

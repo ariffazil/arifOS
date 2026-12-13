@@ -561,6 +561,10 @@ jobs:
             -q --tb=no --no-header 2>&1 | tail -5
 
       - name: Generated-state wording (golden test, gating)
+        env:
+          # tests/conftest.py aborts collection unless a kernel answers on :8088. This test is a pure
+          # string test with no kernel call, which is the "controlled offline run" the sentinel allows.
+          ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
         run: |
           cd "$WORKDIR"
           # Separate step on purpose: the step above pipes pytest into `tail`, so its exit status
