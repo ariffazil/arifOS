@@ -116,7 +116,8 @@ def build_badges(state: dict) -> dict[str, dict]:
         kernel_msg, kernel_color = "probe down", "critical"
     else:
         floors_msg = (
-            f"self {s['floors_pass']}/{s['floors_target']} pass"
+            f"self {s['floors_pass']} pass/{len(s['floors_failing'] or [])} fail/"
+            f"{len(s['floors_unmeasured'] or [])} unmeasured of {s['floors_target']}"
             f" · audit {a['floors_pass']} pass/{len(a['floors_fail'])} fail/"
             f"{_audit_unmeasured} unmeasured (raw {a['floors_unmeasured']}) @{a['date']}"
         )
@@ -148,7 +149,8 @@ def render_block(state: dict) -> str:
     else:
         self_line = (
             f"**Runtime self-measurement** (`{s['probe']}`): kernel **{s['status']}** · "
-            f"floors **{s['floors_pass']}/{s['floors_target']} measured pass**"
+            f"floors **{s['floors_pass']} pass · {len(s['floors_failing'] or [])} failing · "
+            f"{len(s['floors_unmeasured'] or [])} unmeasured (of {s['floors_target']})**"
             f"{f' · failing: {", ".join(s["floors_failing"])}' if s['floors_failing'] else ''} · "
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
             f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"

@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-13T01:33:26+00:00
-live_commit: 44b4dc323 (fix(judge): Rule #1 on the L11 sessionless path (#1076))
-source_commit: 44b4dc323
-built_commit: 44b4dc3
-deployment_drift_status: aligned (source = built = deployed (drift: false))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T01:33:26+00:00)
+last_verified: 2026-12-13T07:36:54+00:00
+live_commit: 0bfa75e (Merge pull request #1082 from ariffazil/claude/readme-loop-link-20261213)
+source_commit: 0bfa75e
+built_commit: 3854330
+deployment_drift_status: repo_live_divergence (kernel self-report drift=true (built=3854330) — this says nothing about the repo tree above, which is 0bfa75e (deploy pending))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T07:36:54+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
@@ -25,11 +25,11 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 **Listed** [![Glama](https://glama.ai/mcp/servers/ariffazil/arifos/badges/score.svg)](https://glama.ai/mcp/servers/ariffazil/arifos) [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2Fservers%2Fio.github.ariffazil%252Farifos%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.ariffazil/arifos) [![ClaudeRules](https://clauderules.net/api/badge/io-github-ariffazil-arifos)](https://clauderules.net/mcp/io-github-ariffazil-arifos) [![Public MCP endpoint](https://img.shields.io/website?url=https%3A%2F%2Fmcp.arif-fazil.com%2Fhealth&label=public%20MCP&style=flat-square)](https://mcp.arif-fazil.com/mcp)
 
-**Checked by machines** [![CI](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/01-unified-ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml) [![MCP conformance](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/06-mcp-conformance.yml?branch=main&label=MCP%20conformance&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/06-mcp-conformance.yml) [![Secrets gate](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/03-secrets-gate.yml?branch=main&label=secrets%20gate&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/03-secrets-gate.yml) [![Tool surface](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/98-tool-surface.yml?branch=main&label=tool%20surface&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/98-tool-surface.yml) [![Vault integrity](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/07-vault-integrity.yml?branch=main&label=vault%20integrity&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/07-vault-integrity.yml)
+**Checked by machines** [![CI](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/01-unified-ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml) [![MCP conformance](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/06-mcp-conformance.yml?branch=main&label=MCP%20conformance&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/06-mcp-conformance.yml) [![Secrets gate](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/03-secrets-gate.yml?branch=main&label=secrets%20gate&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/03-secrets-gate.yml) [![Tool surface](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/98-tool-surface.yml?branch=main&label=tool%20surface&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/98-tool-surface.yml) [![Vault chain (repo copy)](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/07-vault-integrity.yml?branch=main&label=vault%20chain%20(repo%20copy)&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/07-vault-integrity.yml)
 
 **Honest state** [![Floors](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/floors.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Kernel](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/kernel.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Vault](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/vault.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Actor binding](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/actor-binding.json&style=flat-square)](#what-is-not-yet-proven)
 
-<sub>Each badge is read live from a registry, a CI run or a generated state file. Red and grey badges stay visible on purpose: they show what is failing or not yet measured.</sub>
+<sub>Each badge is read live from a registry, a CI run or a generated state file. Red and grey badges stay visible on purpose: they show what is failing or not yet measured. The vault chain badge checks the hash chain of the copy committed in this repository, not the live ledger; the live ledger reads as the grey Vault badge.</sub>
 
 [Project site](https://arifos.arif-fazil.com) · [Federation contract](FEDERATION_CONTRACT.md) · [Agent instructions](AGENTS.md) · [Verified state](CURRENT_VERIFIED_STATE.md) · [Contributing](CONTRIBUTING.md)
 
@@ -183,7 +183,7 @@ The principles are written in the [Kernel Canon](GENESIS/000_KERNEL_CANON.md), a
 
 `888_HOLD` is not a fifth verdict. It is the HOLD that specifically waits for a human decision.
 
-Only a `SEAL` verdict from `arif_judge` permits governed execution. A successful API response is not proof that an action was authorized, and an authorization is not proof that the action completed.
+By design, only a `SEAL` verdict from `arif_judge` permits governed execution. That is the target architecture: what has been measured so far is action-class and budget enforcement in A-FORGE, and verdict-bound execution is not yet proven (see [A-FORGE: Known defects](https://github.com/ariffazil/A-FORGE#known-defects) and [The loop with arifOS](https://github.com/ariffazil/A-FORGE#the-loop-with-arifos)). A successful API response is not proof that an action was authorized, and an authorization is not proof that the action completed.
 
 ## For AI agents
 
@@ -363,7 +363,7 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T01:33:26Z`): kernel **degraded** · floors **12/13 measured pass** · vault999 stale · release `arifos-44b4dc3` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T07:36:54Z`): kernel **degraded** · floors **12 pass · 0 failing · 1 unmeasured (of 13)** · vault999 stale · release `arifos-3854330` · drift `DRIFT` · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
 >
 > **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
 >
