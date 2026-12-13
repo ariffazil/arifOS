@@ -188,6 +188,20 @@ jobs:
             echo "no allowed_signers file -> no lane witness"; exit 0
           fi
           PR="${{ github.event.pull_request.number }}"
+          LANE=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("witness_lane",""))')
+          # Which lane authored this PR? From the commit trailers (Co-Authored-By: <lane>).
+          # Unknown author lane -> no lane attestation is accepted (fail closed): otherwise a
+          # lane could witness a PR it authored itself.
+          AUTHOR_LANE=$(gh api "repos/${{ github.repository }}/pulls/$PR/commits" --jq '.[].commit.message' 2>/dev/null \"
+            | grep -iE '^(Co-Authored-By|Commit-by):[[:space:]]*(kimi-code/FI-008|claude-code/FI-002|333-AGI|FI-003|antigravity|hermes/555-asi|grok-build/FI-007|irfanclaw|openclaw/FI-017)' \"
+            | head -1 | sed -E 's/.*:[[:space:]]*//; s/[^A-Za-z0-9._/-].*$//')
+          if [ -z "$AUTHOR_LANE" ]; then
+            echo "author lane unknown -> lane witness not accepted (fail closed)"; exit 0
+          fi
+          echo "author lane: $AUTHOR_LANE"
+          if [ "$LANE" = "$AUTHOR_LANE" ]; then
+            echo "lane $LANE authored this PR -> self-witness rejected"; exit 0
+          fi
           COMMENTS=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --jq '.[] | select(.body | test("witness_lane")) | .body' 2>/dev/null || true)
           [ -z "$COMMENTS" ] && { echo "no lane-signed attestation comment"; exit 0; }
           TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -200,13 +214,20 @@ jobs:
               try: a = json.loads(m.group(1))
               except Exception: continue
               if a.get('witness_lane') and a.get('signature'): best = a
-          print(json.dumps(best) if best else '')
+          print(m.group(1) if best else '')
+          # NOTE: the original bytes are printed on purpose - the signature
+          # covers these exact bytes, not a re-serialised copy.
           PYEOF
           ATT=$(cat "$TMP/att.txt")
           [ -z "$ATT" ] && { echo "no parseable lane attestation"; exit 0; }
-          LANE=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("witness_lane",""))')
           SIG=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("signature",""))')
-          printf '%s' "$ATT" > "$TMP/payload.json"
+          python3 - "$TMP/att.txt" > "$TMP/payload.json" <<'CANONEOF'
+          import json, sys
+          obj = json.load(open(sys.argv[1]))
+          obj.pop('signature', None)          # the signature cannot cover itself
+          sys.stdout.write(json.dumps(obj, sort_keys=True, separators=(',', ':')))
+          CANONEOF
+          printf '%s' "$SIG" > "$TMP/sig.asc"
           printf '%s' "$SIG" > "$TMP/sig.asc"
           if ssh-keygen -Y verify -f "$ALLOWED" -I "$LANE" -n arifos-witness -s "$TMP/sig.asc" < "$TMP/payload.json" >/dev/null 2>&1; then
             echo "lane attestation from $LANE verified"
