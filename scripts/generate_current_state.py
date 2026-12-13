@@ -131,6 +131,52 @@ def floors_phrase(s: dict) -> str:
     )
 
 
+# What each floor's instrument is stated, in code or in /health, NOT to show. Floors that are not
+# listed state no limit of their own: the table prints a dash, never an invented caveat.
+# Sources are the producer code on arifOS main/branch forge/f6-apex-conformance-20261213
+# (arifosmcp/runtime/floor_producers.py, windowed_ds.py) and /health?detail=full.
+FLOOR_LIMITS = {
+    "F4": "If the outcome window has no variance the value is 0.0 and is flagged degenerate_window (windowed_ds.py); that reads as measured-zero, not as clear.",
+    "F6": "Machine meters are read-only assurance. The kernel's own note: a pass on a meter does not show that people are treated well (/health?detail=full, measurement_basis.f6_maruah).",
+    "F8": "The scoped G values share one baseline (baseline_shared: true in /health?detail=full).",
+    "F11": "Checks actor presence and parent link only (verification_scope in floor_producers.py).",
+    "F13": "Checks seal-chain markers only (authority_scope in floor_producers.py).",
+}
+
+
+def instrument_name(prov: str) -> str:
+    """Name of the instrument out of a provenance string, without values or timestamps."""
+    head = str(prov).split("@")[0].split("|")[0]
+    parts = head.split(":")
+    if parts and parts[0] == "floor_producer" and len(parts) > 2:
+        parts = parts[2:]
+    elif parts and parts[0] == "floor_producer":
+        parts = parts[1:]
+    name = parts[0] if parts else "?"
+    return name.split("=")[0][:48]
+
+
+def floor_table(s: dict) -> list[str]:
+    prov = s.get("floors_provenance") or {}
+    if not prov:
+        return []
+    failing = set(s.get("floors_failing") or [])
+    unmeasured = set(s.get("floors_unmeasured") or [])
+    rows = ["| Floor | State | Instrument (from live provenance) | What it is stated not to show |", "|---|---|---|---|"]
+    for f in sorted(prov, key=lambda x: int(x[1:]) if x[1:].isdigit() else 99):
+        label = str(prov[f])
+        if f in failing:
+            state = "failing"
+        elif f in unmeasured:
+            state = "unmeasured"
+        elif ":PASS:" in label:
+            state = "PASS (producer label)"
+        else:
+            state = "pass from measured value"
+        rows.append(f"| {f} | {state} | `{instrument_name(label)}` | {FLOOR_LIMITS.get(f, '—')} |")
+    return rows
+
+
 def badge(label: str, message: str, color: str) -> dict:
     return {"schemaVersion": 1, "label": label, "message": message, "color": color}
 
@@ -205,6 +251,16 @@ def render_block(state: dict) -> str:
         f"https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/{name})"
         for name in badge_names
     )
+    _rows = floor_table(s) if s.get("status") != "UNMEASURED" else []
+    table_block = (
+        "> **What each floor's instrument measures** (live provenance, with the limits the code or "
+        "`/health` itself states). A floor passing means its instrument passed; it does not mean the "
+        "model behaved well in that respect. A dash means the instrument states no limit, not that it has none.\n>\n"
+        + "".join(f"> {r}\n" for r in _rows)
+        + ">\n"
+        if _rows
+        else ""
+    )
     return f"""{BEGIN}
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
@@ -212,7 +268,7 @@ def render_block(state: dict) -> str:
 >
 > {audit_line}
 >
-> **These are two different witness objects.** Self-measurement ≠ independent audit;
+{table_block}> **These are two different witness objects.** Self-measurement ≠ independent audit;
 > unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint
 > wins — re-run `python scripts/generate_current_state.py`.
 >

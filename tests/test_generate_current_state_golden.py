@@ -75,3 +75,19 @@ def test_failing_floor_is_not_counted_as_labelled_pass():
     labelled, measured_only = gcs.split_pass(_state(prov, failing=("F2",), floors_pass=11)["self_measurement"])
     assert labelled == 7
     assert "F2" not in measured_only
+
+
+def test_instrument_table_names_instruments_and_pins_stated_limits():
+    block = gcs.render_block(_state(PROVENANCE))
+    assert "| Floor | State | Instrument (from live provenance) | What it is stated not to show |" in block
+    assert "| F11 | PASS (producer label) | `probe_11` |" in block  # fixture instrument name, no values or timestamps
+    assert "verification_scope" in block and "authority_scope" in block and "degenerate_window" in block
+    assert "| F6 | unmeasured |" in block
+    assert "A dash means the instrument states no limit, not that it has none." in block
+
+
+def test_instrument_name_strips_values_and_timestamps():
+    assert gcs.instrument_name("floor_producer:PASS:receipt_ledger@2026-12-13T07:44:24Z") == "receipt_ledger"
+    assert gcs.instrument_name("floor_producer:MEASURED:witness_coherence=0.84@t") == "witness_coherence"
+    assert gcs.instrument_name("arifflow_probe:quotient=1.03;floor=0.5@t") == "arifflow_probe"
+    assert gcs.instrument_name("floor_producer:UNMEASURED:unmeasured_default:f6_partially_measured@t") == "unmeasured_default"
