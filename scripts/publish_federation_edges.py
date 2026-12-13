@@ -276,19 +276,6 @@ def _build_finding_lifecycle(item: dict[str, Any], card: dict[str, Any]) -> dict
             "supersedes": "raw-signature-footer-string",
             "falsifier": "UI displays signature key_id without verification_status and issuer_binding scope",
         },
-        "F-008": {
-            "finding_id": "FND-008",
-            "knowledge_class": "domain",
-            "proposed_change": "Track build_vs_deployed and workspace_vs_deployed drift as separate orthogonal axes",
-            "verification_state": "PASS",
-            "authorization_state": "AUTHORIZED",
-            "execution_state": "EXECUTED",
-            "outcome_witness": "git status on /root/arifOS clean; source_commit == deployed_commit == f22d2cf; build=ALIGNED workspace=ALIGNED",
-            "human_acceptance": "ACCEPTED",
-            "canonical_writeback": "public-state.v1#runtime_identity.drift",
-            "supersedes": "single-boolean-drift-flag",
-            "falsifier": "git status --porcelain on deployed tree clean AND source_commit == deployed_commit",
-        },
         "F-009": {
             "finding_id": "FND-009",
             "knowledge_class": "skill",
@@ -339,7 +326,8 @@ def _build_finding_lifecycle(item: dict[str, Any], card: dict[str, Any]) -> dict
 
 def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
     # 1. C1 & C2: Capabilities invocability vs request authorization + freshness window
-    cap = card.get("capabilities")
+    cap = card.get("capabilities") if isinstance(card.get("capabilities"), dict) else {}
+    card["capabilities"] = cap
     snap_cap = snap.get("capabilities") if isinstance(snap.get("capabilities"), dict) else {}
     if isinstance(cap, dict):
         inv = _unwrap(cap.get("invocable_count"))
@@ -358,6 +346,8 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
             f"TECHNICALLY INVOCABLE: {inv if inv is not None else 'UNKNOWN'} canonical"
         )
         mat = _unwrap(cap.get("matrix"))
+        if not isinstance(mat, list):
+            cap["matrix"] = []
         if isinstance(mat, list):
             rec_tested = 0
             fresh_45m = 0
@@ -507,7 +497,7 @@ def enrich_card(card: dict[str, Any], snap: dict[str, Any]) -> None:
                 "verification_state": "PASS",
                 "authorization_state": "AUTHORIZED",
                 "execution_state": "EXECUTED",
-                "outcome_witness": f"{cap.get('recorded_test_count', 8)}/8 recorded tests · {cap.get('tested_within_freshness_window_count', 2)}/8 within 45m window (TTL=2700s)",
+                "outcome_witness": f"{cap.get('recorded_test_count', 'UNKNOWN')} recorded tests · {cap.get('tested_within_freshness_window_count', 'UNKNOWN')} within 45m window (TTL=2700s)",
                 "human_acceptance": "ACCEPTED",
                 "canonical_writeback": "public-state.v1#capabilities.tested_within_freshness_window_count",
                 "supersedes": "unbounded-tested-fresh-label",
@@ -637,11 +627,19 @@ def main() -> None:
         "aaa_live_commit": _repo_head("/root/AAA", "HEAD"),
         "chron_head_commit": _repo_head("/root/chron", "HEAD"),
     }
-    projection = build_release_projection(
-        _live_health(),
-        heads,
-        generated_at=generated_at.isoformat().replace("+00:00", "Z"),
-    )
+    try:
+        projection = build_release_projection(
+            _live_health(),
+            heads,
+            generated_at=generated_at.isoformat().replace("+00:00", "Z"),
+        )
+    except Exception as exc:
+        projection = build_release_projection(
+            {}, {}, generated_at=generated_at.isoformat().replace("+00:00", "Z")
+        )
+        projection["refresh_error"] = str(exc)[:200]
+        write_publication_set([(RELEASE_JSON, projection)])
+        raise
     publications.append((RELEASE_JSON, projection))
     write_publication_set(publications)
     print(

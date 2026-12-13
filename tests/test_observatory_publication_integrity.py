@@ -164,7 +164,7 @@ def test_build_public_state_rolls_back_partial_write(tmp_path, monkeypatch):
     assert json.loads(third.read_text()) == {"old": True}
 
 
-def test_main_health_failure_leaves_every_publication_untouched(tmp_path, monkeypatch):
+def test_main_health_failure_marks_release_unknown_without_touching_cards(tmp_path, monkeypatch):
     snapshot = tmp_path / "snapshot.json"
     snapshot.write_text(json.dumps({"federation_edges": {"edges": []}}))
     first = tmp_path / "first.json"
@@ -186,4 +186,19 @@ def test_main_health_failure_leaves_every_publication_untouched(tmp_path, monkey
 
     assert json.loads(first.read_text()) == {"schema_version": "arifos.public-state.v1", "old": True}
     assert json.loads(second.read_text()) == {"schema_version": "arifos.public-state.v1", "old": True}
-    assert json.loads(release.read_text()) == {"old": True}
+    projection = json.loads(release.read_text())
+    assert projection["status"] == "UNKNOWN_PROJECTED"
+    assert projection["arifos_live_commit"] == "UNKNOWN"
+    assert projection["generated_at"] != "2026-12-12T20:00:00Z"
+
+
+def test_findings_do_not_fabricate_f008_or_crash_without_capabilities():
+    card = {"findings": {"items": [{"id": "F-008", "status": "OPEN"}]}}
+
+    module.enrich_card(card, {})
+
+    assert card["capabilities"]["matrix"] == []
+    assert all(
+        item.get("id") != "F-008"
+        for item in card["findings"]["contradiction_register"]
+    )
