@@ -69,6 +69,9 @@ jobs:
           echo "kernel=godel_active" >> "$GITHUB_OUTPUT"
 
       - name: Validate SHA-bound external witness attestation
+        env:
+          LANE_WITNESS_VERIFIED: ${{ steps.lane_witness.outputs.lane_verified }}
+          LANE_WITNESS_ATTESTATION: ${{ steps.lane_witness.outputs.lane_attestation }}
         id: attest
         uses: actions/github-script@v9
         with:
@@ -124,6 +127,11 @@ jobs:
 
             // ── Reject self-witnessing ──
             const externalAttestations = validAttestations.filter(a => a.user !== prAuthor);
+            // Lane-witnessed attestations verified by the previous step (2026-12-13, FI-008).
+            // A registered lane may witness a PR with its own key; without a valid signature it counts for nothing.
+            const laneVerified = (process.env.LANE_WITNESS_VERIFIED || '').trim() === 'true';
+            const laneAttestation = laneVerified ? JSON.parse(process.env.LANE_WITNESS_ATTESTATION || '{}') : null;
+            if (laneAttestation) externalAttestations.push({ user: 'lane:' + (laneAttestation.witness_lane || 'unknown'), id: 'lane', att: laneAttestation });
 
             if (hasLabel && externalAttestations.length === 0) {
               core.warning('Label "external-witness-attested" present but no valid non-author attestation found. Label alone is insufficient.');
@@ -164,6 +172,49 @@ jobs:
             core.setOutput('witness_user', best.user);
             core.setOutput('witness_verdict', best.att.verdict);
             core.setOutput('witness_scope', best.att.scope);
+
+      # ── Lane witness (2026-12-13, FI-008) ──────────────────────────────────────
+      # A registered lane may witness this PR with its own key, so W3 is not
+      # permanently unsatisfiable in this fleet. The signature is verified against
+      # .github/witness/allowed_signers (published lane public keys). Fail closed:
+      # no allowed_signers file, or no valid signature -> no lane witness.
+      - name: Verify lane-witnessed attestation
+        id: lane_witness
+        if: always()
+        run: |
+          set -euo pipefail
+          ALLOWED=.github/witness/allowed_signers
+          if [ ! -r "$ALLOWED" ]; then
+            echo "no allowed_signers file -> no lane witness"; exit 0
+          fi
+          PR="${{ github.event.pull_request.number }}"
+          COMMENTS=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --jq '.[] | select(.body | test("witness_lane")) | .body' 2>/dev/null || true)
+          [ -z "$COMMENTS" ] && { echo "no lane-signed attestation comment"; exit 0; }
+          TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+          printf '%s' "$COMMENTS" > "$TMP/comments.txt"
+          python3 - "$TMP/comments.txt" > "$TMP/att.txt" <<'PYEOF'
+          import json, re, sys
+          body = open(sys.argv[1]).read()
+          best = None
+          for m in re.finditer(r'```json\s*(\{.*?\})\s*```', body, re.S):
+              try: a = json.loads(m.group(1))
+              except Exception: continue
+              if a.get('witness_lane') and a.get('signature'): best = a
+          print(json.dumps(best) if best else '')
+          PYEOF
+          ATT=$(cat "$TMP/att.txt")
+          [ -z "$ATT" ] && { echo "no parseable lane attestation"; exit 0; }
+          LANE=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("witness_lane",""))')
+          SIG=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("signature",""))')
+          printf '%s' "$ATT" > "$TMP/payload.json"
+          printf '%s' "$SIG" > "$TMP/sig.asc"
+          if ssh-keygen -Y verify -f "$ALLOWED" -I "$LANE" -n arifos-witness -s "$TMP/sig.asc" < "$TMP/payload.json" >/dev/null 2>&1; then
+            echo "lane attestation from $LANE verified"
+            echo "lane_verified=true" >> "$GITHUB_OUTPUT"
+            echo "lane_attestation=$(python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))))' "$TMP/payload.json")" >> "$GITHUB_OUTPUT"
+          else
+            echo "lane attestation from $LANE did not verify"
+          fi
 
       - name: Audit receipt
         if: success()
