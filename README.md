@@ -148,6 +148,8 @@ flowchart TD
 
 This diagram is a responsibility model, not a measured network topology. The loop closes only when the outcome has been checked against reality.
 
+The execution half of this loop, with each link, how to check it and its observed status, is in the A-FORGE README: [The loop with arifOS](https://github.com/ariffazil/A-FORGE#the-loop-with-arifos). On 2026-12-13 two links had code behind them, two were not proven and one was unknown from the repository.
+
 ## The constitution
 
 Every governed action is evaluated against thirteen constitutional floors. The verdicts are ordered and non-compensatory: a stronger verdict always dominates a weaker one.
