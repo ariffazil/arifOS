@@ -7,7 +7,9 @@
     "ACTIVE",
     "STALE",
     "EXPIRED",
-    "SUPERSEDED"
+    "SUPERSEDED",
+    "RETRACTED",
+    "DISPUTED"
   ],
   "expiry_defaults_days": {
     "OBS": 365,
@@ -38,6 +40,20 @@
       "permit_superseded": true,
       "min_confidence": null,
       "label": "HISTORICAL"
+    },
+    "audit": {
+      "description": "Forensic lineage mode \u2014 includes RETRACTED and DISPUTED records, labelled.",
+      "admit_statuses": [
+        "ACTIVE",
+        "STALE",
+        "EXPIRED",
+        "SUPERSEDED",
+        "RETRACTED",
+        "DISPUTED"
+      ],
+      "permit_superseded": true,
+      "min_confidence": null,
+      "label": "AUDIT_LINEAGE"
     }
   },
   "refusal": {
@@ -50,6 +66,10 @@
       "STATUS_NOT_ADMISSIBLE",
       "EXPIRED_BY_TIME",
       "SUPERSEDED",
+      "RETRACTED",
+      "DISPUTED",
+      "FUTURE_NOT_YET_VALID",
+      "INTENTION_NOT_FACT",
       "LOW_CONFIDENCE"
     ]
   }

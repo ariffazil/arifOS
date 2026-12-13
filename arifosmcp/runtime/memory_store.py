@@ -357,7 +357,8 @@ async def _pg_supersede(
 
         conn = await asyncpg.connect(_PG_URL, timeout=5, statement_cache_size=0)
         try:
-            status_val = "revoked" if resolution_kind == "retract" else "superseded"
+            status_val = "retracted" if resolution_kind == "retract" else "superseded"
+            lifecycle_upper = "RETRACTED" if resolution_kind == "retract" else "SUPERSEDED"
             row = await conn.fetchrow(
                 """
                 UPDATE memory_store
@@ -366,12 +367,15 @@ async def _pg_supersede(
                     deleted_at = now(),
                     metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
                         'status', $3::text,
+                        'lifecycle_status', $6::text,
                         'superseded_by', $2::text,
                         'superseded_at', now()::text,
                         'supersession_reason', $4::text,
                         'resolution_kind', $5::text
                     )
-                WHERE id = $1::uuid AND deleted_at IS NULL
+                WHERE id = $1::uuid
+                  AND deleted_at IS NULL
+                  AND superseded_by IS NULL
                 RETURNING qdrant_id
                 """,
                 old_memory_id,
@@ -379,45 +383,40 @@ async def _pg_supersede(
                 status_val,
                 reason,
                 resolution_kind,
+                lifecycle_upper,
             )
             success = row is not None
             if success:
-                # Synchronize Qdrant payload if vector index exists (P1-MEM-002)
+                # Synchronize Qdrant payload + SRO block if vector index exists (P1-MEM-002)
+                synced_ok = False
                 try:
+                    from arifosmcp.memory.vector_memory_qdrant import vector_sync_lifecycle  # noqa: PLC0415
+
                     now_iso = datetime.now(timezone.utc).isoformat()
-                    update_payload = {
-                        "active": False,
-                        "status": status_val,
-                        "superseded_by": str(new_memory_id),
-                        "superseded_at": now_iso,
-                        "supersession_reason": reason,
-                        "resolution_kind": resolution_kind,
-                    }
                     client = _get_qdrant_client()
                     q_id = str(row["qdrant_id"]) if row and row["qdrant_id"] else None
-                    if q_id:
-                        try:
-                            client.set_payload(
-                                collection_name=_QDRANT_COLLECTION,
-                                payload=update_payload,
-                                points=[q_id],
-                            )
-                        except Exception:
-                            pass
-                    # Also match by memory_id payload filter in case point_id differs
-                    from qdrant_client.models import FieldCondition, Filter, MatchValue  # noqa: PLC0415
+                    sync_res = vector_sync_lifecycle(
+                        memory_id=str(old_memory_id),
+                        point_id=q_id,
+                        lifecycle_status=lifecycle_upper,
+                        superseded_by=str(new_memory_id),
+                        reason=reason,
+                        now_iso=now_iso,
+                        client=client,
+                        collection_name=_QDRANT_COLLECTION,
+                    )
+                    synced_ok = bool(sync_res.get("ok"))
+                except Exception as q_exc:
+                    logger.debug("Qdrant payload sync on supersede: %s", q_exc)
+                    synced_ok = False
+                if not synced_ok:
                     try:
-                        client.set_payload(
-                            collection_name=_QDRANT_COLLECTION,
-                            payload=update_payload,
-                            points=Filter(
-                                must=[FieldCondition(key="memory_id", match=MatchValue(value=str(old_memory_id)))]
-                            ),
+                        await conn.execute(
+                            "UPDATE memory_store SET distillation_status = 'projection_pending' WHERE id = $1::uuid",
+                            old_memory_id,
                         )
                     except Exception:
                         pass
-                except Exception as q_exc:
-                    logger.debug("Qdrant payload sync on supersede: %s", q_exc)
             return success
         finally:
             await conn.close()
@@ -545,7 +544,7 @@ async def _pg_update_qdrant_id(memory_id: str, qdrant_id: str) -> bool:
         conn = await asyncpg.connect(_PG_URL, timeout=5, statement_cache_size=0)
         try:
             await conn.execute(
-                "UPDATE memory_store SET qdrant_id = $1::uuid WHERE id = $2::uuid",
+                "UPDATE memory_store SET qdrant_id = $1::uuid, distillation_status = 'indexed' WHERE id = $2::uuid",
                 qdrant_id,
                 memory_id,
             )
@@ -555,6 +554,116 @@ async def _pg_update_qdrant_id(memory_id: str, qdrant_id: str) -> bool:
     except Exception as exc:
         logger.warning("FLT3: L4 qdrant_id back-ref update failed for %s: %s", memory_id, exc)
         return False
+
+
+async def _pg_fetch_pending_projections(limit: int = 50) -> list[dict[str, Any]]:
+    """Fetch canonical rows whose Qdrant projection is missing or pending lifecycle sync."""
+    import asyncpg  # noqa: PLC0415
+
+    conn = await asyncpg.connect(_PG_URL, timeout=5, statement_cache_size=0)
+    try:
+        rows = await conn.fetch(
+            """
+            SELECT id::text, tier, text, metadata, qdrant_id::text, session_id,
+                   distillation_status, valid_at, recorded_at, created_at, deleted_at, superseded_by::text
+            FROM memory_store
+            WHERE (qdrant_id IS NULL AND deleted_at IS NULL)
+               OR distillation_status = 'projection_pending'
+            ORDER BY created_at ASC
+            LIMIT $1
+            """,
+            limit,
+        )
+        out = []
+        for r in rows:
+            meta = json.loads(r["metadata"]) if isinstance(r["metadata"], str) else (r["metadata"] or {})
+            out.append(
+                {
+                    "id": str(r["id"]),
+                    "tier": r["tier"],
+                    "text": r["text"],
+                    "metadata": meta,
+                    "qdrant_id": r["qdrant_id"],
+                    "session_id": r["session_id"],
+                    "distillation_status": r["distillation_status"],
+                    "valid_at": r["valid_at"],
+                    "recorded_at": r["recorded_at"],
+                    "created_at": r["created_at"],
+                    "deleted_at": r["deleted_at"],
+                    "superseded_by": r["superseded_by"],
+                }
+            )
+        return out
+    finally:
+        await conn.close()
+
+
+async def _pg_mark_projection_synced(memory_id: str, status: str = "indexed") -> bool:
+    """Mark a reconciled row's distillation_status as synced."""
+    try:
+        import asyncpg  # noqa: PLC0415
+
+        conn = await asyncpg.connect(_PG_URL, timeout=5, statement_cache_size=0)
+        try:
+            await conn.execute(
+                "UPDATE memory_store SET distillation_status = $1 WHERE id = $2::uuid",
+                status,
+                memory_id,
+            )
+            return True
+        finally:
+            await conn.close()
+    except Exception as exc:
+        logger.warning("Failed to mark projection synced for %s: %s", memory_id, exc)
+        return False
+
+
+async def _pg_fetch_canonical_states(memory_ids: list[str]) -> dict[str, dict[str, Any]] | None:
+    """Fetch canonical status fields from Postgres for candidate memory_ids.
+
+    Returns None when Postgres is unavailable so governing recall can fail closed.
+    """
+    if not _PG_URL:
+        return None
+    try:
+        import asyncpg  # noqa: PLC0415
+
+        conn = await asyncpg.connect(_PG_URL, timeout=3, statement_cache_size=0)
+        try:
+            if not memory_ids:
+                await conn.fetchval("SELECT 1")
+                return {}
+            valid_uuids = []
+            for mid in memory_ids:
+                try:
+                    valid_uuids.append(str(uuid.UUID(str(mid))))
+                except (ValueError, TypeError):
+                    continue
+            if not valid_uuids:
+                return {}
+            rows = await conn.fetch(
+                """
+                SELECT id::text, deleted_at, superseded_by::text, metadata
+                FROM memory_store
+                WHERE id = ANY($1::uuid[])
+                """,
+                valid_uuids,
+            )
+            states: dict[str, dict[str, Any]] = {}
+            for r in rows:
+                meta = json.loads(r["metadata"]) if isinstance(r["metadata"], str) else (r["metadata"] or {})
+                states[str(r["id"])] = {
+                    "id": str(r["id"]),
+                    "deleted_at": r["deleted_at"],
+                    "superseded_by": r["superseded_by"],
+                    "metadata": meta,
+                }
+            return states
+        finally:
+            await conn.close()
+    except Exception as exc:
+        logger.warning("Canonical state fetch failed (fail closed): %s", exc)
+        return None
 
 
 async def _pg_load_canonical(actor_id: str, limit: int = 5) -> list[dict]:
@@ -1992,7 +2101,7 @@ def search(
             if not include_historical:
                 must_not_conditions.append(FieldCondition(key="active", match=MatchValue(value=False)))
                 must_not_conditions.append(
-                    FieldCondition(key="status", match=MatchAny(any=["superseded", "revoked"]))
+                    FieldCondition(key="status", match=MatchAny(any=["superseded", "revoked", "retracted", "disputed"]))
                 )
 
             qdrant_filter = (
@@ -2049,7 +2158,7 @@ def search(
                     if pid in sro_refused_pids:
                         continue
                     if not include_historical:
-                        if p.get("active") is False or p.get("status") in ("superseded", "revoked") or p.get("superseded_by"):
+                        if p.get("active") is False or p.get("status") in ("superseded", "revoked", "retracted", "disputed") or p.get("superseded_by"):
                             continue
                     rrf_scores[pid] = rrf_scores.get(pid, 0.0) + weight / (RRF_K + rank + 1)
                     if pid not in dedup_map:

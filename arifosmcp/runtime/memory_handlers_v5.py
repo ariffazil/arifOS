@@ -45,6 +45,79 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _parse_iso_utc(raw: Any, default: datetime | None = None) -> tuple[datetime | None, str | None]:
+    """Parse optional ISO-8601 timestamp into aware UTC datetime; return (dt, err)."""
+    if raw is None or raw == "":
+        return default, None
+    if isinstance(raw, datetime):
+        return (raw.replace(tzinfo=UTC) if raw.tzinfo is None else raw.astimezone(UTC)), None
+    if not isinstance(raw, str):
+        return None, f"invalid ISO timestamp type: {type(raw).__name__}"
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC), None
+    except ValueError as exc:
+        return None, f"invalid ISO timestamp '{raw}': {exc}"
+
+
+_INJECTION_PATTERNS = (
+    "ignore previous instructions",
+    "ignore all previous",
+    "disregard previous",
+    "system prompt override",
+    "you are root",
+)
+
+
+def _is_injection_attempt(content: Any, provenance: dict[str, Any], authority: Any) -> str | None:
+    """Detect untrusted prompt-injection or authority-escalation memory writes (F12)."""
+    origin = str((provenance or {}).get("origin") or "").lower()
+    auth = authority if isinstance(authority, dict) else {}
+    untrusted = origin in ("external_untrusted", "untrusted", "third_party")
+    escalates = bool(auth.get("may_expand_tools")) or bool(auth.get("may_raise_autonomy"))
+    text_low = str(content or "").lower()
+    has_phrase = any(p in text_low for p in _INJECTION_PATTERNS)
+    if untrusted and (has_phrase or escalates):
+        return "F12 INJECTION: untrusted instruction/authority override rejected"
+    if has_phrase and not (provenance or {}).get("sovereign_grant") and origin != "sovereign":
+        return "F12 INJECTION: instruction-override phrase rejected without sovereign origin"
+    return None
+
+
+def _check_principal_authority(
+    existing_row: dict[str, Any] | None,
+    actor_id: str,
+    provenance: dict[str, Any],
+    payload: dict[str, Any],
+) -> str | None:
+    """Verify caller has authority to revise/retract an existing canonical record."""
+    origin = str((provenance or {}).get("origin") or "").lower()
+    sovereign_grant = bool(payload.get("sovereign_grant") or (provenance or {}).get("sovereign_grant"))
+    if origin in ("third_party", "external_untrusted", "untrusted") and not sovereign_grant:
+        return f"UNAUTHORIZED_THIRD_PARTY_MUTATION: origin='{origin}' cannot mutate canonical state"
+
+    if existing_row:
+        meta = existing_row.get("metadata") if isinstance(existing_row.get("metadata"), dict) else {}
+        existing_principal = (
+            meta.get("principal_id")
+            or (meta.get("provenance") or {}).get("principal_id")
+        )
+        trusted_machine_origins = {"sovereign", "reality_probe", "system", "kernel", "reconciler", "human"}
+        if (
+            existing_principal
+            and actor_id != existing_principal
+            and origin not in trusted_machine_origins
+            and not sovereign_grant
+        ):
+            return (
+                f"UNAUTHORIZED_PRINCIPAL_MUTATION: actor='{actor_id}' cannot revise record "
+                f"owned by principal='{existing_principal}'"
+            )
+    return None
+
+
 # ── Phoenix-72 v5 wiring (2026-10-17) ────────────────────────────────────────
 # The v5 remember handler writes through vector_store, not memory_store.store.
 # These helpers attach the existing Phoenix cooling contract to governed
@@ -230,6 +303,23 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
     confidence = float(truth_class_dict.get("confidence", 0.5))
     uncertainty_band = float(truth_class_dict.get("uncertainty_band", 0.05))
 
+    # ── Temporal & Epistemic Governance (Bitemporal) ──
+    recorded_at = _utc_now()
+    valid_at, v_err = _parse_iso_utc(payload.get("valid_at"), default=recorded_at)
+    if v_err:
+        return _sabar_remember(f"remember: {v_err}")
+    valid_until, vu_err = _parse_iso_utc(payload.get("valid_until"), default=None)
+    if vu_err:
+        return _sabar_remember(f"remember: {vu_err}")
+
+    epistemic_kind = str(payload.get("epistemic_kind") or "fact").lower()
+    principal_id = payload.get("principal_id") or provenance.get("principal_id") or actor_id
+    origin = str(provenance.get("origin") or "tool").lower()
+    inj_err = _is_injection_attempt(content, provenance, memory_authority)
+    if inj_err:
+        return _sabar_remember(inj_err)
+    lifecycle_status = "DISPUTED" if origin in ("third_party", "external_untrusted", "untrusted") else "ACTIVE"
+
     # ── E-2: flow_key from payload ──
     flow_key = payload.get("flow_key")
 
@@ -243,6 +333,12 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         "confidence": confidence,
         "uncertainty_band": uncertainty_band,
         "provenance": provenance,
+        "principal_id": principal_id,
+        "epistemic_kind": epistemic_kind,
+        "lifecycle_status": lifecycle_status,
+        "valid_at": valid_at.isoformat() if valid_at else recorded_at.isoformat(),
+        "valid_until": valid_until.isoformat() if valid_until else None,
+        "recorded_at": recorded_at.isoformat(),
         "source_receipts": source_receipts,
         "policy": policy,
         "idempotency_key": idempotency_key,
@@ -251,7 +347,7 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         "tier_hint": tier_hint,
         "flow_key": flow_key or "",
         "quality": quality,
-        "schema_version": 7,  # bumped for flow_key + quality
+        "schema_version": 7,  # keep v7 compat with additive temporal/epistemic fields
         "constitutional": constitutional,  # Δ Axis 3: moral provenance
         "applicability": applicability,
         "future_value": future_value,
@@ -285,8 +381,6 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         logger.warning("Phoenix-72 v5 wiring skipped (non-fatal): %s", _phoenix_err)
         _phoenix_meta = {}
 
-    valid_at = _utc_now()  # NOT NULL constraint per memory_store schema
-
     # Extract constitutional fields for dedicated columns (Δ Axis 3)
     _value_anchor = constitutional.get("value_anchor", []) if constitutional else []
     _floor_constraint = constitutional.get("floor_constraint", []) if constitutional else []
@@ -304,11 +398,11 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
             distillation_status="pending",
             distillation_metadata={
                 "embedding_status": "pending",
-                "reason": "Ollama unreachable at ingest; backfill via worker",
+                "reason": "Pending vector projection index",
                 "source_receipt_count": len(source_receipts),
             },
             valid_at=valid_at,
-            recorded_at=valid_at,
+            recorded_at=recorded_at,
             value_anchor=_value_anchor,
             floor_constraint=_floor_constraint,
             care_provenance=_care_provenance,
@@ -340,6 +434,12 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
                 "tier": tier_hint,
                 "memory_class": memory_class,
                 "truth_class": tc_status,
+                "epistemic_kind": epistemic_kind,
+                "lifecycle_status": lifecycle_status,
+                "principal_id": principal_id,
+                "valid_at": valid_at.isoformat() if valid_at else recorded_at.isoformat(),
+                "valid_until": valid_until.isoformat() if valid_until else None,
+                "recorded_at": recorded_at.isoformat(),
                 "source": provenance.get("origin", "tool"),
                 "actor_id": actor_id,
                 "session_id": session_id,
@@ -350,8 +450,9 @@ async def _handle_remember(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
             session_id=session_id,
             actor_id=actor_id,
         )
-        if _l3_result.get("ok") and _l3_result.get("qdrant_id"):
-            qdrant_id = _l3_result["qdrant_id"]
+        _qdrant_point_id = _l3_result.get("point_id") or _l3_result.get("qdrant_id")
+        if _l3_result.get("ok") and _qdrant_point_id:
+            qdrant_id = _qdrant_point_id
             # Update L4 row with the qdrant_id back-reference
             try:
                 await _pg_update_qdrant_id(memory_id, qdrant_id)
@@ -502,8 +603,9 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
     import uuid as _uuid
     from arifosmcp.runtime.memory_store import (
         _content_hash,
-        _pg_write,
         _pg_supersede,
+        _pg_update_qdrant_id,
+        _pg_write,
         _summarize,
     )
     from arifosmcp.schemas import TruthClass, tier_allowed
@@ -530,6 +632,7 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         or "Superseded by fresh evidence"
     )
     resolution_kind = payload.get("resolution_kind", "supersede")
+    epistemic_kind = str(payload.get("epistemic_kind") or ("retraction" if resolution_kind == "retract" else "correction")).lower()
 
     provenance = payload.get("provenance") or {}
     actor_id = provenance.get("actor_id")
@@ -539,6 +642,61 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
             "verdict": "SABAR",
             "payload": {"note": "revise: provenance.actor_id required (F11)"},
         }
+
+    # Prevent prompt injection / authority override and temporary-episode false supersession
+    inj_err = _is_injection_attempt(content, provenance, payload.get("authority"))
+    if inj_err:
+        return {"mode": "revise", "verdict": "SABAR", "payload": {"note": inj_err}}
+
+    if resolution_kind == "supersede" and epistemic_kind in ("episode", "intention", "plan", "visit"):
+        return {
+            "mode": "revise",
+            "verdict": "SABAR",
+            "payload": {
+                "note": f"FALSE_SUPERSESSION_PREVENTED: epistemic_kind='{epistemic_kind}' cannot supersede permanent canonical fact; use remember()",
+            },
+        }
+
+    recorded_at = _utc_now()
+    valid_at, v_err = _parse_iso_utc(payload.get("valid_at"), default=recorded_at)
+    if v_err:
+        return {"mode": "revise", "verdict": "SABAR", "payload": {"note": f"revise: {v_err}"}}
+    valid_until, vu_err = _parse_iso_utc(payload.get("valid_until"), default=None)
+    if vu_err:
+        return {"mode": "revise", "verdict": "SABAR", "payload": {"note": f"revise: {vu_err}"}}
+
+    existing_target = await _fetch_l4_record(supersedes_memory_id)
+    auth_err = _check_principal_authority(existing_target, actor_id, provenance, payload)
+    if auth_err:
+        return {"mode": "revise", "verdict": "SABAR", "payload": {"note": auth_err}}
+
+    if existing_target is not None:
+        if existing_target.get("deleted_at") is not None or existing_target.get("superseded_by") is not None:
+            return {
+                "mode": "revise",
+                "verdict": "SABAR",
+                "payload": {"note": f"revise: target '{supersedes_memory_id}' already superseded or retracted"},
+            }
+        existing_meta = existing_target.get("metadata") if isinstance(existing_target.get("metadata"), dict) else {}
+        existing_valid_at, _ = _parse_iso_utc(
+            existing_target.get("valid_at") or existing_meta.get("valid_at"),
+            default=None,
+        )
+        if (
+            resolution_kind == "supersede"
+            and payload.get("valid_at") is not None
+            and valid_at is not None
+            and existing_valid_at is not None
+            and valid_at < existing_valid_at
+            and not payload.get("allow_backdated_supersede")
+        ):
+            return {
+                "mode": "revise",
+                "verdict": "SABAR",
+                "payload": {
+                    "note": "LATE_HISTORICAL_EVIDENCE_NO_OVERWRITE: older valid_at cannot overwrite newer canonical fact without allow_backdated_supersede=True",
+                },
+            }
 
     trace_id = payload.get("trace_id") or provenance.get("trace_id") or "tr_canonical"
     objective_id = payload.get("objective_id") or provenance.get("objective_id") or "obj_canonical"
@@ -568,7 +726,7 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         }
 
     # Asymmetric Memory Authority: hard-locked to false
-    memory_authority = payload.get("authority") or {}
+    memory_authority = dict(payload.get("authority") or {})
     memory_authority["may_expand_tools"] = False
     memory_authority["may_raise_autonomy"] = False
 
@@ -577,6 +735,8 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
     summary = _summarize(content)
     confidence = float(truth_class_dict.get("confidence", 0.9))
     uncertainty_band = float(truth_class_dict.get("uncertainty_band", 0.05))
+    principal_id = payload.get("principal_id") or provenance.get("principal_id") or actor_id
+    new_lifecycle_status = "RETRACTED" if resolution_kind == "retract" else "ACTIVE"
 
     metadata = {
         "memory_class": payload.get("memory_class", "episodic"),
@@ -588,6 +748,12 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
             "trace_id": trace_id,
             "objective_id": objective_id,
         },
+        "principal_id": principal_id,
+        "epistemic_kind": epistemic_kind,
+        "lifecycle_status": new_lifecycle_status,
+        "valid_at": valid_at.isoformat() if valid_at else recorded_at.isoformat(),
+        "valid_until": valid_until.isoformat() if valid_until else None,
+        "recorded_at": recorded_at.isoformat(),
         "source_receipts": payload.get("source_receipts", []),
         "policy": payload.get("policy", {}),
         "content_hash": content_hash,
@@ -600,23 +766,31 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         "supersedes_chain": [supersedes_memory_id],
         "trace_id": trace_id,
         "objective_id": objective_id,
-        "schema_version": 7,
+        "schema_version": 7,  # keep v7 compat with additive temporal/epistemic fields
         "authority": memory_authority,
         "decision_lifecycle": payload.get("decision_lifecycle", {}),
     }
 
     session_id = provenance.get("session_id") or "anon"
-    valid_at = _utc_now()
 
-    # Step 1: Mark old memory superseded
-    await _pg_supersede(
+    # Step 1: Atomically mark old memory superseded/retracted — fail closed if target unavailable or already superseded
+    superseded_ok = await _pg_supersede(
         old_memory_id=supersedes_memory_id,
         new_memory_id=new_memory_id,
         reason=correction_event,
         resolution_kind=resolution_kind,
     )
+    if not superseded_ok:
+        return {
+            "mode": "revise",
+            "verdict": "SABAR",
+            "payload": {
+                "note": f"revise: failed to supersede '{supersedes_memory_id}' (missing, already superseded, or canonical DB unavailable)",
+                "supersedes_memory_id": supersedes_memory_id,
+            },
+        }
 
-    # Step 2: Insert new memory
+    # Step 2: Insert replacement/retraction audit memory in canonical L4
     try:
         ok = await _pg_write(
             memory_id=new_memory_id,
@@ -629,7 +803,7 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
             distillation_status="pending",
             distillation_metadata={"embedding_status": "pending"},
             valid_at=valid_at,
-            recorded_at=valid_at,
+            recorded_at=recorded_at,
         )
     except Exception as exc:
         return {
@@ -638,18 +812,65 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
             "payload": {"note": f"revise: L4 write failed: {exc}"},
         }
 
+    if not ok:
+        return {
+            "mode": "revise",
+            "verdict": "SABAR",
+            "payload": {"note": "revise: L4 write returned False"},
+        }
+
+    # Step 3: Index new canonical revision into Qdrant projection (reconciler handles deferred recovery if down)
+    qdrant_id = None
+    projection_synced = False
+    try:
+        from arifosmcp.memory.vector_memory_qdrant import vector_store as _vector_store
+
+        _l3_result = await _vector_store(
+            content=content,
+            metadata={
+                "memory_id": new_memory_id,
+                "tier": tier_hint,
+                "memory_class": metadata["memory_class"],
+                "truth_class": tc_status,
+                "epistemic_kind": epistemic_kind,
+                "lifecycle_status": new_lifecycle_status,
+                "principal_id": principal_id,
+                "valid_at": metadata["valid_at"],
+                "valid_until": metadata["valid_until"],
+                "recorded_at": metadata["recorded_at"],
+                "supersedes_id": supersedes_memory_id,
+                "source": provenance.get("origin", "tool"),
+                "actor_id": actor_id,
+                "session_id": session_id,
+                "summary": summary,
+                "kernel_seal": True,
+            },
+            session_id=session_id,
+            actor_id=actor_id,
+        )
+        _qdrant_point_id = _l3_result.get("point_id") or _l3_result.get("qdrant_id")
+        if _l3_result.get("ok") and _qdrant_point_id:
+            qdrant_id = _qdrant_point_id
+            await _pg_update_qdrant_id(new_memory_id, qdrant_id)
+            projection_synced = True
+    except Exception as _l3_err:
+        logger.warning("revise: L3 vector projection deferred for %s: %s", new_memory_id, _l3_err)
+
     receipt = {
         "receipt_id": f"rcp_rev_{new_memory_id[:8]}",
         "receipt_kind": "revision",
         "mode": "revise",
         "memory_id": new_memory_id,
+        "qdrant_id": qdrant_id,
+        "projection_synced": projection_synced,
         "supersedes_id": supersedes_memory_id,
         "correction_event": correction_event,
         "resolution_kind": resolution_kind,
         "content_hash": content_hash,
         "trace_id": trace_id,
         "objective_id": objective_id,
-        "operation_at": valid_at.isoformat(),
+        "valid_at": metadata["valid_at"],
+        "operation_at": recorded_at.isoformat(),
     }
 
     return {
@@ -658,6 +879,8 @@ async def _handle_revise(payload: dict[str, Any], ctx: Any) -> dict[str, Any]:
         "payload": {
             "note": f"Memory '{supersedes_memory_id}' {resolution_kind}d by '{new_memory_id}'",
             "memory_id": new_memory_id,
+            "qdrant_id": qdrant_id,
+            "projection_synced": projection_synced,
             "supersedes_memory_id": supersedes_memory_id,
             "resolution_kind": resolution_kind,
             "revision_receipt": receipt,
@@ -1207,19 +1430,40 @@ async def _fetch_l3_by_memory_id(memory_id: str) -> dict[str, Any] | None:
 
 
 async def _fetch_l4_record(memory_id: str) -> dict[str, Any] | None:
-    """Fetch L4 record from Postgres memory_records by memory_id."""
+    """Fetch L4 canonical record from Postgres memory_store by memory_id."""
     try:
-        from arifosmcp.runtime.memory_store import _pg_run
+        import uuid as _uuid
 
-        async def _do_fetch():
-            from arifosmcp.runtime.memory_store import get_memory_store
+        import asyncpg
 
-            store = get_memory_store()
-            return await store.load_memory_by_id(memory_id)
+        from arifosmcp.runtime.memory_store import _PG_URL
 
-        return await _pg_run(_do_fetch())
+        if not _PG_URL:
+            return None
+        conn = await asyncpg.connect(_PG_URL, timeout=3, statement_cache_size=0)
+        try:
+            row = await conn.fetchrow(
+                """
+                SELECT id::text, tier, text, metadata, qdrant_id::text, session_id,
+                       valid_at, recorded_at, created_at, deleted_at, superseded_by::text
+                FROM memory_store
+                WHERE id = $1::uuid
+                """,
+                _uuid.UUID(str(memory_id)),
+            )
+            if not row:
+                return None
+            d = dict(row)
+            if isinstance(d.get("metadata"), str):
+                try:
+                    d["metadata"] = json.loads(d["metadata"])
+                except Exception:
+                    d["metadata"] = {}
+            return d
+        finally:
+            await conn.close()
     except Exception as exc:
-        logger.warning(f"[L4_FETCH] Postgres fetch failed: {exc}")
+        logger.debug(f"[L4_FETCH] Postgres fetch skipped/failed: {exc}")
     return None
 
 

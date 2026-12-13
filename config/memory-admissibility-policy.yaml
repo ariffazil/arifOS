@@ -38,6 +38,8 @@ status_vocabulary:
   - STALE       # past review_by, not yet expired — re-review candidate
   - EXPIRED     # validity window closed — historical recall only
   - SUPERSEDED  # replaced by a successor record — lineage traversal only
+  - RETRACTED   # established incorrect — excluded from operational and historical truth
+  - DISPUTED    # unresolved contradiction — quarantined from canonical operational facts
 
 # Writer boundary: fresh SRO blocks are stamped with these validity windows
 # (days) keyed by epistemic truth class. Mirrors scripts/sro_schema_migration.py.
@@ -65,11 +67,20 @@ modes:
   historical:
     # Explicit historical inquiry — caller must name this mode.
     # Permits EXPIRED/SUPERSEDED/STALE; every non-ACTIVE record is labelled.
+    # Deliberately excludes RETRACTED and DISPUTED falsehoods/contradictions.
     description: "Explicit historical mode — old records permitted, always labelled."
     admit_statuses: [ACTIVE, STALE, EXPIRED, SUPERSEDED]
     permit_superseded: true
     min_confidence: null
     label: HISTORICAL
+
+  audit:
+    # Full forensic lineage traversal — explicitly requested for audits only.
+    description: "Forensic lineage mode — includes RETRACTED and DISPUTED records, labelled."
+    admit_statuses: [ACTIVE, STALE, EXPIRED, SUPERSEDED, RETRACTED, DISPUTED]
+    permit_superseded: true
+    min_confidence: null
+    label: AUDIT_LINEAGE
 
 refusal:
   silent: false   # Void Guard — excluded counts + reason codes always surfaced
@@ -81,4 +92,8 @@ refusal:
     - STATUS_NOT_ADMISSIBLE  # effective status not in the mode's admit list
     - EXPIRED_BY_TIME        # status says ACTIVE, expires_at says otherwise
     - SUPERSEDED             # supersession chain points to a successor
+    - RETRACTED              # record retracted as incorrect
+    - DISPUTED               # record represents unresolved third-party/conflicting dispute
+    - FUTURE_NOT_YET_VALID   # valid_at is in the future — not active present fact
+    - INTENTION_NOT_FACT     # future plan/intention — not active present fact
     - LOW_CONFIDENCE         # calibration below the mode threshold

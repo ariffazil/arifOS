@@ -607,6 +607,7 @@ async def arif_memory(
         "audit",
         "score_prediction",
         "metabolize",
+        "reconcile",
         "federation_query",
         "federation_sync",
     ):

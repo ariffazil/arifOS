@@ -376,13 +376,40 @@ async def vector_store(
         vector = _generate_embedding(content)
     except RuntimeError as exc:
         return {"ok": False, "error": f"L10 EMBEDDING: {exc}", "embedding_unavailable": True}
-    point_id = str(uuid.uuid4())
+    point_id = str(kwargs.get("point_id") or "")
+    if not point_id:
+        raw_mid = metadata.get("memory_id") if isinstance(metadata, dict) else None
+        if raw_mid:
+            try:
+                point_id = str(uuid.UUID(str(raw_mid)))
+            except (ValueError, TypeError):
+                point_id = str(uuid.uuid4())
+        else:
+            point_id = str(uuid.uuid4())
     content_hash = _compute_content_hash(content)
     truth_class = metadata.get("truth_class") if isinstance(metadata, dict) else None
     sro = compute_sro_block(truth_class=truth_class, confidence=truth_score)
+    if isinstance(metadata, dict):
+        if metadata.get("supersedes_id") or metadata.get("supersedes_memory_id"):
+            sro["supersession"]["supersedes"] = metadata.get("supersedes_id") or metadata.get("supersedes_memory_id")
+        if metadata.get("lifecycle_status") in ("ACTIVE", "STALE", "EXPIRED", "SUPERSEDED", "RETRACTED", "DISPUTED"):
+            sro["expiry"]["status"] = metadata["lifecycle_status"]
+        if metadata.get("valid_until"):
+            sro["expiry"]["expires_at"] = metadata["valid_until"]
+
     payload = {
         "content": content,
         "content_hash": content_hash,
+        "memory_id": metadata.get("memory_id") if isinstance(metadata, dict) else None,
+        "actor_id": actor_id or (metadata.get("actor_id") if isinstance(metadata, dict) else None),
+        "principal_id": (metadata.get("principal_id") if isinstance(metadata, dict) else None) or actor_id,
+        "valid_at": metadata.get("valid_at") if isinstance(metadata, dict) else None,
+        "valid_until": metadata.get("valid_until") if isinstance(metadata, dict) else None,
+        "recorded_at": metadata.get("recorded_at") if isinstance(metadata, dict) else None,
+        "epistemic_kind": metadata.get("epistemic_kind") if isinstance(metadata, dict) else None,
+        "lifecycle_status": sro["expiry"]["status"],
+        "active": sro["expiry"]["status"] == "ACTIVE",
+        "status": sro["expiry"]["status"].lower(),
         "metadata": {
             **metadata,
             "ontology_class": ontology["ontology_class"],
@@ -426,6 +453,7 @@ async def vector_store(
     return {
         "ok": True,
         "point_id": point_id,
+        "qdrant_id": point_id,
         "content_hash": content_hash,
         "ontology_class": ontology["ontology_class"],
         "truth_score": truth_score,
@@ -435,6 +463,109 @@ async def vector_store(
     }
 
 
+def vector_sync_lifecycle(
+    *,
+    memory_id: str,
+    point_id: str | None = None,
+    lifecycle_status: str = "SUPERSEDED",
+    superseded_by: str | None = None,
+    reason: str | None = None,
+    now_iso: str | None = None,
+    client: Any = None,
+    collection_name: str | None = None,
+) -> dict[str, Any]:
+    """Synchronize canonical lifecycle transition (SUPERSEDED/RETRACTED/DISPUTED) to Qdrant SRO + top-level."""
+    from datetime import UTC, datetime
+
+    ts = now_iso or datetime.now(UTC).isoformat()
+    col = collection_name or _QDRANT_COLLECTION
+    upper_status = lifecycle_status.upper()
+    lower_status = upper_status.lower()
+    active_flag = upper_status == "ACTIVE"
+    res_kind = "retract" if upper_status == "RETRACTED" else "supersede"
+
+    try:
+        qclient = client if client is not None else _get_qdrant_client()
+    except Exception as exc:
+        return {"ok": False, "updated_points": 0, "error": str(exc)}
+
+    from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+    mem_filter = Filter(
+        should=[
+            FieldCondition(key="memory_id", match=MatchValue(value=str(memory_id))),
+            FieldCondition(key="metadata.memory_id", match=MatchValue(value=str(memory_id))),
+        ]
+    )
+
+    def _build_sro_patch(existing_payload: dict[str, Any] | None) -> dict[str, Any]:
+        base = dict(existing_payload or {})
+        existing_sro = base.get("sro")
+        if not isinstance(existing_sro, dict):
+            existing_sro = compute_sro_block(truth_class="OBS", confidence=0.95)
+        else:
+            existing_sro = json.loads(json.dumps(existing_sro))
+        existing_sro.setdefault("supersession", {})
+        existing_sro.setdefault("expiry", {})
+        existing_sro["sro_version"] = existing_sro.get("sro_version", 1)
+        existing_sro["expiry"]["status"] = upper_status
+        existing_sro["supersession"]["superseded_by"] = str(superseded_by) if superseded_by else None
+        existing_sro["supersession"]["supersession_reason"] = reason
+        existing_sro["supersession"]["supersession_date"] = ts
+        return {
+            "active": active_flag,
+            "status": lower_status,
+            "lifecycle_status": upper_status,
+            "superseded_by": str(superseded_by) if superseded_by else None,
+            "superseded_at": ts,
+            "supersession_reason": reason,
+            "resolution_kind": res_kind,
+            "sro": existing_sro,
+        }
+
+    updated = 0
+    try:
+        # Locate matched points when client supports scroll/retrieve so existing SRO fields (expires_at, calibration) survive.
+        matched_ids: list[str] = []
+        payload_by_id: dict[str, dict[str, Any]] = {}
+        if point_id and hasattr(qclient, "retrieve"):
+            try:
+                pts = qclient.retrieve(collection_name=col, ids=[str(point_id)], with_payload=True)
+                for p in pts or []:
+                    matched_ids.append(str(p.id))
+                    payload_by_id[str(p.id)] = getattr(p, "payload", None) or {}
+            except Exception:
+                pass
+        if hasattr(qclient, "scroll"):
+            try:
+                pts, _ = qclient.scroll(collection_name=col, scroll_filter=mem_filter, limit=25, with_payload=True)
+                for p in pts or []:
+                    pid_s = str(p.id)
+                    if pid_s not in matched_ids:
+                        matched_ids.append(pid_s)
+                    payload_by_id.setdefault(pid_s, getattr(p, "payload", None) or {})
+            except Exception:
+                pass
+
+        if matched_ids:
+            for pid_s in matched_ids:
+                patch = _build_sro_patch(payload_by_id.get(pid_s))
+                qclient.set_payload(collection_name=col, payload=patch, points=[pid_s])
+                updated += 1
+            return {"ok": True, "updated_points": updated, "error": None}
+
+        # Fallback for minimal mock/wire clients without scroll(): update by point_id + nested Filter directly
+        patch = _build_sro_patch(None)
+        if point_id:
+            qclient.set_payload(collection_name=col, payload=patch, points=[str(point_id)])
+            updated += 1
+        qclient.set_payload(collection_name=col, payload=patch, points=mem_filter)
+        return {"ok": True, "updated_points": max(updated, 1), "error": None}
+    except Exception as exc:
+        logger.warning("Qdrant lifecycle sync failed for %s: %s", memory_id, exc)
+        return {"ok": False, "updated_points": updated, "error": str(exc)}
+
+
 async def vector_query(
     query: str,
     top_k: int = 5,
@@ -442,6 +573,7 @@ async def vector_query(
     actor_id: str = "",
     filters: dict | None = None,
     recall_mode: str = "default",
+    require_canonical: bool = False,
     **kwargs,
 ) -> dict:
     """Query vector memory with L10/F2 constitutional filtering + SRO read gate.
@@ -466,32 +598,47 @@ async def vector_query(
     except RuntimeError as exc:
         return {"ok": False, "error": f"L10 EMBEDDING: {exc}", "embedding_unavailable": True}
     query_filter = None
-    if filters:
+    conditions = []
+    if filters or actor_id:
         from qdrant_client.models import FieldCondition, Filter, MatchValue
 
-        conditions = []
-        if "ontology_class" in filters:
+        if filters and "ontology_class" in filters:
             conditions.append(
                 FieldCondition(
                     key="metadata.ontology_class",
                     match=MatchValue(value=filters["ontology_class"]),
                 )
             )
-        if "session_id" in filters:
+        if filters and "session_id" in filters:
             conditions.append(
                 FieldCondition(
                     key="metadata.session_id",
                     match=MatchValue(value=filters["session_id"]),
                 )
             )
+        if filters and "principal_id" in filters:
+            conditions.append(
+                FieldCondition(
+                    key="principal_id",
+                    match=MatchValue(value=filters["principal_id"]),
+                )
+            )
+        if actor_id and not (filters and "principal_id" in filters):
+            conditions.append(
+                FieldCondition(
+                    key="metadata.actor_id",
+                    match=MatchValue(value=actor_id),
+                )
+            )
         if conditions:
             query_filter = Filter(must=conditions)
     try:
         client = _get_qdrant_client()
+        fetch_limit = max(top_k * 5, 25) if recall_mode == "default" else top_k
         hits = client.query_points(
             collection_name=_QDRANT_COLLECTION,
             query=vector,
-            limit=top_k,
+            limit=fetch_limit,
             query_filter=query_filter,
             with_payload=True,
         ).points
@@ -505,15 +652,63 @@ async def vector_query(
         return _sabar_qdrant_unreachable(exc, op="vector_query")
     policy = load_policy()
     decisions: list[AdmissibilityDecision] = []
-    filtered_results = []
+    candidate_hits = []
     for hit in hits:
         md = hit.payload.get("metadata", {})
-        if md.get("truth_score", 0.0) < _F2_TRUTH_THRESHOLD:
+        t_score = md.get("truth_score", 0.0)
+        is_kernel_sealed = bool(md.get("kernel_seal")) and t_score >= _KERNEL_SEAL_SCORE
+        if t_score < _F2_TRUTH_THRESHOLD and not is_kernel_sealed:
             continue
         decision = evaluate(hit.payload, policy, mode=recall_mode)
         decisions.append(decision)
         if not decision.admitted:
             continue
+        candidate_hits.append((hit, md, decision))
+
+    # Optional canonical DB verification — fail closed when Postgres is down or superseded
+    canonical_states: dict[str, dict] | None = None
+    if require_canonical:
+        mids = [
+            str(h.payload.get("memory_id") or md.get("memory_id") or h.id)
+            for h, md, _ in candidate_hits
+        ]
+        try:
+            from arifosmcp.runtime import memory_store as _ms
+
+            fetcher = getattr(_ms, "_pg_fetch_canonical_states", None)
+            if callable(fetcher):
+                canonical_states = await fetcher(mids)
+            else:
+                pg_ok = await _ms._pg_ping()
+                canonical_states = {} if pg_ok else None
+        except Exception as exc:
+            logger.warning("Canonical verification failed closed: %s", exc)
+            canonical_states = None
+
+        if canonical_states is None:
+            return {
+                "ok": False,
+                "verdict": "HOLD",
+                "canonical_unavailable": True,
+                "query": query,
+                "results": [],
+                "error": "Canonical PostgreSQL unavailable — fail closed (cannot trust unverified projection)",
+                "admissibility": {
+                    "mode": recall_mode,
+                    "policy_version": policy.get("policy_version"),
+                    "admitted": 0,
+                    "refused": summarize_exclusions(decisions),
+                    "silent": False,
+                },
+            }
+
+    filtered_results = []
+    for hit, md, decision in candidate_hits:
+        mid = str(hit.payload.get("memory_id") or md.get("memory_id") or hit.id)
+        if require_canonical and isinstance(canonical_states, dict) and mid in canonical_states:
+            pg_row = canonical_states[mid]
+            if recall_mode == "default" and (pg_row.get("deleted_at") is not None or pg_row.get("superseded_by") is not None):
+                continue
         entry = {
             "point_id": hit.id,
             "score": hit.score,
@@ -524,6 +719,7 @@ async def vector_query(
         if decision.label:
             entry["admissibility_label"] = decision.label
         filtered_results.append(entry)
+    filtered_results = filtered_results[:top_k]
     refused = summarize_exclusions(decisions)
     logger.info(
         f"Vector query: '{query[:50]}...' → {len(filtered_results)} admitted, "
