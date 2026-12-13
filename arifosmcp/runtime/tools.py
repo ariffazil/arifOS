@@ -20440,6 +20440,7 @@ def _arif_judge_deliberate(
     # Patched 2026-06-30 (F13 SOVEREIGN: "fix the judge ingress first").
     contract_c_audit: dict[str, Any] | None = None,
     contract_c_kwargs: dict[str, Any] | None = None,
+    _defer_binding_issue: bool = False,
 ) -> dict[str, Any]:
     """
     888_JUDGE: Constitutional adjudication and verdict emission.
@@ -21575,6 +21576,41 @@ def _arif_judge_deliberate(
     seal_output["_ack_id_note"] = (
         "Include this arif_ack_id in the next ATOMIC call (forge_execute/vault_seal). Expires in 5 minutes."
     )
+    _seal_ref = (
+        constitutional_chain_id
+        or getattr(contract, "constitutional_chain_id", None)
+        or meta_state.get("constitutional_chain_id")
+    )
+    _explicit_action_hash = (
+        (contract_c_kwargs or {}).get("approved_action_hash")
+        if isinstance(contract_c_kwargs, dict)
+        else None
+    ) or (
+        (proof or {}).get("approved_action_hash")
+        if isinstance(proof, dict)
+        else None
+    )
+    _candidate_hash = hashlib.sha256((candidate or "").encode("utf-8")).hexdigest()
+    _state_hash = getattr(contract, "state_hash", None) or _candidate_hash
+    seal_output.setdefault("seal_verdict_id", _seal_ref)
+    seal_output.setdefault("approved_action_hash", _explicit_action_hash or _state_hash)
+
+    # ── Issue durable F6 AuthorityBinding ONLY for final authenticated SEAL ──
+    # When called via async _arif_judge_deliberate_tool, minting is deferred
+    # until AFTER _cap_critique() so a downgraded verdict never creates a DB row.
+    if mode != "dry_run" and not _defer_binding_issue:
+        _mint_binding_for_final_seal(
+            seal_output,
+            candidate=candidate,
+            actor_id=str(seal_output.get("actor_id") or actor_id or ""),
+            session_id=session_id,
+            seal_ref=_seal_ref,
+            explicit_action_hash=_explicit_action_hash,
+            candidate_hash=_candidate_hash,
+            judge_mode=mode,
+            contract_c_kwargs=contract_c_kwargs,
+            proof=proof,
+        )
     # ── F0_FIQH.md: 5-tier fiqh voice (ratified 2026-06-11 by 888) ────────────
     # Additive only: surfaces tier language in every judge verdict.
     # Agents can read `_fiqh_voice` for F1..F13 human-language tier strings.
@@ -21585,6 +21621,140 @@ def _arif_judge_deliberate(
     except Exception:  # pragma: no cover — never break verdict on helper import
         pass
     return seal_output
+
+
+def _resolve_authenticated_session_authority(
+    session_id: str | None,
+) -> tuple[bool, str, str]:
+    """Resolve authenticated session authority without elevating unverified callers."""
+    if not session_id:
+        return False, "OBSERVE_ONLY", "missing session_id"
+    sess = get_session(session_id)
+    if not isinstance(sess, dict):
+        return False, "OBSERVE_ONLY", "no registered session"
+    try:
+        from arifosmcp.runtime.authority import read_authority_state
+
+        auth_state = read_authority_state(sess)
+        verified = bool(getattr(auth_state.actor, "verified", False))
+    except Exception:
+        verified = bool(sess.get("actor_verified") or sess.get("identity_verified"))
+
+    if not verified:
+        return False, "OBSERVE_ONLY", "session actor identity is not verified"
+
+    raw_band = str(sess.get("authority") or "OBSERVE_ONLY").strip().upper()
+    if str(sess.get("authority_level") or "").strip().upper() == "SOVEREIGN" and raw_band == "FULL":
+        raw_band = "SOVEREIGN"
+    if raw_band not in ("LIMITED_MUTATE", "FULL", "SOVEREIGN"):
+        return False, raw_band, f"session authority {raw_band!r} is non-mutating"
+    return True, raw_band, "authenticated"
+
+
+def _derive_action_and_resource_from_candidate(
+    candidate: str | None,
+    contract_c_kwargs: dict[str, Any] | None = None,
+    proof: dict[str, Any] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Derive bounded action/resource patterns; never grant blanket wildcard ['*']."""
+    actions: list[str] = []
+    resources: list[str] = []
+
+    def _absorb(obj: Any) -> None:
+        if not isinstance(obj, dict):
+            return
+        act = obj.get("f6_action") or obj.get("action") or obj.get("mode")
+        if isinstance(act, str) and act.strip():
+            actions.append(act.strip())
+        if isinstance(obj.get("allowed_actions"), list):
+            actions.extend(str(a).strip() for a in obj["allowed_actions"] if str(a).strip())
+        res = (
+            obj.get("f6_resource")
+            or obj.get("resource")
+            or obj.get("path")
+            or obj.get("target")
+        )
+        if isinstance(res, str) and res.strip():
+            resources.append(res.strip())
+        if isinstance(obj.get("resource_patterns"), list):
+            resources.extend(str(r).strip() for r in obj["resource_patterns"] if str(r).strip())
+        dom = obj.get("domain")
+        if not resources and isinstance(dom, str) and dom.strip():
+            d = dom.strip()
+            resources.append(f"skill:{d}:*")
+
+    if candidate and isinstance(candidate, str) and candidate.strip().startswith("{"):
+        try:
+            _absorb(json.loads(candidate))
+        except Exception:
+            pass
+    _absorb(contract_c_kwargs)
+    _absorb(proof)
+
+    dedup_actions = list(dict.fromkeys(actions)) or ["write"]
+    dedup_resources = list(dict.fromkeys(resources)) or ["unscoped:explicit-resource-required"]
+    return dedup_actions, dedup_resources
+
+
+def _mint_binding_for_final_seal(
+    seal_output: dict[str, Any],
+    *,
+    candidate: str | None,
+    actor_id: str,
+    session_id: str | None,
+    seal_ref: str | None,
+    explicit_action_hash: str | None,
+    candidate_hash: str,
+    judge_mode: str,
+    contract_c_kwargs: dict[str, Any] | None = None,
+    proof: dict[str, Any] | None = None,
+) -> None:
+    """Mint AuthorityBinding ONLY when final verdict is SEAL and session is authenticated."""
+    if not isinstance(seal_output, dict) or str(seal_output.get("verdict") or "").upper() != "SEAL":
+        return
+    auth_ok, auth_band, auth_reason = _resolve_authenticated_session_authority(session_id)
+    if not auth_ok:
+        seal_output["f6_binding_not_issued"] = auth_reason
+        return
+    try:
+        from arifosmcp.runtime.f6.execution_boundary import (
+            issue_authority_binding as _issue_f6_binding,
+        )
+
+        _c_scope_id = (
+            (contract_c_kwargs or {}).get("consent_scope_id")
+            if isinstance(contract_c_kwargs, dict)
+            else None
+        ) or (
+            (proof or {}).get("consent_scope_id")
+            if isinstance(proof, dict)
+            else None
+        )
+        _actions, _resources = _derive_action_and_resource_from_candidate(
+            candidate, contract_c_kwargs, proof
+        )
+        _b_meta = _issue_f6_binding(
+            actor_id=str(actor_id or seal_output.get("actor_id") or ""),
+            session_id=session_id,
+            seal_verdict_id=seal_ref,
+            approved_action_hash=explicit_action_hash,
+            authority=auth_band,
+            scope=str(
+                (contract_c_kwargs or {}).get("scope")
+                if isinstance(contract_c_kwargs, dict) and (contract_c_kwargs or {}).get("scope")
+                else "arif_forge"
+            ),
+            allowed_actions=_actions,
+            resource_patterns=_resources,
+            consent_scope_id=(str(_c_scope_id) if _c_scope_id else None),
+            meta={"candidate_sha256": candidate_hash, "judge_mode": judge_mode},
+        )
+        seal_output["f6_binding_id"] = _b_meta["binding_id"]
+        seal_output["f6_binding_nonce"] = _b_meta["nonce"]
+        seal_output["f6_binding_expires_at"] = _b_meta["not_after"]
+    except Exception as _f6_issue_err:
+        seal_output["f6_binding_error"] = f"{type(_f6_issue_err).__name__}: {_f6_issue_err}"[:200]
+        logger.warning("F6 AuthorityBinding issuance failed (honest no-mint): %s", _f6_issue_err)
 
 
 # ── MARUAH_HIKMAH_RUNTIME_WIRING (2026-10-24) ─────────────────────────────
@@ -21816,6 +21986,7 @@ async def _arif_judge_deliberate_tool(
             verification_surface=verification_surface,
             audit_entropy=audit_entropy,
             wealth_score=wealth_score,
+            _defer_binding_issue=True,
         )
 
         if trace:
@@ -21919,7 +22090,30 @@ async def _arif_judge_deliberate_tool(
         except Exception:
             pass  # Comparison recording is best-effort
 
-        return _cap_critique(result, action_class, heart_critique)
+        _capped = _cap_critique(result, action_class, heart_critique)
+        if (
+            isinstance(_capped, dict)
+            and str(_capped.get("verdict") or "").upper() == "SEAL"
+            and mode != "dry_run"
+        ):
+            _cand_hash = hashlib.sha256((candidate or "").encode("utf-8")).hexdigest()
+            _exp_hash = (
+                (contract_c_kwargs or {}).get("approved_action_hash")
+                if isinstance(contract_c_kwargs, dict)
+                else None
+            )
+            _mint_binding_for_final_seal(
+                _capped,
+                candidate=candidate,
+                actor_id=str(_capped.get("actor_id") or actor_id or ""),
+                session_id=session_id,
+                seal_ref=str(_capped.get("seal_verdict_id") or constitutional_chain_id or "") or None,
+                explicit_action_hash=_exp_hash,
+                candidate_hash=_cand_hash,
+                judge_mode=mode,
+                contract_c_kwargs=contract_c_kwargs,
+            )
+        return _capped
     finally:
         if trace:
             try:
@@ -24781,6 +24975,8 @@ async def _arif_forge_execute_tool(
             manifest=manifest or "",
             actor_id=actor_id,
             approved_action_hash=approved_action_hash,
+            seal_verdict_id=seal_verdict_id,
+            session_id=session_id,
         )
     except Exception as _f6_exc:  # unavailable guard: fail closed only when enforcing
         _f6_binding = {
@@ -24935,6 +25131,16 @@ async def _arif_forge_execute_tool(
             )
         except Exception:
             logger.exception("suppressed exception", exc_info=True)
+        if isinstance(result, dict):
+            result["f6_binding"] = _f6_binding
+            result.setdefault("correlation", {})
+            if isinstance(result["correlation"], dict):
+                result["correlation"].update({
+                    "binding_id": _f6_binding.get("binding_id") or "",
+                    "consent_scope_id": _f6_binding.get("consent_scope_id"),
+                    "seal_verdict_id": _f6_binding.get("seal_verdict_id") or seal_verdict_id,
+                    "session_id": _f6_binding.get("session_id") or session_id,
+                })
         return result
     finally:
         if trace:
