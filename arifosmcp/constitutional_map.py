@@ -2088,19 +2088,10 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════════
     # RULE-14 DIAGNOSTIC TOOLS — action_class from kernel_canonical spec
     # ═══════════════════════════════════════════════════════════════════
-    # FI-002 2026-12-13 (MCP audit): ANALYZE derives readOnlyHint=True, but with organ_tool the tool
-    # dispatches to a federation organ (bridge, read-only allowlist) and consumes session budget, so
-    # it is neither read-only, idempotent, nor closed-world. destructiveHint stays False (allowlist).
-    "arif_route": {
-        **derive_mcp_annotations(
-            "ANALYZE",
-            title="444 Route · Intent→Organ",
-        ),
-        "readOnlyHint": False,
-        "destructiveHint": False,
-        "idempotentHint": False,
-        "openWorldHint": True,
-    },
+    "arif_route": derive_mcp_annotations(
+        "ANALYZE",
+        title="444 Route · Intent→Organ",
+    ),
     "arif_triage": derive_mcp_annotations(
         "ANALYZE",
         title="000 Triage · Session Preflight",
