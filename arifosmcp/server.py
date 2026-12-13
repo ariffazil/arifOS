@@ -4253,48 +4253,38 @@ if app:
 
     app.add_route("/kernel/arif_verify", kernel_arif_verify, methods=["POST"])
 
-    # ── POST /kernel/f6/binding/verify — Authenticated execution-time gate ──
-    async def kernel_f6_binding_verify(request: Request) -> JSONResponse:
-        """POST /kernel/f6/binding/verify — authenticated execution-time F6 check."""
+    # ── Shared loopback + caller auth for /kernel/f6/* routes ─────────────
+    async def _authenticate_f6_loopback_json(
+        request: Request,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, JSONResponse | None]:
+        """Enforce LOCAL_LOOPBACK + Bearer ACT or HMAC-SHA256 auth and parse JSON body."""
         import hashlib as _hashlib
         import hmac as _hmac
         import json as _json
         import time as _time
         from starlette.responses import JSONResponse
         from arifosmcp.runtime.act_token import verify_act as _verify_act
-        from arifosmcp.runtime.f6.authority_binding import (
-            ActionRequest,
-            BindingStore,
-            BindingVerdict,
-            check_binding,
-            resolve_binding_db_path,
-        )
-        from arifosmcp.runtime.f6.consent_scope import resolve_consent_ledger_path
-        from arifosmcp.runtime.f6.execution_boundary import (
-            _manifest_or_binding_state_guard,
-        )
+        from arifosmcp.runtime.f6.authority_binding import BindingVerdict
         from arifosmcp.runtime.request_trust import get_request_trust
 
-        def _err_resp(status: int, decision: str, code: str, bid: str | None = None) -> JSONResponse:
+        def _auth_err(status: int, decision: str, code: str) -> JSONResponse:
             return JSONResponse(
                 {
                     "valid": False,
                     "decision": decision,
                     "reason_code": code,
-                    "binding_id": bid,
+                    "binding_id": None,
                     "checked_at_execution_time": True,
                 },
                 status_code=status,
             )
 
-        # 1. Local loopback only (reject Cloudflare/Caddy proxied traffic)
         if get_request_trust() != "LOCAL_LOOPBACK":
-            return _err_resp(403, BindingVerdict.REJECT_BYPASS, "EXTERNAL_PROXY_FORBIDDEN")
+            return None, None, _auth_err(403, BindingVerdict.REJECT_BYPASS, "EXTERNAL_PROXY_FORBIDDEN")
 
         raw_bytes = await request.body()
         raw_text = raw_bytes.decode("utf-8", errors="replace")
 
-        # 2. Authenticate caller before any DB lookup or state mutation
         auth_header = request.headers.get("authorization") or ""
         ts_header = (request.headers.get("x-arifos-binding-timestamp") or "").strip()
         sig_header = (request.headers.get("x-arifos-binding-signature") or "").strip().lower()
@@ -4320,16 +4310,67 @@ if app:
                     hmac_ok = False
 
         if act_claims is None and not hmac_ok:
-            return _err_resp(401, BindingVerdict.REJECT_BYPASS, "UNAUTHENTICATED_CALLER")
+            return None, None, _auth_err(401, BindingVerdict.REJECT_BYPASS, "UNAUTHENTICATED_CALLER")
 
-        # 3. Parse JSON body cleanly
         try:
             body = _json.loads(raw_text)
         except Exception:
-            return _err_resp(400, BindingVerdict.UNKNOWN, "INVALID_JSON")
+            return None, None, _auth_err(400, BindingVerdict.UNKNOWN, "INVALID_JSON")
 
         if not isinstance(body, dict):
-            return _err_resp(403, BindingVerdict.REJECT_BYPASS, "INVALID_BODY")
+            return None, None, _auth_err(403, BindingVerdict.REJECT_BYPASS, "INVALID_BODY")
+
+        return body, act_claims, None
+
+    def _act_actor_matches(
+        request: Request,
+        act_claims: dict[str, Any] | None,
+        actor_id: str,
+    ) -> bool:
+        if act_claims is None:
+            return True
+        from arifosmcp.runtime.act_token import verify_act as _verify_act
+
+        claim_actor = str(act_claims.get("actor") or "").strip().lower()
+        claim_auth = str(act_claims.get("auth") or "").strip().upper()
+        service_trusted = claim_actor in ("arif", "a-forge") and claim_auth in ("FULL", "SOVEREIGN")
+        if service_trusted:
+            return True
+        auth_header = request.headers.get("authorization") or ""
+        return _verify_act(auth_header[7:].strip(), expected_actor=actor_id) is not None
+
+    # ── POST /kernel/f6/binding/verify — Authenticated execution-time gate ──
+    async def kernel_f6_binding_verify(request: Request) -> JSONResponse:
+        """POST /kernel/f6/binding/verify — authenticated execution-time F6 check."""
+        from starlette.responses import JSONResponse
+        from arifosmcp.runtime.f6.authority_binding import (
+            ActionRequest,
+            BindingStore,
+            BindingVerdict,
+            check_binding,
+            resolve_binding_db_path,
+        )
+        from arifosmcp.runtime.f6.consent_scope import resolve_consent_ledger_path
+        from arifosmcp.runtime.f6.execution_boundary import (
+            _manifest_or_binding_state_guard,
+        )
+
+        def _err_resp(status: int, decision: str, code: str, bid: str | None = None) -> JSONResponse:
+            return JSONResponse(
+                {
+                    "valid": False,
+                    "decision": decision,
+                    "reason_code": code,
+                    "binding_id": bid,
+                    "checked_at_execution_time": True,
+                },
+                status_code=status,
+            )
+
+        body, act_claims, auth_err = await _authenticate_f6_loopback_json(request)
+        if auth_err is not None:
+            return auth_err
+        assert body is not None
 
         binding_id = str(body.get("binding_id") or body.get("f6_binding_id") or "").strip()
         seal_verdict_id = str(body.get("seal_verdict_id") or "").strip() or None
@@ -4342,12 +4383,8 @@ if app:
         if not actor_id or not action or not resource:
             return _err_resp(403, BindingVerdict.REJECT_BYPASS, "MISSING_ACTION_CORRESPONDENCE", binding_id or None)
 
-        if act_claims is not None:
-            claim_actor = str(act_claims.get("actor") or "").strip().lower()
-            claim_auth = str(act_claims.get("auth") or "").strip().upper()
-            service_trusted = claim_actor in ("arif", "a-forge") and claim_auth in ("FULL", "SOVEREIGN")
-            if not service_trusted and _verify_act(auth_header[7:].strip(), expected_actor=actor_id) is None:
-                return _err_resp(403, BindingVerdict.REJECT_DELEGATION, "ACTOR_TOKEN_MISMATCH", binding_id or None)
+        if not _act_actor_matches(request, act_claims, actor_id):
+            return _err_resp(403, BindingVerdict.REJECT_DELEGATION, "ACTOR_TOKEN_MISMATCH", binding_id or None)
 
         # 4. Always resolve server-side DB & consent paths (never caller-supplied paths)
         try:
@@ -4408,6 +4445,87 @@ if app:
         return JSONResponse(payload, status_code=200 if ok else 403)
 
     app.add_route("/kernel/f6/binding/verify", kernel_f6_binding_verify, methods=["POST"])
+
+    # ── POST /kernel/f6/receipt/commit — Signed post-exec receipt join ────
+    async def kernel_f6_receipt_commit(request: Request) -> JSONResponse:
+        """POST /kernel/f6/receipt/commit — verify & join signed execution receipt to F6."""
+        from starlette.responses import JSONResponse
+        from arifosmcp.runtime.f6.authority_binding import (
+            BindingStore,
+            BindingVerdict,
+            commit_execution_receipt,
+            resolve_binding_db_path,
+        )
+
+        body, act_claims, auth_err = await _authenticate_f6_loopback_json(request)
+        if auth_err is not None:
+            return auth_err
+        assert body is not None
+
+        binding_id = str(body.get("binding_id") or body.get("f6_binding_id") or "").strip() or None
+        seal_verdict_id = str(body.get("seal_verdict_id") or "").strip() or None
+        actor_id = str(body.get("actor_id") or "").strip()
+        action = str(body.get("action") or "").strip()
+        resource = str(body.get("resource") or "").strip()
+        execution_state = str(body.get("execution_state") or "").strip()
+        receipt_id = str(body.get("receipt_id") or "").strip()
+        receipt_hash = str(body.get("receipt_hash") or "").strip()
+        signature = body.get("signature")
+        sig_alg = body.get("sig_alg")
+        act_fingerprint = str(body.get("act_fingerprint") or "").strip()
+        effect_digest = str(body.get("effect_digest") or "").strip()
+        key_id = str(body.get("key_id") or "").strip()
+        attempt_id = str(body.get("attempt_id") or "").strip() or None
+
+        if actor_id and not _act_actor_matches(request, act_claims, actor_id):
+            return JSONResponse(
+                {
+                    "valid": False,
+                    "status": "REJECT",
+                    "decision": BindingVerdict.REJECT_DELEGATION,
+                    "reason_code": "ACTOR_TOKEN_MISMATCH",
+                    "binding_id": binding_id,
+                    "receipt_id": receipt_id or None,
+                },
+                status_code=403,
+            )
+
+        try:
+            store = BindingStore(resolve_binding_db_path())
+        except Exception:
+            return JSONResponse(
+                {
+                    "valid": False,
+                    "status": "REJECT",
+                    "decision": BindingVerdict.UNKNOWN,
+                    "reason_code": "BINDING_STORE_UNAVAILABLE",
+                    "binding_id": binding_id,
+                    "receipt_id": receipt_id or None,
+                },
+                status_code=403,
+            )
+
+        res = commit_execution_receipt(
+            store=store,
+            binding_id=binding_id,
+            seal_verdict_id=seal_verdict_id,
+            actor_id=actor_id,
+            action=action,
+            resource=resource,
+            execution_state=execution_state,
+            receipt_id=receipt_id,
+            receipt_hash=receipt_hash,
+            signature=signature if isinstance(signature, str) else None,
+            sig_alg=sig_alg if isinstance(sig_alg, str) else None,
+            act_fingerprint=act_fingerprint,
+            effect_digest=effect_digest,
+            key_id=key_id,
+            attempt_id=attempt_id,
+        )
+        ok = bool(res.get("valid"))
+        return JSONResponse(res, status_code=200 if ok else 403)
+
+    app.add_route("/kernel/f6/receipt/commit", kernel_f6_receipt_commit, methods=["POST"])
 
     # Register REST routes from rest_routes.py — /000, /999, /constitution, etc.
     try:

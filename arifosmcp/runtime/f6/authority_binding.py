@@ -19,8 +19,11 @@ This is a control over SYSTEM behavior, never a score on a human.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import fnmatch
+import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -322,10 +325,22 @@ class BindingStore:
                         effect_status TEXT,
                         effect_evidence_json TEXT,
                         error_detail TEXT,
+                        act_fingerprint TEXT,
+                        receipt_hash TEXT,
+                        receipt_sig_status TEXT,
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL
                    )"""
             )
+            existing_cols = {
+                r["name"] if isinstance(r, sqlite3.Row) else r[1]
+                for r in conn.execute("PRAGMA table_info(f6_execution_attempts)").fetchall()
+            }
+            for col in ("act_fingerprint", "receipt_hash", "receipt_sig_status"):
+                if col not in existing_cols:
+                    conn.execute(
+                        f"ALTER TABLE f6_execution_attempts ADD COLUMN {col} TEXT"
+                    )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_f6_attempts_binding ON f6_execution_attempts(binding_id)"
             )
@@ -398,6 +413,9 @@ class BindingStore:
         effect_status: Optional[str] = None,
         effect_evidence: Optional[dict[str, Any]] = None,
         error_detail: Optional[str] = None,
+        act_fingerprint: Optional[str] = None,
+        receipt_hash: Optional[str] = None,
+        receipt_sig_status: Optional[str] = None,
     ) -> dict[str, Any]:
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
         ev_json = json.dumps(effect_evidence, default=str) if effect_evidence is not None else None
@@ -407,8 +425,9 @@ class BindingStore:
                    (attempt_id, binding_id, actor_id, session_id, seal_verdict_id,
                     consent_scope_id, action, resource, state, receipt_id,
                     receipt_status, effect_status, effect_evidence_json,
-                    error_detail, created_at, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    error_detail, act_fingerprint, receipt_hash, receipt_sig_status,
+                    created_at, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     attempt_id,
                     binding_id,
@@ -424,6 +443,9 @@ class BindingStore:
                     effect_status,
                     ev_json,
                     error_detail,
+                    act_fingerprint,
+                    receipt_hash,
+                    receipt_sig_status,
                     now_iso,
                     now_iso,
                 ),
@@ -439,6 +461,9 @@ class BindingStore:
             "effect_status",
             "effect_evidence_json",
             "error_detail",
+            "act_fingerprint",
+            "receipt_hash",
+            "receipt_sig_status",
         }
         if "effect_evidence" in updates:
             updates["effect_evidence_json"] = (
@@ -497,6 +522,16 @@ class BindingStore:
             row = conn.execute(
                 "SELECT 1 FROM f6_nonce_used WHERE binding_id=? AND nonce=?",
                 (binding_id, nonce),
+            ).fetchone()
+            return row is not None
+
+    def has_consumed_nonce(self, binding_id: str, nonce: Optional[str] = None) -> bool:
+        if nonce:
+            return self.nonce_used(binding_id, nonce)
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM f6_nonce_used WHERE binding_id=? LIMIT 1",
+                (binding_id,),
             ).fetchone()
             return row is not None
 
@@ -1317,4 +1352,336 @@ def execute_bound_with_lifecycle(
         "effect_status": effect_status,
         "effect_evidence": effect_evidence,
         "correspondence_verified": correspondence_verified,
+    }
+
+
+def canonical_receipt_hash(
+    *,
+    binding_id: str,
+    seal_verdict_id: Optional[str],
+    act_fingerprint: str,
+    actor_id: str,
+    action: str,
+    resource: str,
+    execution_state: str,
+    receipt_id: str,
+    effect_digest: str = "",
+) -> str:
+    """Compute canonical SHA-256 receipt digest matching A-FORGE canonicalReceiptHash."""
+    payload = {
+        "act_fingerprint": str(act_fingerprint or ""),
+        "action": str(action or ""),
+        "actor_id": str(actor_id or ""),
+        "binding_id": str(binding_id or ""),
+        "effect_digest": str(effect_digest or ""),
+        "execution_state": str(execution_state or ""),
+        "receipt_id": str(receipt_id or ""),
+        "resource": str(resource or ""),
+        "seal_verdict_id": str(seal_verdict_id or ""),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _resolve_ed25519_pem(
+    key_id: str,
+    explicit_keys: Optional[dict[str, str]] = None,
+) -> Optional[str]:
+    candidates: dict[str, str] = {}
+    if isinstance(explicit_keys, dict):
+        candidates.update({str(k): str(v) for k, v in explicit_keys.items() if v})
+    raw_json = (os.environ.get("ARIFOS_EXECUTOR_PUBKEYS_JSON") or "").strip()
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if isinstance(v, str) and v.strip():
+                        candidates.setdefault(str(k), v.strip())
+        except Exception:
+            pass
+    val = candidates.get(key_id) or candidates.get("default")
+    if not val:
+        path_env = (os.environ.get("ARIFOS_EXECUTOR_PUBKEY_PATH") or "").strip()
+        if path_env:
+            val = path_env
+    if not val:
+        return None
+    if "BEGIN PUBLIC KEY" in val:
+        return val
+    p = Path(val)
+    if p.is_file():
+        return p.read_text(encoding="utf-8")
+    return None
+
+
+def verify_receipt_signature(
+    *,
+    receipt_hash: str,
+    signature: Optional[str],
+    sig_alg: Optional[str],
+    key_id: str = "",
+    hmac_secret: Optional[str] = None,
+    ed25519_public_keys: Optional[dict[str, str]] = None,
+) -> tuple[bool, str]:
+    """Verify execution receipt signature fail-closed (supports hmac-sha256 & ed25519)."""
+    sig = str(signature or "").strip()
+    if not sig:
+        return False, "MISSING_SIGNATURE"
+
+    alg = str(sig_alg or "").strip().lower()
+    if alg == "hmac-sha256":
+        secret = (
+            hmac_secret
+            if hmac_secret is not None
+            else (os.environ.get("ARIFOS_SESSION_SECRET") or "")
+        ).strip()
+        if not secret:
+            return False, "SIGNING_KEY_UNAVAILABLE"
+        sig_lower = sig.lower()
+        if len(sig_lower) != 64 or any(c not in "0123456789abcdef" for c in sig_lower):
+            return False, "INVALID_SIGNATURE"
+        expected = hmac.new(
+            secret.encode("utf-8"),
+            receipt_hash.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        return (
+            (True, "VALID")
+            if hmac.compare_digest(expected, sig_lower)
+            else (False, "INVALID_SIGNATURE")
+        )
+
+    if alg == "ed25519":
+        pem = _resolve_ed25519_pem(key_id, ed25519_public_keys)
+        if not pem:
+            return False, "UNKNOWN_KEY_ID"
+        try:
+            from cryptography.exceptions import InvalidSignature
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+            from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+            pub = load_pem_public_key(pem.encode("utf-8"))
+            if not isinstance(pub, Ed25519PublicKey):
+                return False, "UNKNOWN_KEY_ID"
+            if len(sig) == 128 and all(c in "0123456789abcdefABCDEF" for c in sig):
+                sig_bytes = bytes.fromhex(sig)
+            else:
+                sig_bytes = base64.b64decode(sig, validate=True)
+            pub.verify(sig_bytes, receipt_hash.encode("utf-8"))
+            return True, "VALID"
+        except InvalidSignature:
+            return False, "INVALID_SIGNATURE"
+        except Exception:
+            return False, "INVALID_SIGNATURE"
+
+    return False, "INVALID_SIG_ALG"
+
+
+def _append_post_exec_decision_event(
+    *,
+    event_dir: Path,
+    binding: AuthorityBinding,
+    actor_id: str,
+    action: str,
+    execution_state: str,
+    receipt_id: str,
+    receipt_hash: str,
+    act_fingerprint: str,
+    seal_verdict_id: str,
+    sig_alg: str,
+) -> bool:
+    """Append correlated post-exec act_decision_event.v1 row; never raise on I/O failure."""
+    try:
+        now = datetime.now(timezone.utc)
+        day = now.strftime("%Y-%m-%d")
+        event_dir.mkdir(parents=True, exist_ok=True)
+        file_path = event_dir / f"act_decisions_{day}.jsonl"
+        row = {
+            "schema": "act_decision_event.v1",
+            "schema_id": "https://arif-fazil.com/schema/act_decision_event/v1",
+            "event_id": f"sde-{uuid.uuid4().hex[:12]}",
+            "trace_id": f"trc-{uuid.uuid4().hex[:16]}",
+            "ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "organ": "arifos",
+            "tool": action,
+            "action_class": "MUTATE",
+            "required_authority": binding.authority,
+            "require_act": True,
+            "decision": "ALLOW",
+            "reason_code": "RECEIPT_COMMITTED",
+            "actor_id": actor_id,
+            "act_fingerprint": act_fingerprint or "",
+            "act_source_count": 1 if act_fingerprint else 0,
+            "act_unique_tokens": 1 if act_fingerprint else 0,
+            "registry_source": "authority_binding.py",
+            "registry_known": True,
+            "extraction_locations": [],
+            "binding_id": binding.binding_id,
+            "consent_id": binding.consent_scope_id or "",
+            "seal_verdict_id": seal_verdict_id,
+            "receipt_id": receipt_id,
+            "execution_state": execution_state,
+            "meta": {
+                "receipt_hash": receipt_hash,
+                "receipt_sig_status": "VALID",
+                "sig_alg": sig_alg,
+            },
+        }
+        with file_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def commit_execution_receipt(
+    *,
+    store: BindingStore,
+    binding_id: Optional[str],
+    seal_verdict_id: Optional[str],
+    actor_id: str,
+    action: str,
+    resource: str,
+    execution_state: str,
+    receipt_id: str,
+    receipt_hash: str,
+    signature: Optional[str],
+    sig_alg: Optional[str],
+    act_fingerprint: str = "",
+    effect_digest: str = "",
+    key_id: str = "",
+    attempt_id: Optional[str] = None,
+    hmac_secret: Optional[str] = None,
+    ed25519_public_keys: Optional[dict[str, str]] = None,
+    act_decision_event_dir: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Cryptographically verify and persist a post-execution receipt bound to F6."""
+    bid_in = (binding_id or "").strip()
+    sid_in = (seal_verdict_id or "").strip() or None
+    actor_in = (actor_id or "").strip()
+    action_in = (action or "").strip()
+    resource_in = (resource or "").strip()
+    state_in = (execution_state or "").strip()
+    receipt_in = (receipt_id or "").strip()
+
+    def _reject(code: str, bid: Optional[str] = None) -> dict[str, Any]:
+        return {
+            "valid": False,
+            "status": "REJECT",
+            "reason_code": code,
+            "binding_id": bid or (bid_in or None),
+            "receipt_id": receipt_in or None,
+        }
+
+    if not receipt_in or not actor_in or not action_in or not resource_in or not state_in:
+        return _reject("MISSING_REQUIRED_FIELDS")
+    if not bid_in and not sid_in:
+        return _reject("MISSING_BINDING_ID")
+
+    stored = store.get(bid_in) if bid_in else None
+    if stored is None and sid_in:
+        stored = store.get_by_seal_verdict_id(sid_in)
+    if stored is None:
+        return _reject("BINDING_NOT_FOUND")
+
+    if not store.has_consumed_nonce(stored.binding_id, stored.nonce):
+        return _reject("NONCE_NOT_CONSUMED", stored.binding_id)
+
+    if actor_in != stored.actor_id:
+        return _reject("ACTOR_MISMATCH", stored.binding_id)
+
+    if action_in not in (stored.allowed_actions or []):
+        return _reject("ACTION_MISMATCH", stored.binding_id)
+
+    if not any(fnmatch.fnmatch(resource_in, p) for p in (stored.resource_patterns or [])):
+        return _reject("RESOURCE_MISMATCH", stored.binding_id)
+
+    if sid_in and stored.seal_verdict_id and sid_in != stored.seal_verdict_id:
+        return _reject("SEAL_MISMATCH", stored.binding_id)
+
+    effective_seal = sid_in or stored.seal_verdict_id or ""
+    expected_hash = canonical_receipt_hash(
+        binding_id=stored.binding_id,
+        seal_verdict_id=effective_seal,
+        act_fingerprint=act_fingerprint,
+        actor_id=actor_in,
+        action=action_in,
+        resource=resource_in,
+        execution_state=state_in,
+        receipt_id=receipt_in,
+        effect_digest=effect_digest,
+    )
+    got_hash = str(receipt_hash or "").strip().lower()
+    if len(got_hash) != 64 or not hmac.compare_digest(expected_hash, got_hash):
+        return _reject("RECEIPT_HASH_MISMATCH", stored.binding_id)
+
+    sig_ok, sig_reason = verify_receipt_signature(
+        receipt_hash=expected_hash,
+        signature=signature,
+        sig_alg=sig_alg,
+        key_id=key_id,
+        hmac_secret=hmac_secret,
+        ed25519_public_keys=ed25519_public_keys,
+    )
+    if not sig_ok:
+        return _reject(sig_reason, stored.binding_id)
+
+    aid = (attempt_id or "").strip() or f"att-{uuid.uuid4().hex[:16]}"
+    existing = store.get_attempt(aid) if attempt_id else None
+    if existing is not None:
+        store.update_attempt(
+            aid,
+            state=state_in,
+            receipt_id=receipt_in,
+            receipt_status="VERIFIED_SIGNED",
+            act_fingerprint=act_fingerprint,
+            receipt_hash=expected_hash,
+            receipt_sig_status="VALID",
+        )
+    else:
+        store.record_attempt(
+            attempt_id=aid,
+            binding_id=stored.binding_id,
+            actor_id=actor_in,
+            session_id=stored.session_id,
+            seal_verdict_id=effective_seal or None,
+            consent_scope_id=stored.consent_scope_id,
+            action=action_in,
+            resource=resource_in,
+            state=state_in,
+            receipt_id=receipt_in,
+            receipt_status="VERIFIED_SIGNED",
+            effect_status="UNVERIFIED",
+            act_fingerprint=act_fingerprint,
+            receipt_hash=expected_hash,
+            receipt_sig_status="VALID",
+        )
+
+    ev_dir = act_decision_event_dir or Path(
+        os.environ.get("ACT_DECISION_EVENT_DIR", "/var/lib/arifos/act_decision_events")
+    )
+    ledger_ok = _append_post_exec_decision_event(
+        event_dir=ev_dir,
+        binding=stored,
+        actor_id=actor_in,
+        action=action_in,
+        execution_state=state_in,
+        receipt_id=receipt_in,
+        receipt_hash=expected_hash,
+        act_fingerprint=act_fingerprint,
+        seal_verdict_id=effective_seal,
+        sig_alg=str(sig_alg or "").strip().lower(),
+    )
+
+    return {
+        "valid": True,
+        "status": "VERIFIED_SIGNED",
+        "reason_code": "VERIFIED_SIGNED",
+        "receipt_sig_status": "VALID",
+        "attempt_id": aid,
+        "binding_id": stored.binding_id,
+        "receipt_id": receipt_in,
+        "receipt_hash": expected_hash,
+        "ledger_appended": ledger_ok,
     }
