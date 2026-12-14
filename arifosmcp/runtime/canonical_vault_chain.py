@@ -1112,6 +1112,14 @@ def verify_chain(
     # The entries == 0 case returned above; it can never reach verified here.
     verified = len(gaps) == 0 and entries > 0
 
+    # A signed entry this verifier could not check — no signing key was
+    # available to it — is missing evidence, not a pass. Fail closed: a chain
+    # whose signatures were never examined cannot be reported verified, in
+    # either the plain path here or the epoch-clean path below.
+    sig_unexamined = signed_unverifiable > 0
+    if sig_unexamined:
+        verified = False
+
     status = (
         VerifyStatus.VERIFIED
         if verified
@@ -1126,7 +1134,7 @@ def verify_chain(
     epoch_info: dict[str, Any] | None = None
     if gaps and entries > 0:
         epoch_info = _maybe_epoch_clean(p.vault_dir, gaps, all_entry_hashes)
-        if epoch_info is not None:
+        if epoch_info is not None and not sig_unexamined:
             return VerifyResult(
                 verified=True,
                 status=VerifyStatus.EPOCH_CLEAN,
