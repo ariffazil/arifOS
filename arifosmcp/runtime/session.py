@@ -226,18 +226,16 @@ _SESSION_STORE_PATH = _default_session_store_path()
 
 # ── Signed Session Token Logic (H2 Persistence) ────────────────────────────
 def _get_signing_secret() -> bytes:
-    """Retrieve secret key for session signing."""
-    secret = os.getenv("ARIFOS_SESSION_SECRET")
-    if not secret:
-        secret_file = os.getenv("ARIFOS_SESSION_SECRET_FILE")
-        if secret_file and os.path.exists(secret_file):
-            try:
-                secret = Path(secret_file).read_text().strip()
-            except Exception:  # pragma: allowlist secret  # nosec B105
-                secret = "fallback-ephemeral-secret"  # pragma: allowlist secret  # nosec B105
-        else:
-            secret = "fallback-ephemeral-secret"  # pragma: allowlist secret  # nosec B105
-    return secret.encode()
+    """Retrieve secret key for session signing.
+
+    AUTH-ZEN-002 P0-A (2026-12-14): one resolver for SCT and session tokens. The old
+    body fell back to a literal string published in this file, so a process without
+    ARIFOS_SESSION_SECRET signed with a key anyone could read. act_token's resolver
+    fails closed in strict/production and uses a process-local random key otherwise.
+    """
+    from arifosmcp.runtime.act_token import _get_signing_secret as _resolve
+
+    return _resolve()
 
 
 def _sign_session_payload(payload: dict[str, Any]) -> str:
