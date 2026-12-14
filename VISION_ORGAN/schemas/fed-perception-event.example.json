@@ -1,0 +1,60 @@
+{
+  "event_id": "evt_01JQ7XK9ZEN20261214AX00017",
+  "event_type": "perception.observed",
+  "epoch_ms": 1797230700000,
+  "schema_version": "fed.perception.event.v1",
+  "correlation_id": "vision-job-20261214-example-0001",
+  "source": {
+    "organ": "VISION_ORGAN",
+    "capability": "vision.qa.atomic_gate",
+    "request_id": "req_20261214_vision_zen_example",
+    "artifact_id": "art_candidate_0001",
+    "artifact_sha256": "34040572b669b9318c44cc8a91f3de71b4f804dd5568fdd60bfd66edd99be850"
+  },
+  "temporal_scope": {
+    "start_ms": 1797230690000,
+    "end_ms": 1797230700000,
+    "clock": "utc",
+    "capture_epoch_ms": 1797230690000,
+    "clock_confidence": 0.9,
+    "alignment_quality": 1.0,
+    "alignment_window_ms": 10000
+  },
+  "observations": [
+    {
+      "observation_id": "obs_0001",
+      "kind": "quality_gate.ANATOMY_FAIL",
+      "value": "PASS",
+      "confidence": 0.85,
+      "epistemic": "CLAIM"
+    },
+    {
+      "observation_id": "obs_0002",
+      "kind": "quality_gate.TEXT_WATERMARK",
+      "value": "FAIL",
+      "confidence": 0.92,
+      "epistemic": "CLAIM"
+    },
+    {
+      "observation_id": "obs_0003",
+      "kind": "qa.summary_INT",
+      "value": "Structural compliance review of candidate against scene contract; aesthetic judgment deliberately absent.",
+      "confidence": 0.7,
+      "epistemic": "ESTIMATE"
+    }
+  ],
+  "trust": {
+    "content_is_untrusted": true,
+    "speaker_identity_verified": false,
+    "data_classification": "internal",
+    "egress_route": "none",
+    "policy_flags": ["shadow_mode", "identity_bearing_blocked", "personal_upload_blocked"]
+  },
+  "provenance": {
+    "model_alias": "qwen/qwen3.8-max",
+    "model_version": "qwen3.8-max",
+    "prompt_profile": "vision-qa-atomic-v1",
+    "cost_band": "low",
+    "constitutional_roles_allowed": ["VISION_QA", "OBSERVE"]
+  }
+}
