@@ -2053,9 +2053,9 @@ jupyterlab-widgets==3.0.16 \
     --hash=sha256:423da05071d55cf27a9e602216d35a3a65a3e41cdf9c5d3b643b814ce38c19e0 \
     --hash=sha256:45fa36d9c6422cf2559198e4db481aa243c7a32d9926b500781c830c80f7ecf8
     # via ipywidgets
-justext==3.0.2 \
-    --hash=sha256:13496a450c44c4cd5b5a75a5efcd9996066d2a189794ea99a49949685a0beb05 \
-    --hash=sha256:62b1c562b15c3c6265e121cc070874243a443bfd53060e869393f09d6b6cc9a7
+justext==5.1.0 \
+    --hash=sha256:01961ee7b127cb750282be86f7614df9ae227076ccbb4e03cbfdf42c624e36ef \
+    --hash=sha256:0d14724d9f86f0c3f1e9f3ef9aa00e3fd7ce773290ebac40c5a62e4fa4c0e9d8
     # via trafilatura
 keyring==25.7.0 \
     --hash=sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f \
