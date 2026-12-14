@@ -3047,9 +3047,11 @@ nvidia-cublas==13.1.1.3 ; sys_platform == 'linux' \
     #   nvidia-cudnn-cu13
     #   nvidia-cusolver
     #   torch
-nvidia-cuda-cupti==13.0.85 ; sys_platform == 'linux' \
-    --hash=sha256:4eb01c08e859bf924d222250d2e8f8b8ff6d3db4721288cf35d14252a4d933c8 \
-    --hash=sha256:796bd679890ee55fb14a94629b698b6db54bcfd833d391d5e94017dd9d7d3151
+nvidia-cuda-cupti==13.5.76 ; sys_platform == 'linux' \
+    --hash=sha256:0b63dc880d5dc8ff22e132750828bdd34e2559cc76a54f80b25da1314ae0a7be \
+    --hash=sha256:34c25d0ea3f7a67419fe346d5e0a1b2e003f8038ce005273ec5b77fb2601d14d \
+    --hash=sha256:443617781b1f25474f1d7f0c48898cddc13a357f7b64f4ee7e003f2d2d8c97ec \
+    --hash=sha256:60046deb1175d73b3cb27c4d8101afd34755ad32693180188552d85b86000356
     # via cuda-toolkit
 nvidia-cuda-nvrtc==13.0.88 ; sys_platform == 'linux' \
     --hash=sha256:ad9b6d2ead2435f11cbb6868809d2adeeee302e9bb94bcf0539c7a40d80e8575 \
