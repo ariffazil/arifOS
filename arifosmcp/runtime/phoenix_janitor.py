@@ -69,6 +69,12 @@ def payload_to_entry(payload: dict[str, Any] | None) -> dict[str, Any] | None:
         "psi_utility": pick("phoenix_psi_utility") or 0,
         "tri_witness": pick("phoenix_tri_witness") or {},
         "anti_hantu_flag": pick("phoenix_anti_hantu_flag") or False,
+        # W3-warrant carry (FI-008 2026-12-14): the evaluator reads
+        # explicit_veto, explicit_seal_request and position_debt; the adapter
+        # mapped neither, so all three always arrived as their defaults.
+        "explicit_veto": pick("phoenix_explicit_veto") or False,
+        "explicit_seal_request": pick("phoenix_explicit_seal_request") or False,
+        "position_debt": pick("phoenix_position_debt") or 0,
         "created_at": metadata.get("timestamp"),
     }
 
