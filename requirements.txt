@@ -1202,9 +1202,9 @@ executing==2.3.0 \
     # via
     #   logfire
     #   stack-data
-fastapi==0.141.1 \
-    --hash=sha256:bfb91aa2d334c61cb35ba9a116fc123b3d3df31640b801cf57a7a78ec3f603b3 \
-    --hash=sha256:e8822fc40db1e1858054d7a949a888695bc9bdce70139178e33bd2871a453ca1
+fastapi==0.167.0 \
+    --hash=sha256:22199e232db1f211319e78da9a3eaea1ed18e1060d9c712d194f430a86cf68da \
+    --hash=sha256:824ab1a0aaed21e2bfea98c9e4b77e673d5d75a26e7e2d61c599319b822cd432
     # via arifos
 fastmcp==4.2.7 \
     --hash=sha256:551864d5ab78301a4d1c06260a1547c7d3460445af69f9ed0e881d8baad30aad \
