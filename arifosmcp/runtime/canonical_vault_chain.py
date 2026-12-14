@@ -1092,13 +1092,14 @@ def verify_chain(
                 _still_gaps.append(g)
         gaps = _still_gaps
 
-    # Empty file with only empties → valid genesis
+    # Zero entries inspected is never a verification. An empty chain is
+    # NO_CHAIN, not a passed check: a verifier that read no chained entry
+    # has produced no evidence. Callers that need "genesis is legitimate"
+    # test status == NO_CHAIN, never verified.
     if entries == 0 and (corrupt == 0 or scope_canonical):
         return VerifyResult(
-            verified=True,
-            status=VerifyStatus.NO_CHAIN
-            if entries == 0 and corrupt == 0
-            else VerifyStatus.VERIFIED,
+            verified=False,
+            status=VerifyStatus.NO_CHAIN if corrupt == 0 else VerifyStatus.ERROR,
             entries=0,
             corrupt_lines=0 if scope_canonical else corrupt,
             ledger_path=str(p.chain),
@@ -1107,11 +1108,9 @@ def verify_chain(
             historical_entries=historical_n,
         )
 
-    # Green only if zero gaps and at least one entry (or empty ok)
+    # Green only if zero gaps and at least one entry inspected.
+    # The entries == 0 case returned above; it can never reach verified here.
     verified = len(gaps) == 0 and entries > 0
-    # Special: empty chain is verified genesis
-    if entries == 0 and (corrupt == 0 or scope_canonical):
-        verified = True
 
     status = (
         VerifyStatus.VERIFIED
