@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-13T01:33:26+00:00
-live_commit: 44b4dc323 (fix(judge): Rule #1 on the L11 sessionless path (#1076))
-source_commit: 44b4dc323
-built_commit: 44b4dc3
-deployment_drift_status: aligned (source = built = deployed (drift: false))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T01:33:26+00:00)
+last_verified: 2026-12-14T04:46:54+00:00
+live_commit: 52c2bb613 (fix(annotations): arif_route is not read-only/idempotent/closed-world)
+source_commit: 52c2bb613
+built_commit: c90b412
+deployment_drift_status: repo_live_divergence (kernel self-report drift=true (built=c90b412) — this says nothing about the repo tree above, which is 52c2bb6 (deploy pending))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-14T04:46:54+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
