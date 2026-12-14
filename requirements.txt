@@ -247,9 +247,9 @@ argcomplete==3.7.0 \
     --hash=sha256:afde224f753f874807b1dc1414e883ab8fe0cda9c04807b6047dcb8e1ac23913 \
     --hash=sha256:d8f0f22d2a8a7caa383be1e22b6caf1ecaf0ebd10d8f83cc125e36540c95830c
     # via pydantic-ai-slim
-arviz==1.2.0 \
-    --hash=sha256:3b2b313b4b57ebb2e028c5237e4eacbd4f56084d0162128f8f1f42266c7cf515 \
-    --hash=sha256:ce9d8233691e37dc4b57b670ac1da3cca0f9312280fb0d77e7cd743772d2895c
+arviz==1.3.0 \
+    --hash=sha256:16ab348e94c80295d205ea65e695d835b66daef8b31eddf71b88fd9b48490a85 \
+    --hash=sha256:9e332c0a0da370cb1c00823678065e9b0462fbdf1efa0f38c37485cc78c8a576
     # via
     #   arifos
     #   pymc
