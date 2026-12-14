@@ -10,6 +10,7 @@ def test_arif_route_is_not_declared_read_only_or_idempotent():
     assert a["openWorldHint"] is True
 
 
-def test_arif_route_is_not_declared_destructive():
-    # bridge dispatch is a read-only allowlist; claiming destructive would over-block legitimate routing
-    assert _TOOL_ANNOTATIONS["arif_route"]["destructiveHint"] is False
+def test_arif_route_declares_destructive_reach():
+    # Only the A-FORGE bridge checks a tool allowlist; GEOX/WEALTH/WELL bridges forward any
+    # organ_tool, so a route can reach a writing organ tool. The hint must not promise otherwise.
+    assert _TOOL_ANNOTATIONS["arif_route"]["destructiveHint"] is True
