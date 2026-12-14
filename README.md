@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-13T01:33:26+00:00
-live_commit: 44b4dc323 (fix(judge): Rule #1 on the L11 sessionless path (#1076))
-source_commit: 44b4dc323
-built_commit: 44b4dc3
+last_verified: 2026-12-14T13:51:28+00:00
+live_commit: 08bd550e4 (Merge pull request #1144 from ariffazil/fi008/phoenix-warrant-carry)
+source_commit: 08bd550e4
+built_commit: 08bd550
 deployment_drift_status: aligned (source = built = deployed (drift: false))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T01:33:26+00:00)
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-14T13:51:28+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
