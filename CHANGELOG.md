@@ -4,6 +4,17 @@ All notable changes to the arifOS constitutional kernel.
 
 ## [Unreleased]
 
+### Added — VISION_ORGAN federation zen (2026-12-14)
+- `VISION_ORGAN/README.md`: placement declaration — VISION_ORGAN is a **federated capability
+  package, not a constitutional organ**. Layer map (perceive → attest → interpret → execute →
+  route → govern), the federation bridge, registration-law status, and the adopted/anti patterns
+  from the 2026-12-14 external survey (ECA evidence-carrying perception · MCP SEP-2640 one-door
+  catalog · OTel typed parts + accept/abstain).
+- `VISION_ORGAN/schemas/fed.perception.event.v1.pinned.json`: sha256-pinned copy of the AAA
+  evidence envelope (`6e52f45c…`), drift-checked against `/root/AAA/schemas/` when present.
+- `VISION_ORGAN/schemas/fed-perception-event.example.json` + `tests/test_vision_fed_perception_event.py`:
+  example event validates, and six mutated events must FAIL (red-capable gate proof).
+
 ## [2026-12-08] CSI observability — scar → decision receipt
 
 ### Added
