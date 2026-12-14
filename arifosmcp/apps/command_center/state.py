@@ -30,19 +30,14 @@ _SESSION_TTL_SECONDS = max(300, int(os.getenv("ARIFOS_SESSION_TTL_SECONDS", "864
 
 
 def _get_signing_secret() -> bytes:
-    """Retrieve secret key for session signing."""
-    secret = os.getenv("ARIFOS_SESSION_SECRET")
-    if not secret:
-        secret_file = os.getenv("ARIFOS_SESSION_SECRET_FILE")
-        if secret_file and os.path.exists(secret_file):
-            try:
-                with open(secret_file) as f:
-                    secret = f.read().strip()
-            except Exception:
-                secret = "fallback-ephemeral-secret"  # pragma: allowlist secret
-        else:
-            secret = "fallback-ephemeral-secret"  # pragma: allowlist secret
-    return secret.encode()
+    """Retrieve secret key for session signing.
+
+    AUTH-ZEN-002 P0-A (2026-12-14): delegate to the one resolver (act_token) — fail
+    closed in strict/production, process-local random otherwise. Never a literal.
+    """
+    from arifosmcp.runtime.act_token import _get_signing_secret as _resolve
+
+    return _resolve()
 
 
 # ---------------------------------------------------------------------------

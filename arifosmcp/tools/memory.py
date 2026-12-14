@@ -776,15 +776,48 @@ def _seal_c_buffer_proposal(
 ) -> str:
     """Durably buffer a labor-agent write intent as a proposal (never rejected)."""
     _os.makedirs(_SEAL_C_PROPOSAL_DIR, exist_ok=True)
+    pid = f"prop-{_uuid.uuid4().hex[:12]}"
+    raw_content = content if content is not None else query
+    try:
+        from arifosmcp.runtime.phoenix_72 import phoenix_entry as _build_phx  # noqa: PLC0415
+
+        phx = _build_phx(
+            content=str(raw_content or ""),
+            actor_id=actor_id or "anonymous",
+            tier=tier or "canon",
+        )
+    except Exception:
+        from datetime import UTC, datetime, timedelta  # noqa: PLC0415
+
+        _now = datetime.now(UTC)
+        phx = {
+            "phoenix_id": f"phx-{_uuid.uuid4().hex[:12]}",
+            "state": "candidate",
+            "cooldown_expiry": (_now + timedelta(hours=72)).isoformat(),
+            "psi_utility": 0,
+            "tri_witness": {"human": False, "ai": True, "earth": False},
+            "anti_hantu_flag": False,
+            "explicit_veto": False,
+            "position_debt": 0,
+        }
+
     proposal = {
-        "proposal_id": f"prop-{_uuid.uuid4().hex[:12]}",
+        "proposal_id": pid,
         "ts": _time_module.strftime("%Y-%m-%dT%H:%M:%SZ", _time_module.gmtime()),
         "requested_mode": mode,
         "actor_id": actor_id or "anonymous",
         "session_id": session_id,
-        "content": content if content is not None else query,
+        "content": raw_content,
         "tags": tags or [],
         "tier": tier,
+        "phoenix_id": phx["phoenix_id"],
+        "phoenix_state": phx["state"],
+        "phoenix_cooldown_expiry": phx["cooldown_expiry"],
+        "phoenix_psi_utility": phx.get("psi_utility", 0),
+        "phoenix_tri_witness": phx.get("tri_witness", {}),
+        "phoenix_anti_hantu_flag": bool(phx.get("anti_hantu_flag", False)),
+        "phoenix_explicit_veto": bool(phx.get("explicit_veto", False)),
+        "phoenix_position_debt": int(phx.get("position_debt", 0)),
     }
     path = _os.path.join(_SEAL_C_PROPOSAL_DIR, f"{proposal['proposal_id']}.json")
     with open(path, "w", encoding="utf-8") as fh:

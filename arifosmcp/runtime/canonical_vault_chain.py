@@ -145,6 +145,8 @@ class GapClass(StrEnum):
     WRONG_KEY = "WRONG_KEY"
     TRUNCATED_TAIL = "TRUNCATED_TAIL"
     EMPTY_OK = "EMPTY_OK"
+    CHECKPOINT_MISMATCH = "CHECKPOINT_MISMATCH"
+    POST_CANONICAL_UNADMITTED = "POST_CANONICAL_UNADMITTED"
 
 
 class VerifyStatus(StrEnum):
@@ -614,10 +616,15 @@ class VerifyResult:
     # separately from blocking gaps; visible, never silent.
     explained_gaps: list[GapRecord] = field(default_factory=list)
     annotations_loaded: int = 0
+    # P0-B: distinguish VERIFIED / FAIL / UNVERIFIABLE / PARTIAL + post-canonical drift + cache lag
+    verification_state: str = "VERIFIED"
+    post_canonical_noncanonical: int = 0
+    derived_head_stale: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "verified": self.verified,
+            "verification_state": self.verification_state,
             "status": str(self.status),
             "entries": self.entries,
             "corrupt_lines": self.corrupt_lines,
@@ -628,6 +635,8 @@ class VerifyResult:
             "ledger_path": self.ledger_path,
             "canonical_entries": self.canonical_entries,
             "historical_entries": self.historical_entries,
+            "post_canonical_noncanonical": self.post_canonical_noncanonical,
+            "derived_head_stale": self.derived_head_stale,
             "failure_classes": self.failure_classes,
             # F-004: never claim green when gaps exist
             "chain_verified": self.verified,
@@ -651,6 +660,8 @@ def verify_chain(
     vault_dir: Path | str | None = None,
     *,
     scope: str = "full",
+    trusted_checkpoint: dict[str, Any] | None = None,
+    require_sig_verification: bool = False,
 ) -> VerifyResult:
     """Walk seal_chain.jsonl; classify every discontinuity (never silent).
 
@@ -662,6 +673,7 @@ def verify_chain(
     if not p.chain.exists():
         return VerifyResult(
             verified=False,  # empty genesis is NOT verified
+            verification_state="UNVERIFIABLE",
             status=VerifyStatus.NO_CHAIN,
             entries=0,
             corrupt_lines=0,
@@ -695,6 +707,10 @@ def verify_chain(
     seen_ids: set[str] = set()
     seen_seqs: set[Any] = set()
     last_entry: dict[str, Any] | None = None
+    last_any_entry: dict[str, Any] | None = None
+    seen_canonical = False
+    post_canonical_noncanonical = 0
+    seq_to_hashes: dict[int, list[str]] = {}
     parseable_index = -1
     scope_canonical = scope == "canonical"
     # P0-1: all entry hashes (anchor presence check for epoch attestation)
@@ -729,6 +745,11 @@ def verify_chain(
 
         entry = pl.entry
         canon = is_canonical_entry(entry)
+        last_any_entry = entry
+        if canon:
+            seen_canonical = True
+        elif seen_canonical:
+            post_canonical_noncanonical += 1
 
         if scope_canonical and not canon:
             historical_n += 1
@@ -745,6 +766,8 @@ def verify_chain(
         this_h = entry_this_hash(entry)
         prev_h = entry_prev_hash(entry)
         seq = entry_sequence(entry)
+        if isinstance(seq, int) and not isinstance(seq, bool) and this_h:
+            seq_to_hashes.setdefault(seq, []).append(this_h)
         rid = (
             entry.get("receipt_id")
             or entry.get("id")
@@ -1092,26 +1115,59 @@ def verify_chain(
                 _still_gaps.append(g)
         gaps = _still_gaps
 
-    # Empty file with only empties → valid genesis
-    if entries == 0 and (corrupt == 0 or scope_canonical):
+    # Empty verification scope must NEVER return verified=True (0 entries inspected)
+    if entries == 0:
         return VerifyResult(
-            verified=True,
-            status=VerifyStatus.NO_CHAIN
-            if entries == 0 and corrupt == 0
-            else VerifyStatus.VERIFIED,
+            verified=False,
+            verification_state="UNVERIFIABLE",
+            status=VerifyStatus.NO_CHAIN,
             entries=0,
             corrupt_lines=0 if scope_canonical else corrupt,
             ledger_path=str(p.chain),
-            failure_classes={GapClass.EMPTY_OK: 1} if entries == 0 else {},
+            failure_classes={GapClass.EMPTY_OK: 1} if corrupt == 0 or scope_canonical else classes,
+            gaps=gaps,
             canonical_entries=canonical_n,
             historical_entries=historical_n,
+            post_canonical_noncanonical=post_canonical_noncanonical,
         )
 
-    # Green only if zero gaps and at least one entry (or empty ok)
+    if trusted_checkpoint is not None:
+        cp_seq = trusted_checkpoint.get("seq")
+        cp_hash = normalize_hash(trusted_checkpoint.get("hash"))
+        cp_candidates = seq_to_hashes.get(cp_seq, []) if isinstance(cp_seq, int) else []
+        if not cp_hash or not any(hashes_equal(h, cp_hash) for h in cp_candidates):
+            gc = GapClass.CHECKPOINT_MISMATCH
+            classes[gc] = classes.get(gc, 0) + 1
+            gaps.append(
+                GapRecord(
+                    index=parseable_index + 1,
+                    line_no=0,
+                    gap_class=gc,
+                    expected_prev=cp_hash,
+                    got_prev=cp_candidates[0] if cp_candidates else None,
+                    seq=cp_seq,
+                    detail=f"trusted checkpoint mismatch or missing at seq={cp_seq}",
+                )
+            )
+
+    derived_head_stale = False
+    if p.head.exists() and last_any_entry is not None:
+        try:
+            _cached = json.loads(p.head.read_text(encoding="utf-8"))
+            if isinstance(_cached, dict):
+                _c_hash = normalize_hash(_cached.get("hash") or _cached.get("receipt_hash"))
+                _t_hash = entry_this_hash(last_any_entry)
+                _c_seq = _cached.get("seq")
+                _t_seq = entry_sequence(last_any_entry)
+                if (_c_hash and _t_hash and not hashes_equal(_c_hash, _t_hash)) or (
+                    isinstance(_c_seq, int) and isinstance(_t_seq, int) and _c_seq != _t_seq
+                ):
+                    derived_head_stale = True
+        except Exception:
+            pass
+
+    # Green only if zero gaps and at least one entry
     verified = len(gaps) == 0 and entries > 0
-    # Special: empty chain is verified genesis
-    if entries == 0 and (corrupt == 0 or scope_canonical):
-        verified = True
 
     status = (
         VerifyStatus.VERIFIED
@@ -1130,6 +1186,7 @@ def verify_chain(
         if epoch_info is not None:
             return VerifyResult(
                 verified=True,
+                verification_state="PARTIAL",
                 status=VerifyStatus.EPOCH_CLEAN,
                 entries=entries,
                 corrupt_lines=0 if scope_canonical else corrupt,
@@ -1139,6 +1196,8 @@ def verify_chain(
                 ledger_path=str(p.chain),
                 canonical_entries=canonical_n,
                 historical_entries=historical_n,
+                post_canonical_noncanonical=post_canonical_noncanonical,
+                derived_head_stale=derived_head_stale,
                 failure_classes=classes,
                 signed_entries=signed_ok,
                 signed_unverifiable=signed_unverifiable,
@@ -1150,8 +1209,23 @@ def verify_chain(
                 annotations_loaded=_ann_loaded,
             )
 
+    if gaps:
+        verification_state = "FAIL"
+    elif signed_unverifiable > 0 and signed_ok == 0:
+        verification_state = "UNVERIFIABLE"
+        if require_sig_verification:
+            verified = False
+            status = VerifyStatus.ERROR
+    elif post_canonical_noncanonical > 0:
+        verification_state = "PARTIAL"
+    elif verified:
+        verification_state = "VERIFIED"
+    else:
+        verification_state = "FAIL"
+
     return VerifyResult(
         verified=verified,
+        verification_state=verification_state,
         status=status,
         entries=entries,
         corrupt_lines=0 if scope_canonical else corrupt,
@@ -1163,6 +1237,8 @@ def verify_chain(
         annotations_loaded=_ann_loaded,
         canonical_entries=canonical_n,
         historical_entries=historical_n,
+        post_canonical_noncanonical=post_canonical_noncanonical,
+        derived_head_stale=derived_head_stale,
         failure_classes=classes,
         # VAULT999-SIG (G1)
         signed_entries=signed_ok,

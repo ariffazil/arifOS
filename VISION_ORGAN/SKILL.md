@@ -2,6 +2,10 @@
 
 ## Overview
 Shadow-mode vision intelligence pipeline for the arifOS federation.
+
+> **Status (F13 zen 2026-12-14): CAPABILITY PACKAGE — not a constitutional organ.**
+> Placement (perceive/interpret/govern layers), federation bridge (`fed.perception.event.v1`),
+> and follow-up ownership: see `README.md` in this directory.
 Generates image candidates via MiniMax, analyzes via Qwen Token Plan, scores via atomic quality gates.
 
 ## Architecture

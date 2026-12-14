@@ -166,13 +166,27 @@ async def embed_ollama(
         async with httpx.AsyncClient(timeout=60.0) as client:
             for text in texts:
                 resp = await client.post(
-                    f"{url}/api/embeddings",
+                    f"{url}/api/embed",
                     json={"model": mdl, "input": text},
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    emb = data.get("embedding", [])
-                    vectors.append(emb)
+                    embs = data.get("embeddings")
+                    if isinstance(embs, list) and embs:
+                        vectors.append(embs[0])
+                    else:
+                        vectors.append(data.get("embedding", []))
+                elif resp.status_code == 404:
+                    # Legacy Ollama (<0.2) fallback: /api/embeddings expects "prompt"
+                    legacy_resp = await client.post(
+                        f"{url}/api/embeddings",
+                        json={"model": mdl, "prompt": text},
+                    )
+                    if legacy_resp.status_code == 200:
+                        vectors.append(legacy_resp.json().get("embedding", []))
+                    else:
+                        logger.debug("Ollama legacy embed failed: HTTP %d", legacy_resp.status_code)
+                        vectors.append([])
                 else:
                     logger.debug("Ollama embed failed: HTTP %d", resp.status_code)
                     vectors.append([])
