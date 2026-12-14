@@ -42,7 +42,7 @@ __all__ = [
     "extract_act_token",
 ]
 
-_ACT_PREFIXES = ("act_v1.", "arifos.v1.", "sct_v1.")
+_ACT_PREFIXES = ("act_v2.", "act_v1.", "arifos.v1.", "sct_v1.")
 
 
 @dataclass(frozen=True)

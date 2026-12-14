@@ -185,7 +185,8 @@ class SCTMiddleware(Middleware):
                 # verifier gets to accept it. When the migration window closes,
                 # delete the sct_v1 branch here AND in verify_sct() together.
                 if (
-                    token.startswith("act_v1.")
+                    token.startswith("act_v2.")
+                    or token.startswith("act_v1.")
                     or token.startswith("sct_v1.")
                     or token.startswith("arifos.v1.")
                 ):

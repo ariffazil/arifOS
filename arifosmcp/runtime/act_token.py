@@ -26,6 +26,7 @@ import logging
 import os
 import secrets
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,10 +34,22 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 ACT_PREFIX = "act_v1"
+ACT_V2_PREFIX = "act_v2"
 LEGACY_SCT_PREFIX = "sct_v1"  # P2.1 dual-accept: verify sct_v1 during transition
 ACT_VERSION = 1
+ACT_V2_VERSION = 2
+ACT_TOKEN_PREFIXES = ("act_v2.", "act_v1.", "sct_v1.", "arifos.v1.")
 DEFAULT_TTL_SECONDS = 28800  # 8h — agentic autonomous sessions need headroom (was 3600)
 UNMEASURED = "UNMEASURED"
+
+DEFAULT_ED25519_PRIVATE_KEY_PATH = "/var/lib/arifos/act-ed25519-private.pem"
+DEFAULT_ED25519_PUBLIC_KEY_PATH = "/etc/arifos/act-ed25519-public.pem"
+DEFAULT_ED25519_KID = "arifos-act-ed25519-v1"
+
+
+def is_act_token(value: Any) -> bool:
+    """Return True if value looks like an ACT bearer token (v2, v1, or legacy)."""
+    return isinstance(value, str) and value.startswith(ACT_TOKEN_PREFIXES)
 
 VALID_AUTH = frozenset(
     {
@@ -517,6 +530,129 @@ def _b64url_decode(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + pad)
 
 
+def _get_verify_mode() -> str:
+    """Resolve ACT verification mode: 'dual' (default) or 'ed25519_only'."""
+    mode = (os.getenv("ARIFOS_ACT_VERIFY_MODE") or "dual").strip().lower()
+    if mode in ("dual", "ed25519_only"):
+        return mode
+    logger.warning("ACT: unknown ARIFOS_ACT_VERIFY_MODE=%r; failing closed to ed25519_only", mode)
+    return "ed25519_only"
+
+
+def _load_ed25519_private_pem(pem_bytes: bytes) -> Any:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    key = load_pem_private_key(pem_bytes, password=None)
+    if not isinstance(key, Ed25519PrivateKey):
+        raise RuntimeError("ACT v2 private key must be Ed25519")
+    return key
+
+
+def _load_ed25519_public_pem(pem_bytes: bytes) -> Any:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+    key = load_pem_public_key(pem_bytes)
+    if not isinstance(key, Ed25519PublicKey):
+        raise RuntimeError("ACT v2 public key must be Ed25519")
+    return key
+
+
+def _get_ed25519_private_key() -> tuple[Any | None, str]:
+    """Resolve issuer-only Ed25519 private key and active kid."""
+    kid = (os.getenv("ARIFOS_ACT_ED25519_KID") or "").strip() or DEFAULT_ED25519_KID
+    pem_env = (os.getenv("ARIFOS_ACT_ED25519_PRIVATE_KEY_PEM") or "").strip()
+    if pem_env:
+        return _load_ed25519_private_pem(pem_env.encode("utf-8")), kid
+
+    key_file = (os.getenv("ARIFOS_ACT_ED25519_PRIVATE_KEY_FILE") or "").strip()
+    if key_file:
+        p = Path(key_file)
+        if not p.is_file():
+            raise RuntimeError(f"ACT v2 private key file missing: {key_file}")
+        return _load_ed25519_private_pem(p.read_bytes()), kid
+
+    default_path = Path(DEFAULT_ED25519_PRIVATE_KEY_PATH)
+    if default_path.is_file():
+        return _load_ed25519_private_pem(default_path.read_bytes()), kid
+
+    return None, kid
+
+
+def _get_ed25519_public_keys() -> dict[str, Any]:
+    """Resolve Ed25519 public key(s) keyed by kid (never requires private key)."""
+    keys: dict[str, Any] = {}
+    keyring_raw = (os.getenv("ARIFOS_ACT_ED25519_KEYRING_JSON") or "").strip()
+    if keyring_raw:
+        try:
+            parsed = json.loads(keyring_raw)
+            if isinstance(parsed, dict):
+                for k, pem in parsed.items():
+                    if isinstance(k, str) and isinstance(pem, str) and pem.strip():
+                        keys[k] = _load_ed25519_public_pem(pem.encode("utf-8"))
+        except Exception as exc:
+            logger.error("ACT v2: invalid ARIFOS_ACT_ED25519_KEYRING_JSON: %s", exc)
+            return {}
+        return keys
+
+    kid = (os.getenv("ARIFOS_ACT_ED25519_KID") or "").strip() or DEFAULT_ED25519_KID
+    pem_env = (os.getenv("ARIFOS_ACT_ED25519_PUBLIC_KEY_PEM") or "").strip()
+    if pem_env:
+        try:
+            keys[kid] = _load_ed25519_public_pem(pem_env.encode("utf-8"))
+            return keys
+        except Exception as exc:
+            logger.error("ACT v2: invalid ARIFOS_ACT_ED25519_PUBLIC_KEY_PEM: %s", exc)
+            return {}
+
+    pub_file = (os.getenv("ARIFOS_ACT_ED25519_PUBLIC_KEY_FILE") or "").strip()
+    if pub_file:
+        try:
+            p = Path(pub_file)
+            if not p.is_file():
+                logger.error("ACT v2: public key file missing: %s", pub_file)
+                return {}
+            keys[kid] = _load_ed25519_public_pem(p.read_bytes())
+            return keys
+        except Exception as exc:
+            logger.error("ACT v2: failed loading public key file %s: %s", pub_file, exc)
+            return {}
+
+    default_pub = Path(DEFAULT_ED25519_PUBLIC_KEY_PATH)
+    if default_pub.is_file():
+        try:
+            keys[kid] = _load_ed25519_public_pem(default_pub.read_bytes())
+            return keys
+        except Exception as exc:
+            logger.error("ACT v2: failed loading default public key: %s", exc)
+            return {}
+
+    try:
+        priv, priv_kid = _get_ed25519_private_key()
+        if priv is not None:
+            keys[priv_kid] = priv.public_key()
+    except Exception:
+        pass
+    return keys
+
+
+def _get_mint_version() -> int:
+    """Determine token mint version: 2 (Ed25519) or 1 (legacy HMAC)."""
+    raw = (os.getenv("ARIFOS_ACT_MINT_VERSION") or "auto").strip().lower()
+    if raw in ("v1", "1"):
+        return ACT_VERSION
+    if raw in ("v2", "2"):
+        return ACT_V2_VERSION
+    if raw == "auto":
+        try:
+            priv, _ = _get_ed25519_private_key()
+            return ACT_V2_VERSION if priv is not None else ACT_VERSION
+        except Exception:
+            return ACT_VERSION
+    return ACT_V2_VERSION
+
+
 def _sign(payload_b64: str) -> str:
     """Full 256-bit HMAC-SHA256 signature (G2, Fasa 1, 2026-08-30).
 
@@ -544,6 +680,8 @@ def mint_act(
     ttl: int = DEFAULT_TTL_SECONDS,
     kid: str = "default",
     canonical_id: str | None = None,
+    version: int | None = None,
+    jti: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """
     Mint a signed Arif's Capability Token (ACT).
@@ -598,8 +736,12 @@ def mint_act(
     else:
         normalized_actor = normalize_actor_id(actor) or (actor or "anonymous")
 
+    target_version = version if version is not None else _get_mint_version()
+    if target_version not in (ACT_VERSION, ACT_V2_VERSION):
+        raise ValueError(f"Unsupported ACT mint version: {target_version}")
+
     claims: dict[str, Any] = {
-        "act_v": ACT_VERSION,
+        "act_v": target_version,
         "sid": sid,
         "actor": normalized_actor,
         "canonical_id": canonical_id,  # IDENTITY_CANON v1: principal for comparison, never a lane label
@@ -629,11 +771,59 @@ def mint_act(
         "allowed": allowed_list,
     }
 
+    if target_version == ACT_V2_VERSION:
+        priv_key, default_kid = _get_ed25519_private_key()
+        if priv_key is None:
+            raise RuntimeError("ACT v2 Ed25519 private key unavailable (fail-closed)")
+        claims["alg"] = "Ed25519"
+        claims["kid"] = default_kid if (not kid or kid == "default") else kid
+        claims["jti"] = jti or uuid.uuid4().hex
+        dump = json.dumps(claims, sort_keys=True, separators=(",", ":"))
+        payload_b64 = _b64url_encode(dump.encode("utf-8"))
+        sig_bytes = priv_key.sign(f"{ACT_V2_PREFIX}.{payload_b64}".encode("ascii"))
+        sig_b64 = _b64url_encode(sig_bytes)
+        token = f"{ACT_V2_PREFIX}.{payload_b64}.{sig_b64}"
+        return token, claims
+
     dump = json.dumps(claims, sort_keys=True, separators=(",", ":"))
     payload_b64 = _b64url_encode(dump.encode("utf-8"))
     sig = _sign(payload_b64)
     token = f"{ACT_PREFIX}.{payload_b64}.{sig}"
     return token, claims
+
+
+def _verify_claims_common(
+    claims: dict[str, Any],
+    *,
+    expected_actor: str | None,
+    now: float | None,
+    fc: Any,
+) -> dict[str, Any] | None:
+    ts = now if now is not None else time.time()
+    exp = claims.get("exp")
+    if exp is not None and ts > float(exp):
+        fc("L11_TOKEN_EXPIRED")
+        return None
+    nbf = claims.get("nbf")
+    if nbf is not None and ts < float(nbf):
+        return None
+
+    if expected_actor:
+        claim_actor = str(claims.get("actor") or "")
+        from arifosmcp.runtime.governance_identity import normalize_actor_id
+
+        if claim_actor:
+            _claim_norm = normalize_actor_id(claim_actor) or claim_actor.lower().strip()
+            _expected_norm = normalize_actor_id(expected_actor) or expected_actor.lower().strip()
+            if (
+                _claim_norm != _expected_norm
+                and _claim_norm != "anonymous"
+                and _expected_norm != "anonymous"
+            ):
+                fc("L11_ACTOR_UNVERIFIED")
+                return None
+
+    return claims
 
 
 def verify_act(
@@ -661,7 +851,12 @@ def verify_act(
     if not token or not isinstance(token, str):
         return None
 
+    verify_mode = _get_verify_mode()
+
     if token.startswith("arifos.v1."):
+        if verify_mode == "ed25519_only":
+            _fc("L11_LEGACY_HMAC_RETIRED")
+            return None
         try:
             from arifosmcp.runtime.capability_token import verify_token
 
@@ -712,9 +907,55 @@ def verify_act(
         _fc("L11_TOKEN_INVALID")
         return None
     prefix, payload_b64, sig = parts
+
+    if prefix == ACT_V2_PREFIX:
+        try:
+            sig_bytes = _b64url_decode(sig)
+        except Exception:
+            _fc("L11_TOKEN_INVALID")
+            return None
+        if len(sig_bytes) != 64:
+            _fc("L11_TOKEN_INVALID")
+            return None
+
+        try:
+            raw = _b64url_decode(payload_b64)
+            claims = json.loads(raw.decode("utf-8"))
+        except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
+            _fc("L11_TOKEN_INVALID")
+            return None
+
+        if not isinstance(claims, dict):
+            _fc("L11_TOKEN_INVALID")
+            return None
+        if claims.get("act_v") != ACT_V2_VERSION or claims.get("alg") != "Ed25519":
+            _fc("L11_TOKEN_INVALID")
+            return None
+
+        pub_keys = _get_ed25519_public_keys()
+        if not pub_keys:
+            _fc("L11_ED25519_KEY_UNAVAILABLE")
+            return None
+        tok_kid = claims.get("kid")
+        if not isinstance(tok_kid, str) or tok_kid not in pub_keys:
+            _fc("L11_TOKEN_INVALID")
+            return None
+
+        try:
+            pub_keys[tok_kid].verify(sig_bytes, f"{ACT_V2_PREFIX}.{payload_b64}".encode("ascii"))
+        except Exception:
+            _fc("L11_TOKEN_INVALID")
+            return None
+
+        return _verify_claims_common(claims, expected_actor=expected_actor, now=now, fc=_fc)
+
     # P2.1 DUAL-ACCEPT: verify both act_v1 (new) and sct_v1 (legacy) prefixes
     if prefix != ACT_PREFIX and prefix != LEGACY_SCT_PREFIX:
         _fc("L11_TOKEN_INVALID")
+        return None
+
+    if verify_mode == "ed25519_only":
+        _fc("L11_LEGACY_HMAC_RETIRED")
         return None
 
     try:
@@ -744,36 +985,7 @@ def verify_act(
     if (claims.get("act_v") or claims.get("sct_v")) != ACT_VERSION:
         return None
 
-    ts = now if now is not None else time.time()
-    exp = claims.get("exp")
-    if exp is not None and ts > float(exp):
-        _fc("L11_TOKEN_EXPIRED")
-        return None
-    nbf = claims.get("nbf")
-    if nbf is not None and ts < float(nbf):
-        return None
-
-    if expected_actor:
-        claim_actor = str(claims.get("actor") or "")
-        # P0 BOUNDARY FIX (2026-07-19): compare canonicalized forms so
-        # "ARIF" ingress vs "arif" claim is a match, not a forgery. The
-        # claim is already normalized at mint time; we normalize the
-        # expected_actor here for defense-in-depth (handles tokens minted
-        # by older kernels or by organs that do not normalize themselves).
-        from arifosmcp.runtime.governance_identity import normalize_actor_id
-
-        if claim_actor:
-            _claim_norm = normalize_actor_id(claim_actor) or claim_actor.lower().strip()
-            _expected_norm = normalize_actor_id(expected_actor) or expected_actor.lower().strip()
-            if (
-                _claim_norm != _expected_norm
-                and _claim_norm != "anonymous"
-                and _expected_norm != "anonymous"
-            ):
-                _fc("L11_ACTOR_UNVERIFIED")
-                return None
-
-    return claims
+    return _verify_claims_common(claims, expected_actor=expected_actor, now=now, fc=_fc)
 
 
 # SCT-era legacy aliases — dual-accept window (remove at migration close)
@@ -997,7 +1209,7 @@ def resolve_standing(
             raw_claims = None
             try:
                 parts = session_token.split(".")
-                if len(parts) == 3 and (parts[0] == ACT_PREFIX or parts[0] == LEGACY_SCT_PREFIX):
+                if len(parts) == 3 and parts[0] in (ACT_PREFIX, ACT_V2_PREFIX, LEGACY_SCT_PREFIX):
                     raw_claims = json.loads(_b64url_decode(parts[1]).decode("utf-8"))
                     if raw_claims and time.time() > float(raw_claims.get("exp", 0)):
                         return Standing(
@@ -1010,7 +1222,11 @@ def resolve_standing(
                         )
             except Exception:
                 pass
-            if "L11_ACTOR_UNVERIFIED" in _fc:
+            if "L11_LEGACY_HMAC_RETIRED" in _fc:
+                _reason = "L11 AUTH: legacy HMAC ACT retired (ed25519_only)"
+            elif "L11_ED25519_KEY_UNAVAILABLE" in _fc:
+                _reason = "L11 AUTH: Ed25519 public key unavailable"
+            elif "L11_ACTOR_UNVERIFIED" in _fc:
                 _reason = "L11 ACTOR_UNVERIFIED: token actor does not match expected actor"
             elif "L11_TOKEN_EXPIRED" in _fc:
                 _reason = "L11 AUTH: SCT expired"

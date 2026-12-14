@@ -3298,7 +3298,7 @@ def _compute_canonical_verdict(
         if isinstance(result_payload, dict)
         else None
     )
-    if _sct_raw and isinstance(_sct_raw, str) and _sct_raw.startswith("act_v1."):
+    if _sct_raw and isinstance(_sct_raw, str) and _sct_raw.startswith(("act_v2.", "act_v1.")):
         try:
             import base64, json as _json
 
@@ -5072,22 +5072,26 @@ def _sct_echo_mode() -> str:
 def _mask_sct(value: Any) -> Any:
     if not isinstance(value, str) or not value:
         return value
-    if value.startswith("act_v1.<redacted"):
+    if value.startswith(("act_v1.<redacted", "act_v2.<redacted")):
         return value
     digest = hashlib.sha256(value.encode()).hexdigest()[:12]
-    return f"act_v1.<redacted:sha256:{digest}>"
+    prefix = "act_v2" if value.startswith("act_v2.") else "act_v1"
+    return f"{prefix}.<redacted:sha256:{digest}>"
 
 
 _SCT_TOKEN_PREFIX = "act_v1."
 
-# Full credential shape: act_v1.<b64url claims>.<hex signature>. A 30-char
+# Full credential shape: act_v1.<b64url claims>.<hex signature> or
+# act_v2.<b64url claims>.<b64url ed25519 signature>. A 30-char
 # token_prefix diagnostic has no signature segment and must stay readable —
 # only complete, usable bearer credentials are swept. R2 (2026-10-26): the
 # live wire carried a refreshed full token under a key the mask set did not
 # name; F11 is about CREDENTIALS, not field names, so the terminal boundary
 # matches the credential SHAPE at any key, any depth, including embedded in
 # longer strings (prose, serialized blobs).
-_SCT_FULL_SHAPE = re.compile(r"act_v1\.[A-Za-z0-9_\-]{8,}\.[a-f0-9]{32,}")
+_SCT_FULL_SHAPE = re.compile(
+    r"(?:act_v1\.[A-Za-z0-9_\-]{8,}\.[a-f0-9]{32,}|act_v2\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{40,})"
+)
 
 
 def _mask_sct_in_string(text: str) -> str:
@@ -5141,7 +5145,7 @@ def _mask_sct_egress(resp: Any, tool_name: str, _depth: int = 0) -> Any:
             return out
         if isinstance(resp, list):
             return [_mask_sct_egress(v, tool_name, _depth + 1) for v in resp]
-        if isinstance(resp, str) and "act_v1." in resp and _SCT_FULL_SHAPE.search(resp):
+        if isinstance(resp, str) and ("act_v1." in resp or "act_v2." in resp) and _SCT_FULL_SHAPE.search(resp):
             return _mask_sct_in_string(resp)
         return resp
     except Exception:  # masking must never break a response
@@ -5440,7 +5444,7 @@ def _enforce_nine_signal(
             if (
                 _sct_fallback
                 and isinstance(_sct_fallback, str)
-                and _sct_fallback.startswith("act_v1.")
+                and _sct_fallback.startswith(("act_v2.", "act_v1."))
             ):
                 try:
                     import base64, json as _json_sct
@@ -6308,7 +6312,7 @@ def _enforce_nine_signal(
                 _sess_tok = out.get("session_token") or envelope.get("session_token")
                 _sess_id = envelope.get("session_id") or out.get("session_id", "")
                 # Prefer SCT claims.sid (authoritative wire id)
-                if isinstance(_sess_tok, str) and _sess_tok.startswith("act_v1."):
+                if isinstance(_sess_tok, str) and _sess_tok.startswith(("act_v2.", "act_v1.")):
                     try:
                         import base64 as _b64
                         import json as _json
@@ -9223,7 +9227,7 @@ def _reconcile_legacy_aliases_with_token(dst: dict[str, Any]) -> None:
         )
     except Exception:
         logger.exception("suppressed exception", exc_info=True)
-    if not (isinstance(_st, str) and _st.startswith("act_v1.")):
+    if not (isinstance(_st, str) and _st.startswith(("act_v2.", "act_v1."))):
         return
     try:
         import base64 as _b64
@@ -12821,7 +12825,7 @@ def _arif_session_init(
             _act_arg = payload.get("session_token") or payload.get("sct")
         _candidate = session_id
         for _cand in (_act_arg, session_id):
-            if _cand and (str(_cand).startswith("act_v1.") or str(_cand).startswith("arifos.v1.")):
+            if _cand and str(_cand).startswith(("act_v2.", "act_v1.", "arifos.v1.")):
                 _candidate = _cand
                 break
         session_id = _candidate
@@ -12837,7 +12841,7 @@ def _arif_session_init(
 
         _sid_str = str(session_id)
         _recv_prefix = _sid_str[:24]
-        _token_like = _sid_str.startswith("act_v1.") or _sid_str.startswith("arifos.v1.")
+        _token_like = _sid_str.startswith(("act_v2.", "act_v1.", "arifos.v1."))
         if _token_like:
             from arifosmcp.runtime.act_token import verify_act
 
@@ -29123,9 +29127,7 @@ def verify_and_inject_token(
     if not token:
         session_id = kwargs.get("session_id")
         # Accept raw token passed as session_id (both wire formats)
-        if session_id and (
-            str(session_id).startswith("act_v1.") or str(session_id).startswith("arifos.v1.")
-        ):
+        if session_id and str(session_id).startswith(("act_v2.", "act_v1.", "arifos.v1.")):
             token = session_id
 
     if not token:
