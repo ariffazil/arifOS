@@ -4061,9 +4061,9 @@ pydantic==2.14.4 \
     #   realtime
     #   storage3
     #   supabase-auth
-pydantic-ai==2.31.1 \
-    --hash=sha256:2d2ba6f71b2665e12cf59113f4a2dab684def3ff72a5ff12069dab9b13fb7c4d \
-    --hash=sha256:ff3428ee3837784f9602091acb92900b39b3499a1f19d89829cae17a331e5805
+pydantic-ai==2.80.0 \
+    --hash=sha256:b92318b9569f2e31caaa13a4a1853b8c54461fe2cb3c368d0c9ff53c69fcae48 \
+    --hash=sha256:d778b0282aa8a09ab961494322691c2bdfa756b6e0f391104fb386a14fecfdf9
     # via arifos
 pydantic-ai-slim==2.31.1 \
     --hash=sha256:4647d801c5febbd150203d130ddff6db2c481675626b648653e832f419609702 \
