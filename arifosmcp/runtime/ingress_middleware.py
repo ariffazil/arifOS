@@ -1351,7 +1351,7 @@ if IS_FASTMCP_3:
                     _args_token = (msg.arguments or {}).get("session_token")
                     if (
                         isinstance(_args_token, str)
-                        and _args_token.startswith(("act_v1.", "sct_v1."))
+                        and _args_token.startswith(("act_v2.", "act_v1.", "sct_v1."))
                         and (
                             envelope.actor_id in (None, "", "anonymous")
                             or envelope.session_id in (None, "", "unknown")

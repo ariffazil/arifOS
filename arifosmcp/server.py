@@ -4295,6 +4295,10 @@ if app:
             token = auth_header[7:].strip()
             act_claims = _verify_act(token)
         elif ts_header and sig_header:
+            from arifosmcp.runtime.act_token import _get_verify_mode
+
+            if _get_verify_mode() == "ed25519_only":
+                return None, None, _auth_err(401, BindingVerdict.REJECT_BYPASS, "LEGACY_HMAC_RETIRED")
             secret = (os.environ.get("ARIFOS_SESSION_SECRET") or "").strip()
             if secret:
                 try:
