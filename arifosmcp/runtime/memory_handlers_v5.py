@@ -129,6 +129,12 @@ PHOENIX_FIELDS: tuple[str, ...] = (
     "phoenix_psi_utility",
     "phoenix_tri_witness",
     "phoenix_anti_hantu_flag",
+    # W3-warrant carry (FI-008 2026-12-14): the veto, the explicit seal request
+    # and the positional debt are part of the cooling contract. Declaring them
+    # here is what makes the write path persist them.
+    "phoenix_explicit_veto",
+    "phoenix_explicit_seal_request",
+    "phoenix_position_debt",
 )
 
 
@@ -175,6 +181,13 @@ def build_phoenix_metadata(
         "phoenix_psi_utility": entry["psi_utility"],
         "phoenix_tri_witness": entry["tri_witness"],
         "phoenix_anti_hantu_flag": entry["anti_hantu_flag"],
+        # W3-warrant carry (FI-008 2026-12-14): the veto, the explicit seal
+        # request and the positional debt were produced at birth and then
+        # dropped on the floor -- the write path persisted six fields and the
+        # evaluator read three that never arrived.
+        "phoenix_explicit_veto": entry["explicit_veto"],
+        "phoenix_explicit_seal_request": entry["explicit_seal_request"],
+        "phoenix_position_debt": entry["position_debt"],
     }
 
 

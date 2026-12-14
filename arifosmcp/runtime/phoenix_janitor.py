@@ -44,6 +44,7 @@ PHOENIX_PAYLOAD_FIELDS: tuple[str, ...] = (
     "phoenix_tri_witness",
     "phoenix_anti_hantu_flag",
     "phoenix_explicit_veto",
+    "phoenix_explicit_seal_request",
     "phoenix_position_debt",
 )
 
@@ -82,7 +83,10 @@ def payload_to_entry(payload: dict[str, Any] | None) -> dict[str, Any] | None:
         "psi_utility": pick("phoenix_psi_utility") or 0,
         "tri_witness": pick("phoenix_tri_witness") or {},
         "anti_hantu_flag": pick("phoenix_anti_hantu_flag") or False,
+        # W3-warrant carry (FI-008 2026-12-14): the evaluator reads
+        # explicit_veto, explicit_seal_request and position_debt.
         "explicit_veto": bool(raw_veto),
+        "explicit_seal_request": bool(pick("phoenix_explicit_seal_request") or False),
         "position_debt": position_debt,
         "created_at": metadata.get("timestamp"),
     }
