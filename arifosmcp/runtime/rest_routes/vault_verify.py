@@ -34,14 +34,63 @@ def _run_verify() -> dict[str, Any]:
     """Run canonical chain verify using the F-004 module. Never raises."""
     try:
         from arifosmcp.runtime.canonical_vault_chain import (
+            CHAIN_FILENAME,
             _sig_enforce,
             _vault_hmac_key,
             derive_head,
+            parse_chain_lines,
             verify_chain,
         )
 
         result = verify_chain(VAULT_DIR, scope="canonical")
         head = derive_head(VAULT_DIR)
+
+        # Option (c) §5: measure full-file population & writer posture (never hide
+        # non-canonical/unsigned rows behind the 79-entry F004 canonical slice).
+        chain_path = VAULT_DIR / CHAIN_FILENAME
+        parsed_lines = parse_chain_lines(chain_path) if chain_path.exists() else []
+        total_lines = len(parsed_lines)
+        signed_rows = 0
+        unsigned_rows = 0
+        admissible_rows = 0
+        _admissible_verdicts = {"PASS", "SEAL", "PASS_L11_VERIFIED"}
+        for pl in parsed_lines:
+            if pl.corrupt or pl.entry is None:
+                continue
+            entry = pl.entry
+            has_sig = bool(
+                entry.get("signature")
+                or entry.get("signatures")
+                or entry.get("actor_signature")
+            )
+            if has_sig:
+                signed_rows += 1
+            else:
+                unsigned_rows += 1
+            verdict_u = str(entry.get("verdict") or "").strip().upper()
+            if has_sig and verdict_u in _admissible_verdicts:
+                admissible_rows += 1
+        parseable_rows = signed_rows + unsigned_rows
+        file_population = {
+            "total_lines": total_lines,
+            "parseable_rows": parseable_rows,
+            "corrupt_lines": sum(1 for pl in parsed_lines if pl.corrupt),
+            "canonical_f004_entries": result.canonical_entries,
+            "noncanonical_entries": result.historical_entries,
+            "post_canonical_noncanonical": result.post_canonical_noncanonical,
+            "signed_rows": signed_rows,
+            "unsigned_rows": unsigned_rows,
+            "admissible_signed_adjudicated": admissible_rows,
+            "unadjudicated_or_unsigned": max(0, parseable_rows - admissible_rows),
+        }
+        writer_posture = {
+            "canonical_writer": "canonical_vault_chain.append_receipt",
+            "canonical_admission_policy": "signed_and_adjudicated_only",
+            "scope_verified": "canonical_f004_only",
+            "hmac_key": "present" if _vault_hmac_key() else "absent",
+            "sig_enforce": "on" if _sig_enforce() else "warn",
+            "mixed_writers_detected": result.post_canonical_noncanonical > 0,
+        }
 
         # A gap without a stated reason is unfalsifiable: an auditor sees
         # "gap_count: 2, violation_reasons: []" and cannot act on either.
@@ -63,6 +112,9 @@ def _run_verify() -> dict[str, Any]:
         return {
             "ok": True,
             "verified": result.verified,
+            "verification_state": result.verification_state,
+            "derived_head_stale": result.derived_head_stale,
+            "post_canonical_noncanonical": result.post_canonical_noncanonical,
             "status": str(result.status),
             "entries": result.entries,
             "canonical_entries": result.canonical_entries,
@@ -74,6 +126,8 @@ def _run_verify() -> dict[str, Any]:
                 "hmac_key": "present" if _vault_hmac_key() else "absent",
                 "sig_enforce": "on" if _sig_enforce() else "warn",
             },
+            "file_population": file_population,
+            "writer_posture": writer_posture,
             "head_hash": result.head_hash or head.get("hash"),
             "head_seq": result.head_seq if result.head_seq is not None else head.get("seq"),
             "head_entry_seq": result.head_seq,
@@ -143,6 +197,13 @@ def get_vault_proof() -> dict[str, Any]:
         violation_reasons.append("last_seal_null: chain has no dated seal entry")
     if chain_staleness_hours is not None and chain_staleness_hours > 168:
         violation_reasons.append(f"stale: last seal {chain_staleness_hours}h ago (>168h)")
+    post_canon = v.get("post_canonical_noncanonical", 0)
+    if post_canon:
+        pop = v.get("file_population") or {}
+        violation_reasons.append(
+            f"unadmitted_post_canonical_rows: {post_canon} non-canonical rows follow the F004 canonical tail "
+            f"(file total={pop.get('total_lines')}, unsigned={pop.get('unsigned_rows')})"
+        )
     # Every published gap must carry its own reason. gap_count > 0 with an
     # empty violation_reasons list tells an auditor the chain is broken and
     # refuses to say where.
@@ -163,6 +224,8 @@ def get_vault_proof() -> dict[str, Any]:
         "head_count_seq": v.get("head_count_seq"),
         # ── Integrity ─────────────────────────────────────────────────────
         "verified": verified,
+        "verification_state": v.get("verification_state", "UNKNOWN"),
+        "derived_head_stale": v.get("derived_head_stale", False),
         "chain_status": v.get("status", "unknown"),
         "gap_count": v.get("gap_count", 0),
         "gaps": v.get("gaps", []),
@@ -170,6 +233,8 @@ def get_vault_proof() -> dict[str, Any]:
         # verified=false under enforce posture; the posture is part of the
         # proof, not an implementation detail.
         "verifier_posture": v.get("posture", {}),
+        "writer_posture": v.get("writer_posture", {}),
+        "file_population": v.get("file_population", {}),
         "canonical_entries": v.get("canonical_entries", 0),
         # ── Metadata ──────────────────────────────────────────────────────
         "last_seal": last_seal_ts,

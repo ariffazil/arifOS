@@ -177,16 +177,18 @@ def query_precedent(
         if score >= HIB_SCORE_THRESHOLD:
             gate1_passed = True
         payload = pt.payload or {}
-        precedents.append(
-            {
-                "entry_id": str(payload.get("entry_id", getattr(pt, "id", ""))),
-                "payload_summary": str(payload.get("payload_summary", "")),
-                "similarity": round(score, 4),
-                "blast_radius": str(payload.get("blast_radius", "L2_SYSTEM")),
-                "session_id": str(payload.get("session_id", "")),
-                "timestamp": str(payload.get("timestamp", "")),
-            }
-        )
+        entry_rec: dict[str, Any] = {
+            "entry_id": str(payload.get("entry_id", getattr(pt, "id", ""))),
+            "payload_summary": str(payload.get("payload_summary", "")),
+            "similarity": round(score, 4),
+            "blast_radius": str(payload.get("blast_radius", "L2_SYSTEM")),
+            "session_id": str(payload.get("session_id", "")),
+            "timestamp": str(payload.get("timestamp", "")),
+        }
+        raw_verdict = payload.get("verdict") or payload.get("decision") or payload.get("status")
+        if raw_verdict:
+            entry_rec["verdict"] = str(raw_verdict).upper()
+        precedents.append(entry_rec)
 
     gate2_passed = len(precedents) > 0
 
