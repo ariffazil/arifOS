@@ -2154,11 +2154,12 @@ lance-namespace-urllib3-client==0.9.0 \
     --hash=sha256:be819c8cffb1e460a3a504dbf52d1ca009560a48e7202b8c4279998e4adf9fe4 \
     --hash=sha256:cf796fa5307fa4dde91fe4bec2af28b90ba79191852d4394e8fe44276538e40f
     # via lance-namespace
-lancedb==0.39.0 \
-    --hash=sha256:0b38bfc50c79dd55bb993388b55af7d757e1cd1a0d0bbdc9a49926aae8f1533c \
-    --hash=sha256:640dcde055e684f44c7aa2f79a345301862d7a6868076ee76d8a732296be00bb \
-    --hash=sha256:66d9e64d7d1b52955f913f673d8f40e6e2eeeadf80a93c2d1ec2abfc686e7141 \
-    --hash=sha256:b93f1eddbb7c0fa55770fc4ad4794d676ca9209e1683cd9535091dd450f12810
+lancedb==0.42.1 \
+    --hash=sha256:1657a7c0e65983a5c81a94a9354c2d10387264dd2815b1fd2c7872a2bcc38d1f \
+    --hash=sha256:7526ca03f54a612a7f46207c82e9e23dcf7c9b6030cd77157c4f81208140dc7b \
+    --hash=sha256:b91331fc9ee97e9528a1f0b165c9a5486e7e5163aaf159c18413afb4e6cb7b2a \
+    --hash=sha256:bc259c083e3a81b37cfee0aca542acfaac2db0ae64f6d5b8ecbda3e6c4931305 \
+    --hash=sha256:f6ca49dc640e1b7077daf6efecdfa5e2292eabee01ae4e721bb385414b6a418d
     # via arifos
 langchain-core==1.6.6 \
     --hash=sha256:67616d984c085009be2c381c2efd330d32429a58aebab295b4f51b6573964511 \
