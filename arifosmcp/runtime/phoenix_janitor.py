@@ -43,6 +43,8 @@ PHOENIX_PAYLOAD_FIELDS: tuple[str, ...] = (
     "phoenix_psi_utility",
     "phoenix_tri_witness",
     "phoenix_anti_hantu_flag",
+    "phoenix_explicit_veto",
+    "phoenix_position_debt",
 )
 
 OPEN_STATES: tuple[str, ...] = (STATE_CANDIDATE, STATE_COOLING)
@@ -62,6 +64,17 @@ def payload_to_entry(payload: dict[str, Any] | None) -> dict[str, Any] | None:
     def pick(key: str) -> Any:
         return payload.get(key, metadata.get(key))
 
+    raw_veto = pick("phoenix_explicit_veto")
+    if raw_veto is None:
+        raw_veto = pick("explicit_veto")
+    raw_debt = pick("phoenix_position_debt")
+    if raw_debt is None:
+        raw_debt = pick("position_debt")
+    try:
+        position_debt = int(raw_debt) if raw_debt is not None else 0
+    except (TypeError, ValueError):
+        position_debt = 0
+
     return {
         "phoenix_id": pick("phoenix_id"),
         "state": pick("phoenix_state") or STATE_CANDIDATE,
@@ -69,6 +82,8 @@ def payload_to_entry(payload: dict[str, Any] | None) -> dict[str, Any] | None:
         "psi_utility": pick("phoenix_psi_utility") or 0,
         "tri_witness": pick("phoenix_tri_witness") or {},
         "anti_hantu_flag": pick("phoenix_anti_hantu_flag") or False,
+        "explicit_veto": bool(raw_veto),
+        "position_debt": position_debt,
         "created_at": metadata.get("timestamp"),
     }
 
