@@ -945,6 +945,24 @@ BIJAKSANA_VERSION = "v1.0-2026-08-01-888SEAL"
 _LAST_BRIDGE_ADVISORY: dict[str, Any] | None = None
 
 
+def _should_enforce_hib_hold(prec: dict[str, Any] | None) -> tuple[bool, str]:
+    """Return (enforce_hold, reason) when HIB precedent carries an active warrant.
+
+    Non-advisory enforcement (2026-12-14): when hib_precheck() signals
+    hold_for_888=True or block_precedent=True with valid matched rules (or
+    explicit hold_for_888), permissive verdicts (SEAL/ALLOW/OK/PASS) MUST
+    transition to HOLD / 888_HOLD rather than logging and ignoring the scar.
+    """
+    if not isinstance(prec, dict):
+        return (False, "no_precedent")
+    hold_flag = bool(prec.get("hold_for_888"))
+    block_flag = bool(prec.get("block_precedent"))
+    rules = prec.get("matched_rules") or []
+    if hold_flag or (block_flag and len(rules) > 0):
+        return (True, str(prec.get("reason") or ("ambiguous_context" if hold_flag else "precedent_matched")))
+    return (False, "no_warrant")
+
+
 def _bijaksana_bridge_check(
     actor_B: float | None,
     actor_Phi: dict[str, Any] | None,
@@ -2056,11 +2074,12 @@ async def arif_judge(
                     )
             except Exception:
                 logger.exception("scar receipt failed (non-blocking)")
-            if _hib.get("block_precedent"):
+            if _hib.get("hold_for_888") or _hib.get("block_precedent"):
                 _precedent_advisory = _hib
                 logger.info(
-                    "HIB precedent matched in judge: tau=%s rules=%s",
+                    "HIB precedent matched in judge: tau=%s hold_for_888=%s rules=%s",
                     _hib.get("tau_max", 0),
+                    bool(_hib.get("hold_for_888")),
                     _hib.get("matched_rules", []),
                 )
     except Exception:
@@ -2687,18 +2706,22 @@ async def arif_judge(
         """
         import hashlib
 
-        # ── HIB PRECEDENT SURFACING (scar→skill wire) ──────────────────
-        # Attach advisory precedent to every judge output path. Non-blocking.
+        # ── HIB PRECEDENT SURFACING & ENFORCEMENT (scar→skill wire) ──────
+        # Attach precedent metadata; if warranted (hold_for_888 or matched
+        # block_precedent), enforce non-advisory HOLD after classifier override.
+        _hib_enforce, _hib_enforce_reason = _should_enforce_hib_hold(_precedent_advisory)
         if _precedent_advisory is not None:
             try:
                 _prev_meta = {
                     "queried": True,
                     "tau_max": _precedent_advisory.get("tau_max", 0.0),
                     "matched_rules": _precedent_advisory.get("matched_rules", []),
-                    "advisory_only": True,
+                    "hold_for_888": bool(_precedent_advisory.get("hold_for_888")),
+                    "advisory_only": not _hib_enforce,
+                    "enforced": _hib_enforce,
                 }
                 if hasattr(out, "model_copy"):
-                    _existing_meta = out.meta or {}
+                    _existing_meta = dict(out.meta or {})
                     _existing_meta["precedent"] = _prev_meta
                     out = out.model_copy(update={"meta": _existing_meta})
             except Exception:
@@ -2765,6 +2788,34 @@ async def arif_judge(
             except Exception:
                 logger.exception("suppressed exception", exc_info=True)
             logger.warning("T1 classifier override forced fail-closed HOLD: %s", _ovr_exc)
+
+        # ── HIB NON-ADVISORY HOLD ENFORCEMENT (after classifier override) ──
+        # If HIB precheck returned an active warranted hold/block precedent and
+        # the current verdict would allow/seal, transition canonically to HOLD
+        # BEFORE compose_effective_verdict() builds the final 4-field envelope.
+        if _hib_enforce and hasattr(out, "model_copy"):
+            _raw_v = getattr(out, "verdict", None)
+            _cur_v = str(getattr(_raw_v, "value", _raw_v) or "").upper()
+            if _cur_v in ("SEAL", "ALLOW", "OK", "PASS", "SABAR"):
+                _hib_reasons = list(getattr(out, "reasons", None) or [])
+                _hib_msg = (
+                    f"HIB_PRECEDENT_HOLD ({_hib_enforce_reason}): "
+                    "warranted institutional scar/precedent forced HOLD"
+                )
+                if _hib_msg not in _hib_reasons:
+                    _hib_reasons.insert(0, _hib_msg)
+                _hib_meta = dict(getattr(out, "meta", None) or {})
+                _hib_prec_meta = dict(_hib_meta.get("precedent") or {})
+                _hib_prec_meta["verdict_mutated_from"] = _cur_v
+                _hib_meta["precedent"] = _hib_prec_meta
+                out = out.model_copy(
+                    update={
+                        "verdict": VerdictCode.HOLD,
+                        "status": "held",
+                        "reasons": _hib_reasons,
+                        "meta": _hib_meta,
+                    }
+                )
 
         # ── T2: Canonical composer — produce the four-field envelope ──
         # The canonical composer (verdict.py:compose_effective_verdict) maps the
@@ -3120,7 +3171,7 @@ async def arif_judge(
     if _f11_sid in ("", "unknown", "None", "null"):
         # D6 fix (2026-09-03): act_v1 SCT carries canonical sid claim —
         # accept as constitutional-chain binding per the gate's own contract.
-        if isinstance(session_token, str) and session_token.startswith("act_v1."):
+        if isinstance(session_token, str) and session_token.startswith(("act_v2.", "act_v1.")):
             try:
                 import base64 as _b64_f11, json as _json_f11
 
@@ -4612,18 +4663,30 @@ async def arif_judge(
                 result["quad_witness"] = W_4(h, a, e, v)
                 result["witness_breakdown"] = {"human": h, "ai": a, "earth": e, "verifier": v}
 
-    # ── HIB PRECEDENT SURFACING (scar→skill wire) ──────────────────────────
-    # Attach advisory precedent to every judge output. Judge decides; precedent informs.
+    # ── HIB PRECEDENT SURFACING & ENFORCEMENT (scar→skill wire) ──────────
     if _precedent_advisory and isinstance(result, dict):
-        result.setdefault(
-            "precedent",
-            {
-                "queried": True,
-                "tau_max": _precedent_advisory.get("tau_max", 0.0),
-                "matched_rules": _precedent_advisory.get("matched_rules", []),
-                "advisory_only": True,
-            },
-        )
+        _dict_hib_enforce, _dict_hib_reason = _should_enforce_hib_hold(_precedent_advisory)
+        _prec_dict = {
+            "queried": True,
+            "tau_max": _precedent_advisory.get("tau_max", 0.0),
+            "matched_rules": _precedent_advisory.get("matched_rules", []),
+            "hold_for_888": bool(_precedent_advisory.get("hold_for_888")),
+            "advisory_only": not _dict_hib_enforce,
+            "enforced": _dict_hib_enforce,
+        }
+        if _dict_hib_enforce:
+            _raw_rv = result.get("verdict") or result.get("_code") or ""
+            _orig_rv = str(getattr(_raw_rv, "value", _raw_rv) or "").upper()
+            if _orig_rv in ("SEAL", "ALLOW", "OK", "PASS", "SABAR"):
+                _prec_dict["verdict_mutated_from"] = _orig_rv
+                result["verdict"] = "HOLD"
+                result["status"] = "held"
+                if "_code" in result or _precedent_advisory.get("hold_for_888"):
+                    result["_code"] = "888_HOLD"
+                _rlist = list(result.get("reasons") or [])
+                _rlist.append(f"HIB_PRECEDENT_HOLD ({_dict_hib_reason}): forced HOLD")
+                result["reasons"] = _rlist
+        result.setdefault("precedent", _prec_dict)
     elif isinstance(result, dict):
         result.setdefault("precedent", {"queried": True, "matched": False})
 

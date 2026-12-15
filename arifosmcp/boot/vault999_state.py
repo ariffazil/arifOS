@@ -7,13 +7,20 @@ Read-only. No mutation. Reads latest federation seal from VAULT999
 and reconstructs swarm state for new agent boot.
 
 Wire: vault999-writer HTTP health endpoint (port 5001)
-      + SEALED_EVENTS.jsonl (local filesystem)
+      + SEALED_EVENTS.jsonl (first readable candidate wins)
+
+The candidate list is env-first so the reader follows the deployed vault home.
+Two facts are deliberately NOT papered over here (open as of 2026-12-15):
+ARIFOS_VAULT_DIR currently points at a directory holding no chain, and the
+newest ledger lives inside the arifOS git worktree rather than a state root —
+so naming ONE canonical vault home is a sovereign decision, not a path edit.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,9 +29,33 @@ logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────
 
-VAULT999_SEALED_EVENTS = Path("/opt/arifos/app/VAULT999/SEALED_EVENTS.jsonl")
+# The chain lives in the deployed vault home, which is not one fixed path.
+# Hardcoding a single host path made the canonical branch unreachable in
+# silence: it probed only /opt/arifos/app/VAULT999/, which does not exist.
+SEALED_EVENTS_CANDIDATES: list[str] = [
+    str(Path(base) / "SEALED_EVENTS.jsonl")
+    for base in (
+        os.getenv("ARIFOS_VAULT_DIR"),
+        os.getenv("ARIFOS_CANONICAL_VAULT_DIR"),
+        "/opt/arifos/VAULT999",
+        "/opt/arifos/app/VAULT999",
+        "/root/.local/share/arifos/vault999",
+        "/var/lib/arifos/vault999",
+    )
+    if base
+]
 VAULT999_HEALTH_URL = "http://localhost:5001/health"
 VAULT999_TIMEOUT = 3.0  # seconds
+
+
+def _resolve_sealed_events() -> tuple[Path | None, list[str]]:
+    """First readable candidate wins; the whole probe set is returned for reporting."""
+    probed = list(SEALED_EVENTS_CANDIDATES)
+    for candidate in probed:
+        path = Path(candidate)
+        if path.is_file():
+            return path, probed
+    return None, probed
 
 
 # ── Public API ────────────────────────────────────────────────────
@@ -38,20 +69,26 @@ def get_latest_seal() -> dict[str, Any]:
       - latest_seal: latest entry dict or None
       - chain_height: number of entries
       - reconstructable: whether swarm state can be rebuilt
+      - ledger_read: whether the sealed chain itself was read
+      - probed: candidate paths checked for the chain
       - source: "sealed_events" | "health_endpoint" | "unavailable"
 
-    Degrades gracefully — never raises.
+    A live writer endpoint proves transport, not a readable chain: the health
+    fallback therefore never reports reconstructable. Degrades gracefully —
+    never raises.
     """
-    # Try local SEALED_EVENTS.jsonl first (canonical)
+    path, probed = _resolve_sealed_events()
     try:
-        if VAULT999_SEALED_EVENTS.exists():
-            seals = _read_sealed_events()
+        if path is not None:
+            seals = _read_sealed_events(path)
             if seals:
                 latest = seals[-1]
                 return {
                     "latest_seal": latest,
                     "chain_height": len(seals),
                     "reconstructable": True,
+                    "ledger_read": True,
+                    "probed": probed,
                     "source": "sealed_events",
                     "latest_merkle_leaf": latest.get("merkle_leaf"),
                     "latest_verdict": latest.get("verdict"),
@@ -69,7 +106,9 @@ def get_latest_seal() -> dict[str, Any]:
             return {
                 "latest_seal": None,
                 "chain_height": health.get("chain_height", 0),
-                "reconstructable": health.get("chain_height", 0) > 0,
+                "reconstructable": False,
+                "ledger_read": False,
+                "probed": probed,
                 "source": "health_endpoint",
                 "latest_hash": health.get("latest_hash"),
                 "latest_action": health.get("latest_action"),
@@ -81,6 +120,8 @@ def get_latest_seal() -> dict[str, Any]:
         "latest_seal": None,
         "chain_height": 0,
         "reconstructable": False,
+        "ledger_read": False,
+        "probed": probed,
         "source": "unavailable",
         "reason": "All sources failed",
     }
@@ -153,10 +194,10 @@ def seal_boot_receipt(manifest: dict[str, Any]) -> dict[str, Any]:
 # ── Internal helpers ──────────────────────────────────────────────
 
 
-def _read_sealed_events() -> list[dict[str, Any]]:
-    """Read all sealed events from the canonical JSONL file."""
+def _read_sealed_events(path: Path) -> list[dict[str, Any]]:
+    """Read all sealed events from a canonical JSONL file."""
     entries: list[dict[str, Any]] = []
-    with open(VAULT999_SEALED_EVENTS) as f:
+    with open(path) as f:
         for line in f:
             line = line.strip()
             if line:

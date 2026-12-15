@@ -5,15 +5,15 @@ Forged 2026-08-02: External audit (Claude Opus) found vault_replay=false
 and receipt_chain_valid=false because the import path was wrong and the
 function name didn't match.
 
-Forged 2026-08-31: Audit (Arif) found the previous implementation was
-VACUOUS — it never set chain_broken=True and so always reported valid=True
-for any non-empty file. This module now delegates to verify_live.Chain
-which re-computes every row's seal_hash and chain_hash from first
-principles. Real chain status is now a verifiable result of byte-level
-hashing, not a constant. Production pass:
-  - 9,554 / 9,558 rows verify (sha256 trigger + blake3 writer rule)
-  - 4 rows genuinely fail (id 223..226 — organ_attest, unreproducible)
-  - 61 rows have orphan prev_seal_id (free-form label from migrated data)
+Forged 2026-08-31: Added verify_live.verify_live_chain() for Postgres
+vault_seals, but left file-based verify_chain() vacuous (never set
+chain_broken=True).
+
+Repaired 2026-12-14 (AAA::INIT P0-B): File-based verify_chain() now
+enforces non-empty verification scope, hash-field presence, predecessor
+hash continuity, duplicate/sequence checks, F004 digest recomputation,
+and optional trusted_checkpoint verification, returning explicit
+verification_state in {VERIFIED, FAIL, UNVERIFIABLE, PARTIAL}.
 
 DITEMPA BUKAN DIBERI — Forged, Not Given.
 """
@@ -51,18 +51,35 @@ def _hash_entry(entry: dict[str, Any], prev_hash: str = "") -> str:
     return hashlib.sha256(chain_input.encode()).hexdigest()
 
 
-def verify_chain(vault_path: str | None = None) -> dict[str, Any]:
-    """Verify the file-based legacy JSONL ledger (if it exists). For the
-    authoritative live verification of vault_seals, use verify_live_chain().
+def _bare_hash(value: Any) -> str | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    return s[7:] if s.startswith("sha256:") else s
+
+
+def verify_chain(
+    vault_path: str | None = None,
+    *,
+    trusted_checkpoint: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Verify the file-based JSONL ledger (fail-closed on empty/schema-less/tampered chains).
+
+    For live Postgres vault_seals verification, use verify_live_sync() / verify_live_chain().
     """
     path = vault_path or _VAULT_PATH
     if not os.path.exists(path):
         return {
             "valid": False,
+            "verification_state": "UNVERIFIABLE",
             "chain_length": 0,
+            "checked_chained_entries": 0,
             "broken_count": 0,
             "chain_broken": False,
             "head_hash": "",
+            "failure_reasons": ["vault_file_not_found"],
             "verified_at": time.time(),
             "vault_path": path,
             "error": "vault_file_not_found",
@@ -70,45 +87,151 @@ def verify_chain(vault_path: str | None = None) -> dict[str, Any]:
 
     entries: list[dict[str, Any]] = []
     broken_count = 0
+    failure_reasons: list[str] = []
 
-    with open(path) as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
             try:
-                entries.append(json.loads(line))
+                parsed = json.loads(line)
             except json.JSONDecodeError:
                 broken_count += 1
+                failure_reasons.append("json_decode_error")
+                continue
+            if not isinstance(parsed, dict):
+                broken_count += 1
+                failure_reasons.append("non_object_json_row")
+                continue
+            entries.append(parsed)
 
     if not entries:
+        state = "FAIL" if broken_count > 0 else "UNVERIFIABLE"
+        if broken_count == 0:
+            failure_reasons.append("empty_verification_scope")
         return {
-            "valid": True,
+            "valid": False,
+            "verification_state": state,
             "chain_length": 0,
+            "checked_chained_entries": 0,
             "broken_count": broken_count,
-            "chain_broken": False,
+            "chain_broken": broken_count > 0,
             "head_hash": "",
+            "failure_reasons": sorted(set(failure_reasons)),
             "verified_at": time.time(),
             "vault_path": path,
         }
 
-    chain_broken = False
-    prev_hash = ""
-    computed_hashes: list[str] = []
+    try:
+        from arifosmcp.runtime.canonical_vault_chain import compute_receipt_hash as _compute_f004_hash
+    except Exception:
+        _compute_f004_hash = None
+
+    chain_broken = broken_count > 0
+    prev_stored_hash: str | None = None
+    checked_chained_entries = 0
+    seen_ids: set[str] = set()
+    seen_seqs: set[int] = set()
+    last_seq: int | None = None
+    seq_hashes: dict[int, str] = {}
+    head_hash = ""
 
     for entry in entries:
-        h = _hash_entry(entry, prev_hash)
-        computed_hashes.append(h)
-        prev_hash = h
+        stored_hash = (
+            entry.get("receipt_hash")
+            or entry.get("this_hash")
+            or entry.get("chain_hash")
+            or entry.get("sha256")
+            or entry.get("hash")
+        )
+        stored_prev = entry.get("previous_hash") or entry.get("prev_hash")
+        seq_val = entry.get("sequence", entry.get("seq"))
+        rid = (
+            entry.get("receipt_id")
+            or entry.get("id")
+            or entry.get("decision_reference")
+            or entry.get("operation_id")
+        )
 
-    head_hash = computed_hashes[-1] if computed_hashes else ""
+        if rid is not None and str(rid).strip():
+            rid_s = str(rid).strip()
+            if rid_s in seen_ids:
+                chain_broken = True
+                broken_count += 1
+                failure_reasons.append("duplicate_receipt_id")
+            seen_ids.add(rid_s)
+
+        if isinstance(seq_val, int) and not isinstance(seq_val, bool):
+            if seq_val in seen_seqs or (last_seq is not None and seq_val <= last_seq):
+                chain_broken = True
+                broken_count += 1
+                failure_reasons.append("duplicate_or_reordered_sequence")
+            seen_seqs.add(seq_val)
+            last_seq = seq_val
+
+        bare_stored = _bare_hash(stored_hash)
+        if not bare_stored:
+            prev_stored_hash = None
+            continue
+
+        checked_chained_entries += 1
+        head_hash = str(stored_hash).strip()
+        if isinstance(seq_val, int) and not isinstance(seq_val, bool):
+            seq_hashes[seq_val] = head_hash
+
+        # Recompute canonical F004 digest when F004 body fields are present
+        if (
+            _compute_f004_hash is not None
+            and entry.get("receipt_hash")
+            and all(k in entry for k in ("sequence", "previous_hash", "timestamp", "actor_id"))
+        ):
+            expected_digest = _compute_f004_hash(entry)
+            if _bare_hash(expected_digest) != _bare_hash(entry.get("receipt_hash")):
+                chain_broken = True
+                broken_count += 1
+                failure_reasons.append("payload_hash_mismatch")
+
+        bare_prev = _bare_hash(stored_prev)
+        if prev_stored_hash is not None:
+            if not bare_prev or bare_prev != prev_stored_hash:
+                chain_broken = True
+                broken_count += 1
+                failure_reasons.append("prev_hash_mismatch")
+
+        prev_stored_hash = bare_stored
+
+    if trusted_checkpoint is not None:
+        cp_seq = trusted_checkpoint.get("seq")
+        cp_hash = _bare_hash(trusted_checkpoint.get("hash"))
+        got_cp = _bare_hash(seq_hashes.get(cp_seq)) if isinstance(cp_seq, int) else None
+        if not cp_hash or not got_cp or got_cp != cp_hash:
+            chain_broken = True
+            broken_count += 1
+            failure_reasons.append("checkpoint_mismatch")
+
+    if checked_chained_entries == 0 and not chain_broken:
+        verification_state = "UNVERIFIABLE"
+        failure_reasons.append("wrong_ledger_schema_no_hash_fields")
+    elif chain_broken or broken_count > 0:
+        verification_state = "FAIL"
+    elif checked_chained_entries < len(entries):
+        verification_state = "PARTIAL"
+    else:
+        verification_state = "VERIFIED"
+
+    valid = verification_state == "VERIFIED"
+    formatted_head = head_hash if (not head_hash or ":" in head_hash) else f"sha256:{head_hash}"
 
     return {
-        "valid": not chain_broken and broken_count == 0,
+        "valid": valid,
+        "verification_state": verification_state,
         "chain_length": len(entries),
+        "checked_chained_entries": checked_chained_entries,
         "broken_count": broken_count,
         "chain_broken": chain_broken,
-        "head_hash": f"sha256:{head_hash}",
+        "head_hash": formatted_head,
+        "failure_reasons": sorted(set(failure_reasons)),
         "verified_at": time.time(),
         "vault_path": path,
     }

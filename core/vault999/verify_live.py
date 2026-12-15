@@ -187,11 +187,12 @@ async def verify_live_chain(dsn: str | None = None) -> dict[str, Any]:
     total = len(rows)
     if total == 0:
         return {
-            "valid": True,
+            "valid": False,
+            "verification_state": "UNVERIFIABLE",
             "chain_length": 0,
             "genesis_chain_hash": GENESIS_CHAIN_HASH,
             "checked_at": datetime.now(UTC).isoformat(),
-            "error": None,
+            "error": "empty_verification_scope",
             "first_mismatch": None,
         }
 

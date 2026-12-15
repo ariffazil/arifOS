@@ -438,7 +438,7 @@ def _forward_to_arifflow(
 
 import re
 
-_ACT_PATTERN = re.compile(r"(?:act_v1|sct_v1)\.[A-Za-z0-9+/=._-]+")
+_ACT_PATTERN = re.compile(r"(?:act_v2|act_v1|sct_v1)\.[A-Za-z0-9+/=._-]+")
 
 
 def _sanitize_session_id(value: str | None) -> str | None:
