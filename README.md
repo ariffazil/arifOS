@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-13T07:59:40+00:00
-live_commit: bae27c0 (ci+docs: gate the golden test, record the thresholds behind F1/F3/F4/F9, note th)
-source_commit: bae27c0
-built_commit: 3854330
-deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=3854330) — this says nothing about the repo tree above, which is bae27c0 (deploy pending))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-13T07:59:40+00:00)
+last_verified: 2026-12-14T13:51:28+00:00
+live_commit: 08bd550e4 (Merge pull request #1144 from ariffazil/fi008/phoenix-warrant-carry)
+source_commit: 08bd550e4
+built_commit: 08bd550
+deployment_drift_status: aligned (source = built = deployed (drift: false))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-14T13:51:28+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->

@@ -226,6 +226,17 @@ def should_seal(
     w3, w3_reason = compute_w3(tri_witness, position_debt=position_debt)
     if w3 < 0.50:
         return False, f"tri_witness DIVERGENT: {w3_reason}"
+    # W3-warrant (FI-008 2026-12-14): compute_w3() PENALISES positional debt
+    # numerically (0.15/unit, capped at 0.45), which never crosses the 0.50
+    # seal gate -- so a candidate witnessed only from inside the loop still
+    # sealed, contradicting this function's own documented rule ("debt=1 ->
+    # effective witness count drops to 2/3_DEGRADED"). A degraded witness set
+    # is not a witness set: deny the seal and say why.
+    if position_debt > 0:
+        return False, (
+            f"positional debt={position_debt} — witnesses inside the loop "
+            f"cannot independently verify (DEGRADED_CONSENSUS: {w3_reason})"
+        )
 
     return True, f"all SEAL conditions met (tri_witness: {w3_reason})"
 
@@ -285,6 +296,8 @@ def phoenix_entry(
     tier: str | None = None,
     provenance: dict[str, Any] | None = None,
     witness_requested: bool = False,
+    explicit_veto: bool = False,
+    explicit_seal_request: bool = False,
 ) -> dict[str, Any]:
     """Build a Phoenix-72 entry wrapping a candidate memory.
 
@@ -344,8 +357,8 @@ def phoenix_entry(
         # Tier
         "tier": tier or "canon",
         # Flags
-        "explicit_veto": False,
-        "explicit_seal_request": False,
+        "explicit_veto": bool(explicit_veto),
+        "explicit_seal_request": bool(explicit_seal_request),
         # Utility log (audit trail of psi changes)
         "psi_log": [],
     }
@@ -518,6 +531,11 @@ def evaluate_promotion(
     anti_hantu = entry.get("anti_hantu_flag", False)
     explicit_veto = entry.get("explicit_veto", False)
     position_debt = entry.get("position_debt", 0)
+    # W3-warrant carry (FI-008 2026-12-14): the explicit seal request was
+    # produced at birth but never read here, so should_seal() always saw its
+    # default False -- which that function treats as a veto, making the SEAL
+    # branch unreachable through this consumer. Read it here and thread it.
+    explicit_seal_requested = entry.get("explicit_seal_request", False)
 
     # Already in terminal state
     if state in (STATE_SEALED, STATE_VOID):
@@ -545,6 +563,7 @@ def evaluate_promotion(
         psi_utility=psi_utility,
         tri_witness=tri_witness,
         anti_hantu_flag=anti_hantu,
+        explicit_seal_requested=explicit_seal_requested,
         position_debt=position_debt,
         now=now,
     )
