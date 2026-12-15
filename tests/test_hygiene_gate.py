@@ -12,6 +12,7 @@ downward, and an unreadable ledger fails closed instead of passing.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from datetime import date
@@ -178,3 +179,62 @@ def test_gate_can_go_red_on_the_real_repo(tmp_path: Path):
         tracked=[("var/accidental_seal.jsonl", True)],
     )
     assert hg.evaluate(repo)["class_a_new"] == ["var/accidental_seal.jsonl"]
+
+
+def test_repo_specific_extra_rule_goes_red(tmp_path: Path):
+    """class_a_extra lets each repo ban its own machine output shape."""
+    repo = _scratch_repo(
+        tmp_path,
+        gitignore="/data/renders/\n",
+        tracked=[("data/renders/panel-20260712.png", True)],
+    )
+    ledger = repo / "config" / "HYGIENE-LEDGER.json"
+    ledger.write_text(
+        json.dumps(
+            {
+                "class_b_baseline": 0,
+                "known_runtime": [],
+                "class_a_extra": [r"^data/renders/.*\.png$"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = hg.evaluate(repo)
+    assert result["verdict"] == "FAIL"
+    assert result["class_a_new"] == ["data/renders/panel-20260712.png"]
+
+
+def test_extra_without_a_rule_does_not_widen_silently(tmp_path: Path):
+    """Positive control: no extras means the shared defaults only."""
+    repo = _scratch_repo(
+        tmp_path,
+        gitignore="/data/renders/\n",
+        tracked=[("data/renders/panel-20260712.png", True)],
+    )
+    result = hg.evaluate(repo)
+    assert result["class_a_new"] == []
+
+
+def test_malformed_extra_fails_closed(tmp_path: Path):
+    """A broken regex must raise, never be skipped into a wider gate."""
+    repo = _scratch_repo(tmp_path, gitignore="*.jsonl\n", tracked=[])
+    ledger = repo / "config" / "HYGIENE-LEDGER.json"
+    ledger.write_text(
+        json.dumps(
+            {"class_b_baseline": 0, "known_runtime": [], "class_a_extra": ["^([unclosed"]}
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(re.error):
+        hg.evaluate(repo)
+
+
+def test_extra_must_be_a_list(tmp_path: Path):
+    repo = _scratch_repo(tmp_path, gitignore="*.jsonl\n", tracked=[])
+    ledger = repo / "config" / "HYGIENE-LEDGER.json"
+    ledger.write_text(
+        json.dumps({"class_b_baseline": 0, "known_runtime": [], "class_a_extra": "oops"}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        hg.evaluate(repo)
