@@ -5225,22 +5225,47 @@ def register_rest_routes(
                 # evidence gap, and floors_failing carries measured fails only,
                 # so "we cannot demonstrate 11 floors" is never laundered into
                 # "11 floors were breached" — and never into "all clear" either.
-                _degraded = True
-                degraded_reasons.append(
-                    {
-                        "layer": _lh_name,
-                        "field": f"layer_health.{_lh_name}.status",
-                        "value": "partial",
-                        "severity": "warning",
-                        "explanation": (
-                            f"{len(_lh.get('floors_unmeasured') or [])} floor(s) have no "
-                            "instrument: UNMEASURED — not passed, not violated. "
-                            f"Measured floors: {_lh.get('floors_measured')}. "
-                            f"Measured failures: {_lh.get('floors_failing') or 'none'}. "
-                            "Fail-closed holds until the instruments exist."
-                        ),
-                    }
-                )
+                # W1 option B (F13 sah 2026-12-16, supersedes the 2026-10-05
+                # blanket-red coupling): an UNMEASURED floor scopes its OWN domain.
+                # INV-1 a measured FAIL still degrades federation (the `if` branch
+                # above is untouched). INV-2 floor_truth unchanged. INV-3 a
+                # federation-wide unmeasured floor holds everything.
+                if _lh_name == "constitutional" and not (_lh.get("floors_failing") or []):
+                    from arifosmcp.runtime.admission_domain_scope import federation_admission
+                    _adm = federation_admission(_floor_verdict)
+                    _layer_health["constitutional"]["admission"] = _adm["admission"]
+                    _layer_health["constitutional"]["scoped_holds"] = _adm["scoped_holds"]
+                    degraded_reasons.append(
+                        {
+                            "layer": _lh_name,
+                            "field": f"layer_health.{_lh_name}.admission",
+                            "value": _adm["admission"],
+                            "severity": "info",
+                            "explanation": (
+                                f"{len(_lh.get('floors_unmeasured') or [])} floor(s) UNMEASURED — "
+                                "scoped to their own domain(s) "
+                                f"{_adm['scoped_holds']}; federation not held. "
+                                "Measured failures: none. (W1-B, F13 2026-12-16)"
+                            ),
+                        }
+                    )
+                else:
+                    _degraded = True
+                    degraded_reasons.append(
+                        {
+                            "layer": _lh_name,
+                            "field": f"layer_health.{_lh_name}.status",
+                            "value": "partial",
+                            "severity": "warning",
+                            "explanation": (
+                                f"{len(_lh.get('floors_unmeasured') or [])} floor(s) have no "
+                                "instrument: UNMEASURED — not passed, not violated. "
+                                f"Measured floors: {_lh.get('floors_measured')}. "
+                                f"Measured failures: {_lh.get('floors_failing') or 'none'}. "
+                                "Fail-closed holds until the instruments exist."
+                            ),
+                        }
+                    )
 
         # ── H1.1: emit constitutional gauges from THIS handler's measured state ──
         # record_constitutional_metrics() previously had ZERO live callers, so
