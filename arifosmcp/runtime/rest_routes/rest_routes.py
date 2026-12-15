@@ -443,7 +443,9 @@ def _well_snapshot_loop() -> None:
             _payload = json.loads(_body) if _body else None
             if not isinstance(_payload, dict):
                 raise ValueError("well /health payload is not a JSON object")
-            _well_health_snapshot.update({"payload": _payload, "ts": time.time(), "err": None, "degraded": False})
+            _well_health_snapshot.update(
+                {"payload": _payload, "ts": time.time(), "err": None, "degraded": False}
+            )
         except Exception as _exc:  # noqa: BLE001 — refresher must never die
             # 2026-11-20 (333-AGI): a failed refresh must not ERASE the last
             # known-good payload. Measured cycle: WELL /health calls back into
@@ -3981,6 +3983,93 @@ def _compute_runtime_drift() -> dict[str, Any]:
     }
 
 
+# ── Remote-correspondence axis (P1 LABEL fix, 2026-12-16, 333-AGI) ──────────
+# Measured defect: deployment_drift_status read "aligned" while the deployed
+# commit sat 2 commits behind origin/main (3 independent surfaces, 2026-12-15).
+# The verdict measured only build/runtime/source — never source-vs-remote.
+# Out-of-band witness: github_correspondence_probe.py writes
+# github_correspondence.json (alignment.main_delta.behind_by / verdict).
+# A deployment behind the canonical remote is DRIFT. An absent or stale witness
+# is UNKNOWN, never "aligned" (absence of evidence is not evidence of absence).
+_GITHUB_CORRESPONDENCE_PATHS = (
+    "/root/.local/share/arifos/github_correspondence.json",
+    "/var/www/html/arifos/github-correspondence.json",
+)
+_GITHUB_CORRESPONDENCE_MAX_AGE_S = 86400.0
+
+
+def _compute_remote_correspondence() -> dict[str, Any]:
+    """Read the GitHub remote-correspondence witness; never guess on absence.
+
+    Returns present/fresh/behind_by/ahead_by/verdict/observed_at/source.
+    fresh=False means the witness is missing, unreadable, undated or older
+    than its own max_age_s — the caller must treat that as UNKNOWN.
+    """
+    doc: Any = None
+    source: str | None = None
+    for _p in _GITHUB_CORRESPONDENCE_PATHS:
+        try:
+            with open(_p, encoding="utf-8") as _fh:
+                doc = json.load(_fh)
+            source = _p
+            break
+        except Exception:
+            continue
+    if not isinstance(doc, dict):
+        return {
+            "present": False,
+            "fresh": False,
+            "behind_by": None,
+            "ahead_by": None,
+            "verdict": None,
+            "observed_at": None,
+            "source": None,
+        }
+    _freshness = doc.get("freshness") or {}
+    _observed_at = _freshness.get("completed_at") or doc.get("observed_at")
+    _max_age_s = _freshness.get("max_age_s") or _GITHUB_CORRESPONDENCE_MAX_AGE_S
+    _age_s: float | None = None
+    _fresh = False
+    if _observed_at:
+        try:
+            _obs = datetime.fromisoformat(str(_observed_at).replace("Z", "+00:00"))
+            _age_s = (datetime.now(UTC) - _obs).total_seconds()
+            _fresh = _age_s <= float(_max_age_s)
+        except Exception:
+            _fresh = False
+    _delta = (doc.get("alignment") or {}).get("main_delta") or {}
+    _behind = _delta.get("behind_by")
+    _ahead = _delta.get("ahead_by")
+    return {
+        "present": True,
+        "fresh": _fresh,
+        "age_s": round(_age_s, 1) if _age_s is not None else None,
+        "behind_by": _behind if isinstance(_behind, int) else None,
+        "ahead_by": _ahead if isinstance(_ahead, int) else None,
+        "verdict": doc.get("verdict"),
+        "observed_at": _observed_at,
+        "source": source,
+    }
+
+
+def _deployment_drift_status(
+    runtime_drift: bool, remote_correspondence: dict[str, Any] | None = None
+) -> str:
+    """One verdict over every measurable deployment axis.
+
+    drift_detected — a measured axis is drifted: build/runtime/source OR the
+                     deployed commit is behind the canonical remote.
+    aligned        — every measured axis is clean AND the remote witness is fresh.
+    unknown        — no fresh remote witness (missing/stale); never a free pass.
+    """
+    rc = remote_correspondence or {}
+    if runtime_drift:
+        return "drift_detected"
+    if rc.get("fresh") and isinstance(rc.get("behind_by"), int):
+        return "drift_detected" if rc["behind_by"] > 0 else "aligned"
+    return "unknown"
+
+
 _VAULT_CHAIN_PATHS = (
     "/root/.local/share/arifos/vault999/seal_chain.jsonl",
     "/root/.local/share/arifos/vault999/seal_chain_head.json",
@@ -4917,6 +5006,10 @@ def register_rest_routes(
             _attest = {}
             _sr_drift = False
         runtime_drift_val = runtime_drift_val or _sr_drift
+        # P1 (2026-12-16): the remote-correspondence witness is the axis the
+        # drift verdict previously did not have (deployed vs origin/main).
+        # Cheap file read, fresh per call — no cache to go stale.
+        _remote_corr = _compute_remote_correspondence()
         c_dark_val = float(
             (thermo.get("apex_scalars", {}).get("C_dark", {}) or {}).get("value") or 0.0
         )
@@ -5094,7 +5187,10 @@ def register_rest_routes(
         # (F6) as measured while _floor_detail called it unmeasured -- one
         # response, two answers. Provenance remains visible evidence; it no
         # longer votes on measurement class.
-        from arifosmcp.runtime.floor_projections import derive_projections as _derive_floor_projections
+        from arifosmcp.runtime.floor_projections import (
+            derive_projections as _derive_floor_projections,
+        )
+
         _floor_projections = _derive_floor_projections(_floor_detail, _floor_provenance)
         _floors_measured = _floor_projections["floors_measured"]
         _floor_measurement_status = _floor_projections["floors_measurement_status"]
@@ -5268,12 +5364,18 @@ def register_rest_routes(
             if _health_telemetry.get("dS") is not None:
                 _const_metrics["dS"] = float(_health_telemetry["dS"])
                 _const_provenance["dS"] = "derived"
-            _f5_prov = str((thermo.get("floor_provenance") or thermo.get("floors_provenance") or {}).get("F5", ""))
+            _f5_prov = str(
+                (thermo.get("floor_provenance") or thermo.get("floors_provenance") or {}).get(
+                    "F5", ""
+                )
+            )
             _f5_val = (thermo.get("floors") or {}).get("F5")
             if _f5_prov.startswith("floor_producer:") and _f5_val is not None:
                 _const_metrics["peace2"] = float(_f5_val)
                 _const_provenance["peace2"] = "measured"
-            elif _health_telemetry.get("peace2") is not None and not _f5_prov.startswith("unmeasured"):
+            elif _health_telemetry.get("peace2") is not None and not _f5_prov.startswith(
+                "unmeasured"
+            ):
                 _const_metrics["peace2"] = float(_health_telemetry["peace2"])
                 _const_provenance["peace2"] = "derived"
             if _health_telemetry.get("kappa_r") is not None:
@@ -5367,7 +5469,10 @@ def register_rest_routes(
             "fq": thermo.get("fq"),
             "eureka_margin": _eureka_margin,
             "layer_health": _layer_health,
-            "deployment_drift_status": "drift_detected" if runtime_drift_val else "aligned",
+            "deployment_drift_status": _deployment_drift_status(runtime_drift_val, _remote_corr),
+            # P1 (2026-12-16): the remote axis is published beside the verdict so
+            # a consumer can see WHY the verdict is drift_detected/aligned/unknown.
+            "remote_correspondence": _remote_corr,
             # ZEN 2026-09-02 (F13 'audit this and zen all'): the import path is
             # the runtime truth. Deploy markers once said "aligned" while the
             # service imported a stale venv site-packages copy (79 paths behind
@@ -6067,9 +6172,11 @@ def register_rest_routes(
             # Zen Deploy A (2026-11-27): strip static measurement_contract/measurement_basis prose
             # from compact /health while preserving verifiable sha256 hash + ?detail=1 pointer.
             import hashlib as _hl, json as _js
+
             _contracts_acc = {}
             if "measurement_basis" in payload:
                 _contracts_acc["measurement_basis"] = payload.pop("measurement_basis")
+
             def _strip_contracts(obj, prefix=""):
                 if isinstance(obj, dict):
                     out = {}
@@ -6080,6 +6187,7 @@ def register_rest_routes(
                             out[_k] = _strip_contracts(_v, f"{prefix}.{_k}" if prefix else _k)
                     return out
                 return obj
+
             payload = _strip_contracts(payload)
             if _contracts_acc:
                 payload["measurement_contract_hash"] = _hl.sha256(

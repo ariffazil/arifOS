@@ -51,30 +51,40 @@ def health() -> dict:
 
 
 def test_drift_fields_never_narrate_safe_while_arithmetic_says_drift(health):
-    """deployment_drift_status must reflect the underlying drift booleans.
+    """deployment_drift_status must reflect every underlying drift axis.
 
-    Per the rest_routes.py:3916 note (axis-qualified split), the
-    deployment_drift_status field is a derived verdict, not a free string.
-    If any of the underlying drift booleans is True, status must be
-    drift_detected; if all are False, status must be aligned.
+    Per the rest_routes.py:3916 note (axis-qualified split) and the P1
+    remote-axis fix (2026-12-16): the verdict must fold in the remote
+    correspondence witness. If any measured axis is drifted
+    (runtime/code/source booleans, or remote behind_by > 0), status must be
+    drift_detected. "aligned" is only allowed when the remote witness is fresh
+    and behind_by == 0; without a fresh witness the honest value is "unknown".
     """
     status = health.get("deployment_drift_status")
     runtime_drift = health.get("runtime_drift", False)
     code_runtime_drift = health.get("code_runtime_drift", False)
     source_build_drift = health.get("source_build_drift", False)
-    any_drift = bool(runtime_drift or code_runtime_drift or source_build_drift)
+    remote = health.get("remote_correspondence") or {}
+    remote_behind = bool(remote.get("fresh")) and int(remote.get("behind_by") or 0) > 0
+    any_drift = bool(runtime_drift or code_runtime_drift or source_build_drift or remote_behind)
 
     if any_drift:
         assert status == "drift_detected", (
-            f"Mode-3 DRIFT NARRATIVE BUG: drift booleans say True (runtime_drift="
+            f"Mode-3 DRIFT NARRATIVE BUG: drift axes say True (runtime_drift="
             f"{runtime_drift}, code_runtime_drift={code_runtime_drift}, "
-            f"source_build_drift={source_build_drift}) but deployment_drift_status="
-            f"'{status}'. The kernel must report drift_detected when any drift boolean is True."
+            f"source_build_drift={source_build_drift}, remote_behind={remote_behind}) "
+            f"but deployment_drift_status='{status}'. The kernel must report "
+            f"drift_detected when any drift axis is True."
+        )
+    elif remote.get("fresh"):
+        assert status == "aligned", (
+            f"Mode-3 DRIFT NARRATIVE BUG: all drift axes False and remote witness "
+            f"fresh but deployment_drift_status='{status}' is not 'aligned'."
         )
     else:
-        assert status == "aligned", (
-            f"Mode-3 DRIFT NARRATIVE BUG: all drift booleans False but "
-            f"deployment_drift_status='{status}' is not 'aligned'."
+        assert status == "unknown", (
+            f"ABSENCE-OF-EVIDENCE BUG: no fresh remote correspondence witness "
+            f"but deployment_drift_status='{status}' — must be 'unknown', never 'aligned'."
         )
 
 
