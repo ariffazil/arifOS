@@ -1,0 +1,17 @@
+{
+  "_purpose": "State read by scripts/ci/hygiene_gate.py. Class A = runtime/private-shaped paths that may not be tracked unless listed here with a reason and an expiry. Class B = the legacy prose/config debt, ratcheted so it can only shrink.",
+  "_opened": "2026-12-15",
+  "_lane": "FI-003 (333-AGI)",
+  "_receipt": "arifOS #1147 untracked 24 published non-source files (merge 4c4ba2fe4); #1148 made the VAULT999 boot reader fail closed (merge 21ca3d013). Measured on github/main at 21ca3d013: tracked-and-ignore-forbidden = 115, class B = 114, class A = 1.",
+  "class_b_baseline": 114,
+  "class_b_note": "docs/, _retired/, contracts/, config/ and similar: legitimately versioned prose/config that an over-broad .gitignore still matches. Each future untrack should LOWER this number; raising it fails CI.",
+  "known_runtime": [
+    {
+      "path": "docs/evidence/conformance-report.json",
+      "reason": "Cited as an evidence artifact by docs/evidence/claims.yaml:11-12. Untracking it would break a published claim's evidence pointer, so it is held under review rather than silently deleted or silently allowed. Remedy is to repoint claims.yaml at a regenerated artifact or an issue attachment, then remove this entry.",
+      "owner": "FI-003",
+      "opened": "2026-12-15",
+      "expires": "2027-03-15"
+    }
+  ]
+}
