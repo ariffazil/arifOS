@@ -1,0 +1,54 @@
+# Hygiene Gate — refuse tracked runtime state, ratchet the prose debt
+#
+# Origin: arifOS is PUBLIC and published VAULT999 seal rows + personal notes
+# because .gitignore was added AFTER those files were committed, and gitignore
+# never untracks. Closed by #1147 (untrack 24) and made unrecurring here.
+#
+# Semantics follow the house precedent in 09-boundary-ratchet.yml:
+# known exceptions live in config/HYGIENE-LEDGER.json with an expiry, and CI
+# fails on NEW runtime state, EXPIRED exceptions, or a GROWN class B count.
+#
+# Forged 2026-12-15 by FI-003 (333-AGI) per F13 order "jalan P2 gate tu".
+
+name: 🧹 Hygiene Gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.gitignore'
+      - 'config/HYGIENE-LEDGER.json'
+      - 'scripts/ci/hygiene_gate.py'
+      - 'tests/test_hygiene_gate.py'
+      - '.github/workflows/11-hygiene-gate.yml'
+  pull_request:
+    paths:
+      - '.gitignore'
+      - 'config/HYGIENE-LEDGER.json'
+      - 'scripts/ci/hygiene_gate.py'
+      - 'tests/test_hygiene_gate.py'
+      - '.github/workflows/11-hygiene-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Gate — no tracked runtime state, class B must not grow
+        run: python scripts/ci/hygiene_gate.py --repo-root .
+
+      - name: Gate conformance (proves the gate can actually go red)
+        run: |
+          python -m pip install --quiet pytest
+          python -m pytest tests/test_hygiene_gate.py -q
+        env:
+          PYTHONPATH: ${{ github.workspace }}
