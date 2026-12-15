@@ -2088,10 +2088,22 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════════
     # RULE-14 DIAGNOSTIC TOOLS — action_class from kernel_canonical spec
     # ═══════════════════════════════════════════════════════════════════
-    "arif_route": derive_mcp_annotations(
-        "ANALYZE",
-        title="444 Route · Intent→Organ",
-    ),
+    # FI-002 2026-12-13 (MCP audit): ANALYZE derives readOnlyHint=True, but with organ_tool the tool
+    # dispatches to a federation organ and consumes session budget, so it is neither read-only,
+    # idempotent, nor closed-world. destructiveHint=True: only the A-FORGE bridge checks a tool
+    # allowlist; the GEOX/WEALTH/WELL bridges forward any organ_tool (kernel_canonical.py
+    # _bridge_geox/_bridge_wealth), so a route can reach a writing organ tool. Write authority is
+    # still decided organ-side by the propagated SCT; the hint describes reach, not permission.
+    "arif_route": {
+        **derive_mcp_annotations(
+            "ANALYZE",
+            title="444 Route · Intent→Organ",
+        ),
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    },
     "arif_triage": derive_mcp_annotations(
         "ANALYZE",
         title="000 Triage · Session Preflight",
