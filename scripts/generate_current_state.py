@@ -99,6 +99,94 @@ def build_state(health: dict | None) -> dict:
     return {"generated_at": now, "self_measurement": self_m, "independent_audit": AUDIT_SNAPSHOT}
 
 
+def split_pass(s: dict) -> tuple[int, list[str]]:
+    """Return (producer_labelled_pass, [floors counted as pass from a measured value only]).
+
+    The kernel's `floors_pass` counts every floor that is neither failing nor unmeasured. A floor
+    whose provenance reads `...:PASS:...` was labelled PASS by its producer; the rest were judged
+    from a measured value against a threshold (for example F1 quotient, F3 coherence). Both are
+    counted by the kernel; this keeps them from being read as one thing (MEASURED != PASS).
+    """
+    prov = s.get("floors_provenance") or {}
+    bad = set(s.get("floors_failing") or []) | set(s.get("floors_unmeasured") or [])
+    labelled, measured_only = 0, []
+    for floor in sorted(prov, key=lambda f: int(f[1:]) if f[1:].isdigit() else 99):
+        if floor in bad:
+            continue
+        if ":PASS:" in str(prov[floor]):
+            labelled += 1
+        else:
+            measured_only.append(floor)
+    return labelled, measured_only
+
+
+def floors_phrase(s: dict) -> str:
+    labelled, measured_only = split_pass(s)
+    unm = s.get("floors_unmeasured") or []
+    return (
+        f"{s['floors_pass']} counted pass ({labelled} labelled PASS by their producer"
+        f"{f'; {len(measured_only)} judged from a measured value: ' + ', '.join(measured_only) if measured_only else ''})"
+        f" · {len(s.get('floors_failing') or [])} failing · {len(unm)} unmeasured"
+        f"{f' ({', '.join(unm)})' if unm else ''} (of {s['floors_target']})"
+    )
+
+
+# What each floor's instrument is stated, in code or in /health, NOT to show. Floors that are not
+# listed state no limit of their own: the table prints a dash, never an invented caveat.
+# Sources are the producer code on arifOS main (merged in #1084)
+# (arifosmcp/runtime/floor_producers.py, windowed_ds.py) and /health?detail=full.
+FLOOR_LIMITS = {
+    "F1": "Quotient is judged against the 0.5 floor in fq_policy.yaml; the provenance also carries a constellation field that can read PARTIAL_WIRING while F1 passes.",
+    "F3": "The coherence score passes at or above PASS_THRESHOLD 0.5 (floor_producers.py); it is a score of the witness legs, not a check of any single claim.",
+    "F4": "A measured change-in-entropy of 0 is normalised to 0.80 and so passes (calibrated rule, rest_routes.py), including when the window has no variance, which windowed_ds.py flags as degenerate_window.",
+    "F6": "Machine meters are read-only assurance. The kernel's own note: a pass on a meter does not show that people are treated well (/health?detail=full, measurement_basis.f6_maruah).",
+    "F8": "The scoped G values share one baseline (baseline_shared: true in /health?detail=full).",
+    "F9": "Passes when the shadow audit reports no shadow rules and consistent counts; its scope in the provenance is authority_topology.",
+    "F11": "Checks actor presence and parent link only (verification_scope in floor_producers.py).",
+    "F13": "Checks seal-chain markers only (authority_scope in floor_producers.py).",
+}
+
+
+def instrument_name(prov: str) -> str:
+    """Name of the instrument out of a provenance string, without values or timestamps."""
+    head = str(prov).split("@")[0].split("|")[0]
+    parts = head.split(":")
+    if parts and parts[0] == "floor_producer" and len(parts) > 2:
+        parts = parts[2:]
+    elif parts and parts[0] == "floor_producer":
+        parts = parts[1:]
+    name = parts[0] if parts else "?"
+    return name.split("=")[0][:48]
+
+
+def floor_table(s: dict, audit_fail: list[str] | None = None) -> list[str]:
+    prov = s.get("floors_provenance") or {}
+    if not prov:
+        return []
+    audit_fail = set(audit_fail or [])
+    failing = set(s.get("floors_failing") or [])
+    unmeasured = set(s.get("floors_unmeasured") or [])
+    rows = [
+        "| Floor | State now (self-measured) | Independent audit 2026-10-11 | Instrument (from live provenance) | What it is stated not to show |",
+        "|---|---|---|---|---|",
+    ]
+    for f in sorted(prov, key=lambda x: int(x[1:]) if x[1:].isdigit() else 99):
+        label = str(prov[f])
+        if f in failing:
+            state = "failing"
+        elif f in unmeasured:
+            state = "unmeasured"
+        elif ":PASS:" in label:
+            state = "PASS (producer label)"
+        else:
+            state = "pass from measured value"
+        if state == "pass from measured value" and "measured-zero" in label:
+            state += " (zero-variance window)"
+        audit = "fail" if f in audit_fail else "not itemised as a failure"
+        rows.append(f"| {f} | {state} | {audit} | `{instrument_name(label)}` | {FLOOR_LIMITS.get(f, '—')} |")
+    return rows
+
+
 def badge(label: str, message: str, color: str) -> dict:
     return {"schemaVersion": 1, "label": label, "message": message, "color": color}
 
@@ -116,7 +204,8 @@ def build_badges(state: dict) -> dict[str, dict]:
         kernel_msg, kernel_color = "probe down", "critical"
     else:
         floors_msg = (
-            f"self {s['floors_pass']}/{s['floors_target']} pass"
+            f"self {s['floors_pass']} counted pass ({split_pass(s)[0]} labelled)/"
+            f"{len(s['floors_failing'] or [])} fail/{len(s['floors_unmeasured'] or [])} unmeasured of {s['floors_target']}"
             f" · audit {a['floors_pass']} pass/{len(a['floors_fail'])} fail/"
             f"{_audit_unmeasured} unmeasured (raw {a['floors_unmeasured']}) @{a['date']}"
         )
@@ -148,11 +237,11 @@ def render_block(state: dict) -> str:
     else:
         self_line = (
             f"**Runtime self-measurement** (`{s['probe']}`): kernel **{s['status']}** · "
-            f"floors **{s['floors_pass']}/{s['floors_target']} measured pass**"
+            f"floors **{floors_phrase(s)}**"
             f"{f' · failing: {", ".join(s["floors_failing"])}' if s['floors_failing'] else ''} · "
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
-            f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"
-            f"{' (source=built=deployed)' if s['drift'] is False else ''} · "
+            f"kernel build-vs-source `{'matches' if s['drift'] is False else 'DIFFERS'}`"
+            f"{' (the kernel compares itself with its own source; the repo HEAD can be ahead, see the manifest)' if s['drift'] is False else ''} · "
             f"{s['tools_exposed']} tools exposed. Per-floor provenance: `.well-known/current-state.json`."
         )
     _unm_distinct = a.get("floors_unmeasured_distinct", a["floors_unmeasured"])
@@ -172,6 +261,16 @@ def render_block(state: dict) -> str:
         f"https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/{name})"
         for name in badge_names
     )
+    _rows = floor_table(s, a.get("floors_fail")) if s.get("status") != "UNMEASURED" else []
+    table_block = (
+        "> **What each floor's instrument measures** (live provenance, with the limits the code or "
+        "`/health` itself states). A floor passing means its instrument passed; it does not mean the "
+        "model behaved well in that respect. A dash means the instrument states no limit, not that it has none.\n>\n"
+        + "".join(f"> {r}\n" for r in _rows)
+        + ">\n"
+        if _rows
+        else ""
+    )
     return f"""{BEGIN}
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
@@ -179,7 +278,7 @@ def render_block(state: dict) -> str:
 >
 > {audit_line}
 >
-> **These are two different witness objects.** Self-measurement ≠ independent audit;
+{table_block}> **These are two different witness objects.** Self-measurement ≠ independent audit;
 > unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint
 > wins — re-run `python scripts/generate_current_state.py`.
 >

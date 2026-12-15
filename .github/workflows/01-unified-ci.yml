@@ -573,6 +573,17 @@ jobs:
           set -e
           uv run python3 scripts/check_core_test_baseline.py core-tests-junit.xml tests/core_baseline.json
 
+      - name: Generated-state wording (golden test, gating)
+        env:
+          # tests/conftest.py aborts collection unless a kernel answers on :8088. This test is a pure
+          # string test with no kernel call, which is the "controlled offline run" the sentinel allows.
+          ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
+        run: |
+          cd "$WORKDIR"
+          # Separate step on purpose: the step above pipes pytest into `tail`, so its exit status
+          # is tail's. This one keeps pytest's own exit status.
+          uv run python3 -m pytest tests/test_generate_current_state_golden.py -q --no-header
+
   # ─────────────────────────────────────────────────────────────
   # JOB 8: Secrets scan gate (blocks on leak)
   # ─────────────────────────────────────────────────────────────

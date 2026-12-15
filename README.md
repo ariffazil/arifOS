@@ -25,11 +25,11 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 **Listed** [![Glama](https://glama.ai/mcp/servers/ariffazil/arifos/badges/score.svg)](https://glama.ai/mcp/servers/ariffazil/arifos) [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2Fservers%2Fio.github.ariffazil%252Farifos%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.ariffazil/arifos) [![ClaudeRules](https://clauderules.net/api/badge/io-github-ariffazil-arifos)](https://clauderules.net/mcp/io-github-ariffazil-arifos) [![Public MCP endpoint](https://img.shields.io/website?url=https%3A%2F%2Fmcp.arif-fazil.com%2Fhealth&label=public%20MCP&style=flat-square)](https://mcp.arif-fazil.com/mcp)
 
-**Checked by machines** [![CI](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/01-unified-ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml) [![MCP conformance](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/06-mcp-conformance.yml?branch=main&label=MCP%20conformance&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/06-mcp-conformance.yml) [![Secrets gate](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/03-secrets-gate.yml?branch=main&label=secrets%20gate&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/03-secrets-gate.yml) [![Tool surface](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/98-tool-surface.yml?branch=main&label=tool%20surface&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/98-tool-surface.yml) [![Vault integrity](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/07-vault-integrity.yml?branch=main&label=vault%20integrity&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/07-vault-integrity.yml)
+**Checked by machines** [![CI](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/01-unified-ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/01-unified-ci.yml) [![MCP conformance](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/06-mcp-conformance.yml?branch=main&label=MCP%20conformance&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/06-mcp-conformance.yml) [![Secrets gate](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/03-secrets-gate.yml?branch=main&label=secrets%20gate&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/03-secrets-gate.yml) [![Tool surface](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/98-tool-surface.yml?branch=main&label=tool%20surface&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/98-tool-surface.yml) [![Vault chain (repo copy)](https://img.shields.io/github/actions/workflow/status/ariffazil/arifOS/07-vault-integrity.yml?branch=main&label=vault%20chain%20(repo%20copy)&style=flat-square)](https://github.com/ariffazil/arifOS/actions/workflows/07-vault-integrity.yml)
 
 **Honest state** [![Floors](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/floors.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Kernel](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/kernel.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Vault](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/vault.json&style=flat-square)](CURRENT_VERIFIED_STATE.md) [![Actor binding](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ariffazil/arifOS/main/.well-known/badges/actor-binding.json&style=flat-square)](#what-is-not-yet-proven)
 
-<sub>Each badge is read live from a registry, a CI run or a generated state file. Red and grey badges stay visible on purpose: they show what is failing or not yet measured.</sub>
+<sub>Each badge is read live from a registry, a CI run or a generated state file. Red and grey badges stay visible on purpose: they show what is failing or not yet measured. The vault chain badge checks the hash chain of the copy committed in this repository, not the live ledger; the live ledger reads as the grey Vault badge.</sub>
 
 [Project site](https://arifos.arif-fazil.com) · [Federation contract](FEDERATION_CONTRACT.md) · [Agent instructions](AGENTS.md) · [Verified state](CURRENT_VERIFIED_STATE.md) · [Contributing](CONTRIBUTING.md)
 
@@ -82,6 +82,8 @@ arifOS runs as a Model Context Protocol (MCP) server, so any agent that speaks M
 | `https://mcp.arif-fazil.com/tools` | Tool inventory page | 2026-12-13: sign-in required |
 | `https://arifos.arif-fazil.com` | Project site | 2026-12-13: answered |
 | **Tools (live default wire)** | 9 | Verified by live `tools/list` on 2026-12-13 |
+
+The commit stamp in the comment at the top of this file names the commit before the one that contains it, because a file cannot name the commit that will store it.
 
 Port and tool counts of other components live in federation configuration and in each component's own repository, not here. A live endpoint beats any number in this file, including this table.
 
@@ -183,7 +185,7 @@ The principles are written in the [Kernel Canon](GENESIS/000_KERNEL_CANON.md), a
 
 `888_HOLD` is not a fifth verdict. It is the HOLD that specifically waits for a human decision.
 
-Only a `SEAL` verdict from `arif_judge` permits governed execution. A successful API response is not proof that an action was authorized, and an authorization is not proof that the action completed.
+By design, only a `SEAL` verdict from `arif_judge` permits governed execution. That is the target architecture: what has been measured so far is action-class and budget enforcement in A-FORGE, and verdict-bound execution is not yet proven (see [A-FORGE: Known defects](https://github.com/ariffazil/A-FORGE#known-defects) and [The loop with arifOS](https://github.com/ariffazil/A-FORGE#the-loop-with-arifos)). A successful API response is not proof that an action was authorized, and an authorization is not proof that the action completed.
 
 ## For AI agents
 
@@ -305,6 +307,11 @@ Unmeasured is not pass. Unknown is not false. A claim grows stronger through evi
 
 ## What is not yet proven
 
+Self-measured passes are produced by the system being measured. For F2, F11, F12 and F13 the
+instruments are proxies run by the floor producers themselves, and F1 counted as passing while its constellation field read `PARTIAL_WIRING` (probe at
+07:36Z on 2026-12-13) and again when it read `FLOWING` (07:44Z) — the pass is judged on the quotient. None of
+that overturns the independent audit of 2026-10-11; F6 is still unmeasured.
+
 Independent reconstruction: no external verifier bound. Actor binding: observed calls unsigned.
 Receipt fidelity: HOLD persisted as ok:true on the invocation-telemetry surface. Sink agreement:
 one event omitted from organ counters. Unmeasured is not pass. Sources:
@@ -363,9 +370,27 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T01:33:26Z`): kernel **degraded** · floors **12/13 measured pass** · vault999 stale · release `arifos-44b4dc3` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T07:59:39Z`): kernel **degraded** · floors **12 counted pass (8 labelled PASS by their producer; 4 judged from a measured value: F1, F3, F4, F9) · 0 failing · 1 unmeasured (F6) (of 13)** · vault999 stale · release `arifos-3854330` · kernel build-vs-source `matches` (the kernel compares itself with its own source; the repo HEAD can be ahead, see the manifest) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
 >
 > **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
+>
+> **What each floor's instrument measures** (live provenance, with the limits the code or `/health` itself states). A floor passing means its instrument passed; it does not mean the model behaved well in that respect. A dash means the instrument states no limit, not that it has none.
+>
+> | Floor | State now (self-measured) | Independent audit 2026-10-11 | Instrument (from live provenance) | What it is stated not to show |
+> |---|---|---|---|---|
+> | F1 | pass from measured value | not itemised as a failure | `arifflow_probe` | Quotient is judged against the 0.5 floor in fq_policy.yaml; the provenance also carries a constellation field that can read PARTIAL_WIRING while F1 passes. |
+> | F2 | PASS (producer label) | fail | `floor_provenance_coverage` | — |
+> | F3 | pass from measured value | not itemised as a failure | `witness_coherence` | The coherence score passes at or above PASS_THRESHOLD 0.5 (floor_producers.py); it is a score of the witness legs, not a check of any single claim. |
+> | F4 | pass from measured value (zero-variance window) | not itemised as a failure | `windowed_ds_measured` | A measured change-in-entropy of 0 is normalised to 0.80 and so passes (calibrated rule, rest_routes.py), including when the window has no variance, which windowed_ds.py flags as degenerate_window. |
+> | F5 | PASS (producer label) | not itemised as a failure | `seal_chain_peace` | — |
+> | F6 | unmeasured | not itemised as a failure | `unmeasured_default` | Machine meters are read-only assurance. The kernel's own note: a pass on a meter does not show that people are treated well (/health?detail=full, measurement_basis.f6_maruah). |
+> | F7 | PASS (producer label) | not itemised as a failure | `f7_omega0_band` | — |
+> | F8 | PASS (producer label) | not itemised as a failure | `f8_logic_contradiction_register` | The scoped G values share one baseline (baseline_shared: true in /health?detail=full). |
+> | F9 | pass from measured value | not itemised as a failure | `shadow_audit` | Passes when the shadow audit reports no shadow rules and consistent counts; its scope in the provenance is authority_topology. |
+> | F10 | PASS (producer label) | not itemised as a failure | `f10_guard` | — |
+> | F11 | PASS (producer label) | fail | `receipt_ledger` | Checks actor presence and parent link only (verification_scope in floor_producers.py). |
+> | F12 | PASS (producer label) | fail | `request_trust` | — |
+> | F13 | PASS (producer label) | fail | `seal_chain_sovereign` | Checks seal-chain markers only (authority_scope in floor_producers.py). |
 >
 > **These are two different witness objects.** Self-measurement ≠ independent audit;
 > unmeasured is not pass. If this block conflicts with the live endpoint, the endpoint

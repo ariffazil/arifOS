@@ -123,7 +123,7 @@ claims:
     GENERATED_CONSUMERS: [arifOS/README.md]
 
   - CLAIM_ID: F-007
-    CLAIM_TEXT: floor state — 2 pass · 4 fail (F2/F11/F12/F13) · 10 unmeasured
+    CLAIM_TEXT: floor state — 2 pass · 4 fail (F2/F11/F12/F13) · 7 unmeasured = 13 distinct (raw key-count 10 includes L11/L12/L13, L-prefix aliases of F11/F12/F13)
     REPOSITORY_OWNER: arifOS
     SCOPE: F1-F13 floors
     EPISTEMIC_CLASS: OBSERVED

@@ -90,6 +90,40 @@ jobs:
 
           echo "✅ SOT-manifest consistent: live_commit $README_COMMIT is a recent ancestor of HEAD ($DISTANCE commits behind)"
 
+      - name: Verify SOT-manifest drift status agrees with built_commit
+        run: |
+          set -euo pipefail
+          # The stamp may lag HEAD by design (see above). What it may not do is say "aligned"
+          # while built_commit differs from source_commit, or name a built_commit that is not
+          # an ancestor of HEAD without labelling the divergence.
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            echo "❌ shallow clone: ancestry cannot be judged from partial history"; exit 1
+          fi
+          BUILT=$(grep -m1 '^built_commit:' README.md | awk '{print $2}' | cut -c1-7)
+          SOURCE=$(grep -m1 '^source_commit:' README.md | awk '{print $2}' | cut -c1-7)
+          STATUS=$(grep -m1 '^deployment_drift_status:' README.md | cut -d: -f2- | sed 's/^ *//')
+          echo "built_commit=$BUILT source_commit=$SOURCE"
+          echo "status: $STATUS"
+          if [ -z "$BUILT" ] || [ -z "$STATUS" ]; then
+            echo "❌ built_commit or deployment_drift_status missing from the SOT manifest"; exit 1
+          fi
+          case "$STATUS" in
+            aligned*)
+              if [ "$BUILT" != "$SOURCE" ]; then
+                echo "❌ status says aligned but built_commit ($BUILT) != source_commit ($SOURCE)"
+                echo "   Fix: run scripts/update_readme_sot.py"; exit 1
+              fi ;;
+          esac
+          if BUILT_SHA=$(git rev-parse --verify --quiet "${BUILT}^{commit}") \
+             && git merge-base --is-ancestor "$BUILT_SHA" HEAD; then
+            echo "✅ built_commit $BUILT is an ancestor of HEAD"
+          else
+            case "$STATUS" in
+              *divergence*|*DRIFT*|*drift=true*) echo "✅ built_commit not in this history, and the manifest says so" ;;
+              *) echo "❌ built_commit $BUILT is not an ancestor of HEAD and status does not say divergence"; exit 1 ;;
+            esac
+          fi
+
       - name: Verify SOT-manifest last_verified is recent
         run: |
           set -euo pipefail
