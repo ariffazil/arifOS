@@ -220,7 +220,31 @@ cd "$REPO_DIR"
 rm -rf build arifos.egg-info
 # 2026-10-21: use venv python explicitly — bare `python` on KVM8 may resolve
 # to the Hermes toolchain python (/root/.hermes/tools/...) which lacks `build`.
-"$VENV_PYTHON" -m build --wheel --outdir "$BUILD_DIR" 2>&1 || {
+# FI-002 2026-12-13 (triad audit): pyproject.toml carried a hand-written version
+# ("1!2026.12.09+dfdf75cf5") while the code was built from another commit, so the wheel name,
+# dist-info and release manifest named a commit that was not the one deployed. On a clean tree
+# build from a `git archive` of HEAD with a version DERIVED from that commit (scripts/
+# derive_build_version.py, PEP 440, epoch kept). A dirty tree (explicit override) keeps the old
+# in-place build. Proof 2026-12-13: archive build of 44b4dc3 has the identical file set as the
+# installed wheel (only console-script shims differ).
+BUILD_SRC="$REPO_DIR"
+if [ "$GIT_DIRTY" = "false" ]; then
+	BUILD_SRC="$BUILD_DIR/src"
+	mkdir -p "$BUILD_SRC"
+	if ! git -C "$REPO_DIR" archive HEAD | tar -x -C "$BUILD_SRC"; then
+		echo "ERROR: git archive HEAD failed"
+		rm -rf "$BUILD_DIR"
+		exit 1
+	fi
+	BUILD_VERSION="$("$VENV_PYTHON" "$REPO_DIR/scripts/derive_build_version.py" "$GIT_COMMIT")" || BUILD_VERSION=""
+	if [ -z "$BUILD_VERSION" ] || ! "$VENV_PYTHON" "$REPO_DIR/scripts/derive_build_version.py" --apply "$BUILD_SRC" "$BUILD_VERSION" >/dev/null; then
+		echo "ERROR: could not derive/apply build version for $GIT_COMMIT"
+		rm -rf "$BUILD_DIR"
+		exit 1
+	fi
+	echo "  build version: $BUILD_VERSION (derived from commit $GIT_COMMIT, built from clean archive)"
+fi
+(cd "$BUILD_SRC" && "$VENV_PYTHON" -m build --wheel --outdir "$BUILD_DIR") 2>&1 || {
 	echo "ERROR: build failed"
 	rm -rf "$BUILD_DIR"
 	exit 1
@@ -508,6 +532,18 @@ echo "$GIT_COMMIT" >"$STAMP_FILE"
 # all three flows). STRICT — a failed write must fail the deploy loudly.
 printf "%s\n" "$GIT_COMMIT" >/opt/arifos/app/.git_commit
 
+# Provision the exact scripts the observatory crontab executes. Versioning them
+# only detects the defect; the cron paths must exist after every deploy.
+CRON_SCRIPT_DIR="${CRON_SCRIPT_DIR:-/opt/arifos/app/scripts}"
+mkdir -p "$CRON_SCRIPT_DIR"
+for cron_script in emit_observatory_honest.py publish_federation_edges.py; do
+  if [[ ! -f "$BUILD_SRC/scripts/$cron_script" ]]; then
+    echo "missing cron payload in release archive: $BUILD_SRC/scripts/$cron_script" >&2
+    exit 1
+  fi
+  install -m 0644 "$BUILD_SRC/scripts/$cron_script" "$CRON_SCRIPT_DIR/$cron_script"
+done
+
 # ── Deploy receipt (F2 2026-10-21, 333-AGI): the kernel's /health top-level
 # deployed_commit reads /opt/arifos/current/receipts/latest.json. This script
 # never wrote it, so the field served a stale SHA from an older pipeline while
@@ -630,6 +666,21 @@ fi
 echo ""
 
 # ── Cleanup ──────────────────────────────────────────────────────────
+# ── Step 8b: scheduled-job dependencies (fail-closed, FI-002 2026-12-13) ──
+# The */30 observatory cron executed /opt/arifos/app/scripts/emit_observatory_honest.py, a file that was
+# never in git main; a source sync removed it, every run since exited 2 and the public projection froze
+# (fresh timestamp, stale content). A release that restarts the kernel must prove cron's files exist.
+echo "--- Step 8b: Scheduled-job dependencies ---"
+CRON_DEPS_RC=0
+CRON_DEPS_OUT="$("$VENV_PYTHON" "$REPO_DIR/scripts/verify_cron_dependencies.py" 2>&1)" || CRON_DEPS_RC=$?
+printf '%s\n' "$CRON_DEPS_OUT" | grep -E 'MISSING|UNKNOWN|cron dependencies' | sed 's/^/  /' || true
+if [ "$CRON_DEPS_RC" -eq 0 ]; then
+	echo "  ✅ every file executed by cron exists"
+else
+	echo "  ❌ cron references missing/unreadable files (rc=$CRON_DEPS_RC) — gate below will fail this deploy"
+fi
+echo ""
+
 rm -rf "$BUILD_DIR"
 echo "═══ Release 1 deploy complete ═══"
 echo "  Commit: $GIT_COMMIT"
@@ -663,6 +714,20 @@ else
 		"$_ARIFOS_PY" "$_ARIFOS_LEASE" release --actor "$_LEASE_ACTOR" \
 			--session "$_LEASE_SESSION" --receipt "step9-attestation-fail" >/dev/null 2>&1 ||
 			echo "  ⚠️  lease release failed on the attestation-fail path (see deploy_lease.py status)"
+		_ARIFOS_LEASE_RELEASED=1
+	fi
+	exit 1
+fi
+
+# Step 9b: scheduled-job dependency gate (FI-002 2026-12-13). Runs after the attestation proof so a
+# missing cron script is reported even when provenance is clean.
+if [ "${CRON_DEPS_RC:-0}" -ne 0 ]; then
+	echo "  ❌ Scheduled-job dependency gate FAILED (rc=$CRON_DEPS_RC): the kernel is live, but cron would execute files that do not exist."
+	echo "     Do not treat this deploy as closed. Fix the cron path or provision the file from git, then rerun."
+	if [ -z "${_ARIFOS_LEASE_RELEASED:-}" ]; then
+		"$_ARIFOS_PY" "$_ARIFOS_LEASE" release --actor "$_LEASE_ACTOR" \
+			--session "$_LEASE_SESSION" --receipt "step9b-cron-deps-fail" >/dev/null 2>&1 ||
+			echo "  ⚠️  lease release failed on the cron-deps-fail path (see deploy_lease.py status)"
 		_ARIFOS_LEASE_RELEASED=1
 	fi
 	exit 1
