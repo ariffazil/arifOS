@@ -61,8 +61,26 @@ def _tracked_but_ignored(repo_root: Path) -> list[str]:
     return sorted(p for p in proc.stdout.split() if p)
 
 
-def _is_class_a(path: str) -> bool:
-    return any(re.search(rule, path) for rule in CLASS_A_PATTERNS)
+def class_a_patterns(ledger: dict) -> list[str]:
+    """Defaults plus whatever this repo declares in its own ledger.
+
+    Each federation repo produces different machine output (GEOX renders PNGs,
+    A-FORGE writes duty logs), so the repo-specific rules live in that repo's
+    ledger while the script stays byte-identical across copies. A malformed
+    extra raises instead of being skipped - a broken rule must not quietly
+    widen the gate.
+    """
+    extras = ledger.get("class_a_extra", [])
+    if not isinstance(extras, list):
+        raise ValueError("class_a_extra must be a list of regex strings")
+    patterns = CLASS_A_PATTERNS + [str(r) for r in extras]
+    for pattern in patterns:
+        re.compile(pattern)
+    return patterns
+
+
+def _is_class_a(path: str, patterns: list[str]) -> bool:
+    return any(re.search(rule, path) for rule in patterns)
 
 
 def load_ledger(repo_root: Path, name: str) -> dict:
@@ -77,12 +95,13 @@ def evaluate(repo_root: Path, ledger_name: str = LEDGER_DEFAULT, today: date | N
     today = today or date.today()
     tracked = _tracked_but_ignored(repo_root)
     ledger = load_ledger(repo_root, ledger_name)
+    patterns = class_a_patterns(ledger)
 
     allowed = {e["path"]: e for e in ledger["known_runtime"]}
     hard, expired, class_b = [], [], []
 
     for path in tracked:
-        if _is_class_a(path):
+        if _is_class_a(path, patterns):
             entry = allowed.get(path)
             if entry is None:
                 hard.append(path)
@@ -92,7 +111,7 @@ def evaluate(repo_root: Path, ledger_name: str = LEDGER_DEFAULT, today: date | N
             class_b.append(path)
 
     baseline = int(ledger["class_b_baseline"])
-    stale_allow = sorted(set(allowed) - {p for p in tracked if _is_class_a(p)})
+    stale_allow = sorted(set(allowed) - {p for p in tracked if _is_class_a(p, patterns)})
     b_grew = len(class_b) - baseline
 
     verdict = "PASS" if not (hard or expired or b_grew > 0) else "FAIL"
