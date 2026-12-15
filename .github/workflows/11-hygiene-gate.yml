@@ -47,8 +47,11 @@ jobs:
         run: python scripts/ci/hygiene_gate.py --repo-root .
 
       - name: Gate conformance (proves the gate can actually go red)
+        # --noconftest on purpose: tests/conftest.py:14 imports anyio and httpx,
+        # which dragged the whole kernel test environment into a 5-minute
+        # hygiene job (measured on run 49485418765: "No module named 'anyio'").
+        # This suite needs stdlib + pytest only, so it stays hermetic and
+        # cannot be turned red by unrelated kernel fixtures.
         run: |
           python -m pip install --quiet pytest
-          python -m pytest tests/test_hygiene_gate.py -q
-        env:
-          PYTHONPATH: ${{ github.workspace }}
+          python -m pytest tests/test_hygiene_gate.py -q --noconftest -p no:cacheprovider
