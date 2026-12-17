@@ -162,6 +162,9 @@ def publish_system_floor_truth(
         "floors_total": truth.floors_total,
         "floors_failing": list(truth.floors_failing),
         "floors_unmeasured": list(truth.floors_unmeasured),
+        "floor_measurement_status": dict(
+            getattr(truth, "measurement_status", {}) or {}
+        ),
         "measured_at": measured_at
         or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "_monotonic": time.monotonic(),

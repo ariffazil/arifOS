@@ -411,6 +411,25 @@ def _read_well_substrate() -> dict[str, Any]:
                 _walk_stamps(_v)
 
     _walk_stamps(state)
+    # F13 (2026-12-17): the human-presence lane stamps the PRESENCE clock
+    # (timestamp / last_successful_read / human_checkin.signals[*].observed_at),
+    # not the 13-signal provenance stamps - signals_meta is byte-identical
+    # protected by that lane's allowlist. Measuring only stamped_at made a
+    # FRESH human presence read look 38h stale. Take the newest genuine
+    # observation clock the state actually carries; never invent one.
+    _presence = state.get("human_checkin") if isinstance(state, dict) else None
+    if isinstance(_presence, dict):
+        _presence_signals = _presence.get("signals")
+        if isinstance(_presence_signals, dict):
+            for _presence_signal in _presence_signals.values():
+                if (
+                    isinstance(_presence_signal, dict)
+                    and isinstance(_presence_signal.get("observed_at"), str)
+                ):
+                    _stamps.append(_presence_signal["observed_at"])
+    for _presence_key in ("last_successful_read", "timestamp"):
+        if isinstance(state, dict) and isinstance(state.get(_presence_key), str):
+            _stamps.append(state[_presence_key])
     if _stamps:
         try:
             from datetime import datetime, timezone

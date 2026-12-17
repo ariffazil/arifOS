@@ -160,7 +160,7 @@ def _git(args: list[str], cwd: str = A_FORGE) -> tuple[int, str]:
         return 2, str(exc)
 
 
-def _act_ledger_today(ledger_dir: Path = F6_LEDGER_DIR) -> dict[str, Any]:
+def _act_ledger_today(ledger_dir: Path = F6_LEDGER_DIR, keep_rows: bool = False) -> dict[str, Any]:
     """Read today's ACT decision ledger. Returns producer facts, not judgments."""
     path = Path(ledger_dir) / f"act_decisions_{_utcnow()[:10]}.jsonl"
     out: dict[str, Any] = {
@@ -194,7 +194,8 @@ def _act_ledger_today(ledger_dir: Path = F6_LEDGER_DIR) -> dict[str, Any]:
             out["decisions"][d] = out["decisions"].get(d, 0) + 1
     except Exception as exc:
         out["error"] = f"ledger read error: {exc}"
-    out.pop("_rows_internal", None)
+    if not keep_rows:
+        out.pop("_rows_internal", None)
     return out
 
 
@@ -1450,7 +1451,7 @@ def _m6_traffic_join(
     counts and the named dependency instead of inventing a verdict. When
     grants exist, scope-bearing rows are evaluated via check_consent.
     """
-    ledger = _act_ledger_today(act_ledger_dir)
+    ledger = _act_ledger_today(act_ledger_dir, keep_rows=True)
     scopes: list[Any] = []
     events: list[Any] = []
     try:
