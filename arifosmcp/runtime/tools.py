@@ -9536,6 +9536,28 @@ def build_standard_mcp_result(
         "band": band,
         "_stab_fix": "2026-08-07-unmeasured-floor",
     }
+    # F13 epistemic honesty (2026-12-17): a floor PASS must carry the evidence
+    # it claims. The outer envelope derives floor_passed from the confidence
+    # band and defers real floor measurement to the kernel judge; the
+    # epistemic veto (runtime/verdict.py) therefore refuses a PASS node that
+    # carries no floor evidence. Carry the evidence the inner result ALREADY
+    # holds - never fabricate it, never infer it. When no evidence exists,
+    # nothing is added and the veto still fires: the gate is not weakened.
+    _floor_evidence_keys = (
+        "floors_invoked",
+        "law_results",
+        "failed_floors",
+        "violated_laws",
+    )
+    _raw_floor_evidence = raw_result if isinstance(raw_result, dict) else {}
+    _inner_floor_node = _raw_floor_evidence.get("constitutional_check")
+    for _floor_source in (_raw_floor_evidence, _inner_floor_node):
+        if not isinstance(_floor_source, dict):
+            continue
+        for _floor_key in _floor_evidence_keys:
+            _floor_value = _floor_source.get(_floor_key)
+            if _floor_value is not None and _floor_key not in constitutional_check:
+                constitutional_check[_floor_key] = _floor_value
 
     if isinstance(next_safe_action, str):
         next_safe = {"action": next_safe_action, "tool": None, "reason": "Derived from result"}
