@@ -1468,6 +1468,16 @@ def _m6_traffic_join(
         "consent_events": len(events),
         "dependency": None,
     }
+    ledger_error = ledger.get("error")
+    if ledger_error:
+        # M6 honesty: an incomplete ledger read has no trustworthy denominator.
+        # Withhold the verdict -- never PASS (or FAIL) from a partial read.
+        stats["ledger_error"] = ledger_error
+        stats["dependency"] = (
+            f"ACT decision ledger read incomplete ({ledger_error}) -- conformance "
+            "cannot be computed from a partial read and is never fabricated as PASS"
+        )
+        return stats
     if stats["traffic_rows"] > 0 and stats["consent_grants"] == 0:
         stats["dependency"] = (
             "0 consent grants on record (writer of record: F13 via consent_writer.py) — "
@@ -1482,13 +1492,18 @@ def _m6_traffic_join(
         tier1 = {"OBSERVE", ""}
         now_iso = _utcnow()
         covered = 0
+        applicable = 0
         uncovered: list[dict[str, Any]] = []
         for e in ledger.get("_rows_internal", []):
             action_class = e.get("action_class", "")
             decision = e.get("decision")
             if (action_class in tier1) or (decision != "ALLOW"):
-                covered += 1
+                # OBSERVE-tier traffic and non-ALLOW decisions carry no consent
+                # scope to check, so they are NOT evidence of coverage. Counting
+                # them as covered fabricated a PASS from zero applicable
+                # observations (never PASS from zero denominator).
                 continue
+            applicable += 1
             hit = False
             for sc in scopes:
                 if sc.get("status") != "GRANTED":
@@ -1513,6 +1528,7 @@ def _m6_traffic_join(
                 })
         stats["mapping"] = {
             "covered": covered,
+            "applicable": applicable,
             "uncovered_count": len(uncovered),
             "uncovered": uncovered,
             "grants_on_record": stats["consent_grants"],

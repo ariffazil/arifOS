@@ -125,11 +125,18 @@ class AdmissionScope:
         }
 
 
-def _domains_held_by_unmeasured(truth: FloorTruth, floor_domain: dict[str, str]) -> dict[str, tuple[str, ...]]:
-    """Map each domain to the unmeasured floors that govern it."""
+def _domains_held_by_unmeasured(truth: FloorTruth, floor_domain: dict[str, str] | None = None) -> dict[str, tuple[str, ...]]:
+    """Map each domain to the unmeasured floors that govern it.
+
+    The floor->domain map defaults to the canonical draft so a caller cannot
+    silently lose every scoped hold by omitting the argument: the previous
+    required positional raised TypeError, which the caller swallowed into an
+    empty `scoped_holds`.
+    """
+    fd = floor_domain or FLOOR_DOMAIN_DRAFT
     held: dict[str, list[str]] = {}
     for fid in truth.floors_unmeasured:
-        dom = floor_domain.get(fid, DOMAIN_FEDERATION)
+        dom = fd.get(fid, DOMAIN_FEDERATION)
         held.setdefault(dom, []).append(fid)
     return {d: tuple(sorted(fs)) for d, fs in held.items()}
 
