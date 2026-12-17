@@ -9542,21 +9542,14 @@ def register_rest_routes(
             except OSError:
                 pass
 
-        # Discover live MCP tools via FastMCP _local_provider._components
-        mcp_tool_names: list[str] = []
-        fmcp = _FASTMCP_REF or mcp
-        try:
-            provider = getattr(fmcp, "_local_provider", None)
-            if provider is not None:
-                components = getattr(provider, "_components", {})
-                for k in components:
-                    if k.startswith("tool:"):
-                        name = k.removeprefix("tool:")
-                        name = name.split("@")[0]
-                        if name and name not in mcp_tool_names:
-                            mcp_tool_names.append(name)
-        except Exception:
-            logger.exception("suppressed exception", exc_info=True)
+        # Public contract SOT. The public wire is defined once by
+        # public_exposed_tool_names() — the same filtered set that tools/list,
+        # /tools and /tools.json serve. Enumerating the raw FastMCP component
+        # registry advertised internal/deprecated tools that an anonymous
+        # client cannot call (measured 2026-12-18: 17 advertised vs 9 live).
+        from arifosmcp.runtime.public_surface import public_exposed_tool_names
+
+        mcp_tool_names: list[str] = list(public_exposed_tool_names())
         lines = [
             "# arifOS MCP — Constitutional AI Gateway",
             f"Version: {BUILD_VERSION}",
@@ -9569,7 +9562,7 @@ def register_rest_routes(
             "",
             f"- **URL**: {base}/mcp",
             "- **Transport**: Streamable HTTP / SSE",
-            "- **Protocol**: MCP 2025-03-26",
+            f"- **Protocol**: MCP {MCP_PROTOCOL_VERSION}",
             f"- **Tools**: {len(mcp_tool_names)} live constitutional tools",
             "- **Capabilities**: constitutional_floors, metabolic_routing, vault999, vector_memory, prompts, resources",
             "",
@@ -9594,8 +9587,8 @@ def register_rest_routes(
                 "",
                 f"- MCP: {base}/mcp",
                 f"- Health: {base}/health",
-                f"- Tools JSON: {base}/tools",
-                f"- Server Card: {base}/.well-known/mcp/server-card.json",
+                f"- Tools JSON: {base}/tools.json",
+                f"- Server Card: {base}/.well-known/mcp/server.json",
                 "",
                 "## The 13 Constitutional Laws",
                 "",
