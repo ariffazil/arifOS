@@ -18,18 +18,30 @@ jobs:
           # PermissionError. Remove ANY broken symlink before tests run.
           find . -type l ! -exec test -e {} \; -print -delete || true
           [ -L TOOL_MANIFEST.json ] && rm TOOL_MANIFEST.json && echo '{}' > TOOL_MANIFEST.json || true
-      - name: Run constitutional tests
+      # ZEN-REALITY-CLOSURE-20261220 (333-AGI): the constitutional and adversarial
+      # suites are MANDATORY gates. Until this change both steps carried
+      # `continue-on-error: true` AND `|| true`, so a failing constitutional test
+      # could never fail this job and a green run was not evidence that the
+      # floors held. Mandatory = the run fails. Tests marked `integration` need a
+      # live organ and run in the explicitly ADVISORY lane below, where their
+      # result is reported but cannot block; they are deselected here so the two
+      # lanes do not overlap.
+      - name: "Mandatory: constitutional tests (fails CI)"
+        env:
+          ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
+          WELL_STATE_PATH: "/tmp/well_state.json"
+        run: pytest tests/constitutional/ -q --tb=short -m "not integration"
+      - name: "Mandatory: adversarial tests (fails CI)"
+        env:
+          ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
+          WELL_STATE_PATH: "/tmp/well_state.json"
+        run: pytest tests/adversarial/ -q --tb=short -m "not integration"
+      - name: "Advisory: integration-marked tests (reported, non-blocking)"
         continue-on-error: true
         env:
           ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
           WELL_STATE_PATH: "/tmp/well_state.json"
-        run: pytest tests/constitutional/ -q --tb=short || true
-      - name: Run adversarial tests
-        continue-on-error: true
-        env:
-          ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
-          WELL_STATE_PATH: "/tmp/well_state.json"
-        run: pytest tests/adversarial/ -q --tb=short || true
+        run: pytest tests/constitutional/ tests/adversarial/ -q --tb=short -m "integration"
       - name: Verify smithery.yaml is valid YAML
         run: python -c "import yaml; yaml.safe_load(open('smithery.yaml'))"
       - name: Verify VAULT999 chain (read-only)
