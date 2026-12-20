@@ -31,10 +31,25 @@ DITEMPA BUKAN DIBERI — Forged, Not Given
 from __future__ import annotations
 
 import asyncio
+import sys
 
 import pytest
 
 # ─────────────────────────────────────────────────────────────────────
+# ZEN-REALITY-CLOSURE-20261220: the memory store defaults to /agent/memory, which a CI runner
+# cannot create. Redirect it to the tmp dir before each test; the env var covers a later first
+# import, the attribute covers a module already imported earlier in the session.
+@pytest.fixture(autouse=True)
+def _memory_dir_in_tmp(tmp_path, monkeypatch):
+    target = tmp_path / "memory"
+    monkeypatch.setenv("ARIFOS_MEMORY_DIR", str(target))
+    mod = sys.modules.get("arifosmcp.runtime.memory_store")
+    if mod is not None:
+        monkeypatch.setattr(mod, "_MEMORY_DIR", target)
+        monkeypatch.setattr(mod, "_INDEX_FILE", target / ".qdrant_index.json")
+        monkeypatch.setattr(mod, "_LEGACY_INDEX_FILE", target / ".index.json")
+    yield
+
 # Helper: install a broken Qdrant into a module's lazy client
 # ─────────────────────────────────────────────────────────────────────
 
