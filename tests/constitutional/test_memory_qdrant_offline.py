@@ -46,6 +46,8 @@ def _memory_dir_in_tmp(tmp_path, monkeypatch):
     mod = sys.modules.get("arifosmcp.runtime.memory_store")
     if mod is not None:
         monkeypatch.setattr(mod, "_MEMORY_DIR", target)
+        monkeypatch.setattr(mod, "_INDEX_FILE", target / ".qdrant_index.json")
+        monkeypatch.setattr(mod, "_LEGACY_INDEX_FILE", target / ".index.json")
     yield
 
 # Helper: install a broken Qdrant into a module's lazy client
