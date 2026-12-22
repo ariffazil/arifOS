@@ -65,6 +65,20 @@ VALID_AUTH = frozenset(
     }
 )
 
+MAX_DELEGATION_DEPTH = 3
+
+# Lineage claims may only be written by mint_child_act(). mint_act() refuses
+# them from any other caller so "this token is a child" cannot be forged.
+LINEAGE_KEYS = frozenset(
+    {"parent_sid", "parent_actor", "parent_auth", "delegation_depth", "redelegation_allowed"}
+)
+_DELEGATION_SENTINEL = object()
+
+
+class DelegationDenied(PermissionError):
+    """WAJIB-4: a child token request that would exceed the parent is denied."""
+
+
 # Metabolic verbs by authority band (no arif_act — public surface uses arif_forge)
 AUTHORITY_VERBS: dict[str, list[str]] = {
     # Canonical surface = FORGE_NEXT_8 (2026-07-12):
@@ -682,6 +696,8 @@ def mint_act(
     canonical_id: str | None = None,
     version: int | None = None,
     jti: str | None = None,
+    extra_claims: dict[str, Any] | None = None,
+    _delegation_sentinel: object | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """
     Mint a signed Arif's Capability Token (ACT).
@@ -770,6 +786,16 @@ def mint_act(
         },
         "allowed": allowed_list,
     }
+
+    if extra_claims:
+        if any(k in extra_claims for k in LINEAGE_KEYS) and (
+            _delegation_sentinel is not _DELEGATION_SENTINEL
+        ):
+            raise ValueError(
+                "Delegation lineage claims may only be minted via mint_child_act()"
+            )
+        for _k, _v in extra_claims.items():
+            claims[_k] = _v
 
     if target_version == ACT_V2_VERSION:
         priv_key, default_kid = _get_ed25519_private_key()
@@ -1649,3 +1675,102 @@ def echo_canonical_session(
         return response
 
     return response
+
+
+# ── WAJIB-4: delegation attenuation (2026-12-22) ────────────────────────────
+
+
+def mint_child_act(
+    *,
+    parent_token: str,
+    child_sid: str,
+    child_actor: str,
+    requested_auth: str,
+    allowed: list[str] | None = None,
+    ttl: int = DEFAULT_TTL_SECONDS,
+    redelegation_allowed: bool = False,
+    operator_requested: bool = False,
+    stage: str = "000",
+    lane: str = "AGI",
+) -> tuple[str, dict[str, Any]]:
+    """Mint a delegated child ACT. The ONLY sanctioned child mint path.
+
+    Rules (WAJIB-4):
+      * parent token must verify, be unexpired, and carry a verified actor
+      * requested authority must be <= parent authority — wider is DENIED
+      * child expiry never exceeds parent expiry
+      * child verbs are parent verbs INTERSECT requested verbs (never widen)
+      * delegation depth <= MAX_DELEGATION_DEPTH
+      * redelegation requires explicit parent permission
+      * `operator_requested` is recorded only — a human asking does not widen
+        authority. This is the EIM1 shape.
+    """
+    fc: list[str] = []
+    pclaims = verify_act(parent_token, failure_code=fc)
+    if pclaims is None:
+        if "L11_TOKEN_EXPIRED" in fc:
+            raise DelegationDenied("parent token expired - no new child authority")
+        raise DelegationDenied("parent token invalid or unverifiable")
+
+    now = int(time.time())
+    parent_exp = int(pclaims.get("exp") or 0)
+    if parent_exp <= now:
+        raise DelegationDenied("parent token expired - no new child authority")
+
+    if not pclaims.get("av"):
+        raise DelegationDenied("parent actor not verified - cannot delegate")
+
+    parent_auth = str(pclaims.get("auth") or "OBSERVE_ONLY").upper()
+    req = str(requested_auth or "OBSERVE_ONLY").upper()
+    if req not in VALID_AUTH:
+        raise DelegationDenied(f"unknown requested authority: {req!r}")
+
+    p_level = _AUTH_ORDER.get(parent_auth, -1)
+    r_level = _AUTH_ORDER.get(req, -1)
+    if p_level < 0 or r_level < 0:
+        raise DelegationDenied(f"unrankable authority band ({parent_auth} -> {req})")
+    if r_level > p_level:
+        raise DelegationDenied(
+            f"requested authority {req} exceeds parent {parent_auth}"
+            + (" (operator request does not widen authority)" if operator_requested else "")
+        )
+
+    parent_depth = int(pclaims.get("delegation_depth") or 0)
+    if parent_depth >= 1 and not pclaims.get("redelegation_allowed"):
+        raise DelegationDenied("redelegation not permitted by parent token")
+    depth = parent_depth + 1
+    if depth > MAX_DELEGATION_DEPTH:
+        raise DelegationDenied(
+            f"delegation depth {depth} exceeds max {MAX_DELEGATION_DEPTH}"
+        )
+
+    child_ttl = max(1, min(int(ttl), parent_exp - now))
+
+    parent_allowed = set(pclaims.get("allowed") or derive_verbs(parent_auth))
+    wanted = set(allowed) if allowed is not None else set(derive_verbs(req))
+    narrowed = sorted(wanted & parent_allowed)
+    if not narrowed:
+        raise DelegationDenied("requested verbs empty after parent intersection")
+
+    extra: dict[str, Any] = {
+        "parent_sid": pclaims.get("sid"),
+        "parent_actor": pclaims.get("actor"),
+        "parent_auth": parent_auth,
+        "delegation_depth": depth,
+        "redelegation_allowed": bool(redelegation_allowed),
+    }
+    if operator_requested:
+        extra["operator_requested"] = True
+
+    return mint_act(
+        sid=child_sid,
+        actor=child_actor,
+        auth=req,
+        av=bool(pclaims.get("av")),
+        stage=stage,
+        lane=lane,
+        allowed=narrowed,
+        ttl=child_ttl,
+        extra_claims=extra,
+        _delegation_sentinel=_DELEGATION_SENTINEL,
+    )
