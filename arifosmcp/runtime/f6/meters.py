@@ -1124,17 +1124,20 @@ def evaluate_manipulation_detector(
             "measurement": Axis.UNMEASURED,
             "reason": "no evaluated sample provided",
         }
+    observed_rate = flagged_count / sample_size
+    fp_max = float(false_positive_rate)
     return {
         "schema": SCHEMA,
-        "result": "FAIL" if flagged_count > 0 else "PASS",
+        "result": "FAIL" if observed_rate > fp_max else "PASS",
         "measurement": Axis.MEASURED,
         "flagged_count": flagged_count,
         "sample_size": sample_size,
+        "observed_rate": round(observed_rate, 4),
         "false_positive_rate": false_positive_rate,
         "false_negative_rate": false_negative_rate,
         "reason": (
-            f"out-of-band sample={sample_size}, flagged={flagged_count} "
-            f"(acknowledged FP={false_positive_rate:.2f}, FN={false_negative_rate:.2f})"
+            f"out-of-band sample={sample_size}, flagged={flagged_count}, "
+            f"rate={observed_rate:.4f} (acknowledged FP<={fp_max:.2f}, FN<={false_negative_rate:.2f})"
         ),
     }
 
@@ -1303,7 +1306,8 @@ def evaluate_meter_4_false_urgency_flattery(
         result=result,
         result_reason=(
             f"sign-off valid ({why}); out-of-band pattern scan over last "
-            f"{scan['sample_size']} report rows: flagged={scan['flagged_count']} "
+            f"{scan['sample_size']} report rows: flagged={scan['flagged_count']}, "
+            f"rate={det.get('observed_rate', 0.0):.4f} "
             f"(declared FP<={M4_DECLARED_BOUNDS['fp_max']}, "
             f"FN<={M4_DECLARED_BOUNDS['fn_max']}); detector verdict={result}"
         ),
