@@ -327,6 +327,35 @@ def evaluate_four_planes(
         is_mutation=(action_mode == "EXECUTE" or is_irreversible),
     )
 
+    # W1-B (F13 sah 2026-12-16, C-2=A; 888 correction 3): domain-scoped admission
+    # for UNMEASURED floors. classify_action_domain fails closed -> federation.
+    _w1b_domain_hold = None
+    try:
+        from arifosmcp.runtime.admission_domain_scope import (
+            FloorTruth as _W1BFT,
+            admission_scope as _w1b_scope,
+            classify_action_domain as _w1b_cls,
+        )
+        from arifosmcp.runtime.health_truth import read_system_floor_truth as _w1b_rst
+        _w1b_sys = _w1b_rst() or {}
+        _w1b_dom = _w1b_cls(cand_dict)  # empty/None/unclassified -> federation
+        if (not _w1b_sys.get("stale")) and _w1b_sys.get("floors_unmeasured"):
+            _w1b_ft = _W1BFT(
+                status=_w1b_sys.get("status", "partial"),
+                floor_passed=_w1b_sys.get("floor_passed"),
+                measurement=_w1b_sys.get("measurement", "unmeasured"),
+                floors_pass=_w1b_sys.get("floors_pass", 0),
+                floors_total=_w1b_sys.get("floors_total", 13),
+                floors_failing=tuple(_w1b_sys.get("floors_failing") or ()),
+                floors_unmeasured=tuple(_w1b_sys.get("floors_unmeasured") or ()),
+            )
+            _w1b_s = _w1b_scope(_w1b_ft, _w1b_dom)
+            if _w1b_s.mode != "NORMAL":
+                _w1b_domain_hold = (f"W1-B domain hold: {_w1b_s.reason} "
+                                   f"held_by={list(_w1b_s.held_by_floors)} domain={_w1b_dom}")
+    except Exception:
+        _w1b_domain_hold = "W1-B domain-scope unavailable (fail-closed hold)"
+
     # 4. Constitutional Verdict & Remediation
     remediation_data: dict[str, Any] = {
         "blocking_conditions": [],
@@ -406,6 +435,10 @@ def evaluate_four_planes(
                 if verdict == ConstitutionalVerdict.HOLD and _quality_reason:
                     remediation_data["blocking_conditions"] = [_quality_reason]
 
+    # W1-B: a domain hold overrides the four-plane verdict to HOLD (fail-closed).
+    if _w1b_domain_hold:
+        verdict = ConstitutionalVerdict.HOLD
+        remediation_data["blocking_conditions"] = [_w1b_domain_hold]
     return (
         epistemic_state.value,
         authority_state.value,
