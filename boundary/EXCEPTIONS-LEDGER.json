@@ -9,10 +9,10 @@
       "id": "EX-ARIFOS-002-001",
       "contract": "arifos-boundary-002",
       "path": "arifosmcp.transport -> arifosmcp.runtime",
-      "detail": "conformance_spine.py:1026 lazy-imports private singleton _ARIFOS_INGRESS_INSTANCE",
+      "detail": "conformance_spine.py:1039 lazy-imports private singleton _ARIFOS_INGRESS_INSTANCE (line drifted from 1026)",
       "discovered": "2026-09-16",
-      "expires": "2026-12-15",
-      "owner_note": "Fix: expose a public accessor on runtime or move ingress probe to a conformance hook registered from runtime side."
+      "expires": "2027-01-21",
+      "owner_note": "Fix: expose a public accessor on runtime or move ingress probe to a conformance hook registered from runtime side. SEVERITY RAISED 2026-12-22: the import snapshots the value at import time, while server.py assigns the module global at boot (ingress_middleware.py:1217). If the import resolves before that assignment, the name is None, hasattr(None, '_sink_counters') is False, and the ANTI-SINK A3 contradiction check is silently skipped — the same declared-but-unenforced shape as the unused F6 fp_max bound. A public accessor reading the global at call time resolves both the boundary violation and the staleness. NOT applied here: it changes live behaviour of a constitutional check (the probe would start actually running and may flip a GREEN gate RED), so it needs its own verification and review rather than riding a CI-fix PR. Expiry extended 30 days, not the 90-day default, to keep pressure on."
     }
   ],
   "observations_non_gating": [
