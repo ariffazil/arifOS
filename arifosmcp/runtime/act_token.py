@@ -72,6 +72,11 @@ MAX_DELEGATION_DEPTH = 3
 LINEAGE_KEYS = frozenset(
     {"parent_sid", "parent_actor", "parent_auth", "delegation_depth", "redelegation_allowed"}
 )
+
+# Claims mint_child_act() may write. Everything else — including "auth" and
+# "allowed" — is refused, so no caller can inflate a signed token's stated
+# authority while its verb list stays narrow.
+_DELEGATION_CLAIM_ALLOWLIST = LINEAGE_KEYS | {"operator_requested"}
 _DELEGATION_SENTINEL = object()
 
 
@@ -788,11 +793,16 @@ def mint_act(
     }
 
     if extra_claims:
-        if any(k in extra_claims for k in LINEAGE_KEYS) and (
-            _delegation_sentinel is not _DELEGATION_SENTINEL
-        ):
+        if _delegation_sentinel is not _DELEGATION_SENTINEL:
             raise ValueError(
-                "Delegation lineage claims may only be minted via mint_child_act()"
+                "extra_claims is reserved for mint_child_act(); no other caller "
+                "may set claims on a minted token"
+            )
+        _rejected = sorted(set(extra_claims) - _DELEGATION_CLAIM_ALLOWLIST)
+        if _rejected:
+            raise ValueError(
+                "extra_claims may only carry delegation lineage claims; rejected: "
+                + ", ".join(_rejected)
             )
         for _k, _v in extra_claims.items():
             claims[_k] = _v

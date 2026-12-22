@@ -193,3 +193,32 @@ def test_child_verbs_subset_of_parent():
         requested_auth="LIMITED_MUTATE",
     )
     assert set(cclaims["allowed"]) <= set(pclaims["allowed"])
+
+
+def test_extra_claims_cannot_inflate_stated_authority():
+    """Regression (audit 2026-12-22, KVM8): extra_claims={"auth": "FULL"} used
+    to rewrite a signed token's stated authority while `allowed` stayed narrow.
+    mint_child_act() reads parent auth from claims["auth"], so a forged parent
+    could then mint a FULL child."""
+    with pytest.raises(ValueError):
+        mint_act(
+            sid="S-inflate",
+            actor="arif",
+            auth="OBSERVE_ONLY",
+            av=True,
+            extra_claims={"auth": "FULL"},
+        )
+
+
+def test_extra_claims_rejected_from_any_non_delegation_caller():
+    """extra_claims is reserved for mint_child_act(); no other caller may set
+    any claim on a minted token."""
+    with pytest.raises(ValueError):
+        mint_act(
+            sid="S-inject",
+            actor="arif",
+            auth="OBSERVE_ONLY",
+            av=True,
+            extra_claims={"sid": "S-someone-else"},
+        )
+
