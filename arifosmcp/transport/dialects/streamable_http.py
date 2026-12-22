@@ -80,7 +80,9 @@ def streamable_http_adapter(request: dict[str, Any]) -> AirlockResult:
     # pipeline, exactly as it does for the verbs that resolve args today.
     args_session_bound = bool(
         str(tool_args.get("session_id") or "").strip()
-        and str(tool_args.get("session_token") or "").startswith("act_v1.")
+        and str(tool_args.get("session_token") or "").startswith(
+            ("act_v2.", "act_v1.")
+        )
     )
 
     # Enforce lifecycle gate: no normal operations before valid initialize/initialized exchange
