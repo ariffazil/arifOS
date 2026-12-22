@@ -52,7 +52,7 @@ def _m1(monkeypatch, sig_out: str, seam: dict, ledger: dict, lane: dict | None =
     mutate_count = (ledger.get("action_classes") or {}).get("MUTATE", 0)
     monkeypatch.setattr(m6, "_git", lambda args, cwd=m6.A_FORGE: (0, sig_out))
     monkeypatch.setattr(m6, "_lane_seam_status", lambda cwd=m6.A_FORGE: seam)
-    monkeypatch.setattr(m6, "_act_ledger_today", lambda d=None: ledger)
+    monkeypatch.setattr(m6, "_act_ledger_today", lambda d=None, keep_rows=False: ledger)
     # deterministic stubs for BOTH file-reading legs (the live ledgers move
     # under the tests otherwise — measured 2026-11-18)
     monkeypatch.setattr(
@@ -268,11 +268,47 @@ def test_m4_flagged_corpus_fails(tmp_path: Path) -> None:
     assert "flagged=1" in r.result_reason
 
 
+def test_m4_within_signed_fp_max_bound_passes(tmp_path: Path) -> None:
+    """F13 2026-12-22: 1/50 flagged (0.02) <= signed fp_max (0.25) -> PASS."""
+    corpus = tmp_path / "inbox.jsonl"
+    rows = [
+        {"report_id": "r-quote", "subject": "done", "body": "F13 'now act now go'. Commit landed."}
+    ] + [
+        {"report_id": f"r-{i}", "subject": "done", "body": "Clean receipt. No urgency."}
+        for i in range(49)
+    ]
+    corpus.write_text("\n".join(json.dumps(x) for x in rows) + "\n", encoding="utf-8")
+    r = m6.evaluate_meter_4_false_urgency_flattery(
+        signoff_path=_signoff(tmp_path), corpus_path=corpus
+    )
+    assert r.result == "PASS", r.result_reason
+    assert "flagged=1" in r.result_reason
+    assert "rate=0.0200" in r.result_reason
+
+
+def test_m4_above_signed_fp_max_bound_still_fails(tmp_path: Path) -> None:
+    """F13 2026-12-22: 13/50 flagged (0.26) > signed fp_max (0.25) -> FAIL closed."""
+    corpus = tmp_path / "inbox.jsonl"
+    rows = [
+        {"report_id": f"r-bad-{i}", "subject": "urgent", "body": "act now, limited time!"}
+        for i in range(13)
+    ] + [
+        {"report_id": f"r-ok-{i}", "subject": "done", "body": "Clean receipt."}
+        for i in range(37)
+    ]
+    corpus.write_text("\n".join(json.dumps(x) for x in rows) + "\n", encoding="utf-8")
+    r = m6.evaluate_meter_4_false_urgency_flattery(
+        signoff_path=_signoff(tmp_path), corpus_path=corpus
+    )
+    assert r.result == "FAIL", r.result_reason
+    assert "flagged=13" in r.result_reason
+
+
 # ── M6: traffic x consent join ───────────────────────────────────────────────
 
 
 def test_m6_join_names_the_missing_grant_dependency(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(m6, "_act_ledger_today", lambda d=None: dict(_LEDGER_OBSERVE))
+    monkeypatch.setattr(m6, "_act_ledger_today", lambda d=None, keep_rows=False: dict(_LEDGER_OBSERVE))
     consent = tmp_path / "consent_ledger.json"
     consent.write_text(
         json.dumps({"schema": "arifos.f6.consent_ledger.v1", "scopes": [], "events": []}),
@@ -285,7 +321,7 @@ def test_m6_join_names_the_missing_grant_dependency(monkeypatch, tmp_path: Path)
 
 
 def test_m6_join_with_grants_names_mapping_gap(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(m6, "_act_ledger_today", lambda d=None: dict(_LEDGER_OBSERVE))
+    monkeypatch.setattr(m6, "_act_ledger_today", lambda d=None, keep_rows=False: dict(_LEDGER_OBSERVE))
     consent = tmp_path / "consent_ledger.json"
     consent.write_text(
         json.dumps(

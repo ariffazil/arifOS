@@ -516,6 +516,13 @@ def attach_effective_verdict(
                 "failing": _sys.get("floors_failing"),
                 "unmeasured": _sys.get("floors_unmeasured"),
             }
+            # F13 (2026-12-17): carry the producer's per-floor status up as
+            # evidence for the floor reading this node publishes. Plain floor
+            # ids only - no verdict-shaped values. Absent a published map the
+            # node carries no evidence and the epistemic veto still fires.
+            cc["floors_invoked"] = sorted(
+                _sys.get("floor_measurement_status", {}) or {}
+            )
         else:
             # No published system reading: stay per-call and say so.
             cc["floor_passed"] = _call_passed

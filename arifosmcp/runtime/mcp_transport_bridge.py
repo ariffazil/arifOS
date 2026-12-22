@@ -134,7 +134,75 @@ def _server_version() -> str:
         return "kanon-unknown"
 
 
-class MCPProtocolVersionMiddleware(BaseHTTPMiddleware):
+# ═════════════════════════════════════════════════════════════
+# Pure ASGI HTTP middleware base
+# ══════════════════════════════════════════════════════════════
+class PureASGIHTTPMiddleware:
+    """Drop-in base replacing ``starlette.middleware.base.BaseHTTPMiddleware``.
+
+    ``dispatch()`` keeps its exact signature and return contract: return a
+    ``Response`` to short-circuit, or ``return await call_next(request)`` to
+    pass through. The behaviour of the middleware below is UNCHANGED.
+
+    WHY NOT BaseHTTPMiddleware
+    --------------------------
+    ``_CachedRequest.wrapped_receive()`` (starlette/middleware/base.py:57)
+    sets ``_wrapped_rcv_consumed = True`` once the body is consumed and
+    thereafter awaits ONLY ``http.disconnect``. Any further ``http.request``
+    raises::
+
+        RuntimeError: Unexpected message received: http.request
+
+    Measured on KVM8 2026-12-18: 1,714 tracebacks in 3 hours. The trigger is
+    our own ``dispatch()`` calling ``await request.body()`` and then
+    ``call_next`` replaying it, so the downstream transport (FastMCP
+    streamable-http, SSE ``GET /mcp``, ``/metrics``) can drive the guard again.
+
+    This base passes ``receive``/``send`` straight through, so
+    ``_CachedRequest`` never exists and streaming responses are never wrapped.
+
+    Red/green proof (reproduces the exact production string):
+        /root/forge_work/proposals/HERMES/mcp-transport-streaming-safety/
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def dispatch(self, request: Request, call_next) -> Response | None:
+        raise NotImplementedError
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+
+        request = Request(scope, receive)
+        body_replayed = False
+
+        async def call_next(_request: Request | None = None):
+            nonlocal body_replayed
+
+            async def replay_receive():
+                nonlocal body_replayed
+                # If dispatch() never read the body we never consumed
+                # `receive`, so pass it through untouched. If it did, replay
+                # the cached bytes exactly once, then forward the real channel
+                # (http.disconnect) downstream.
+                if not body_replayed:
+                    cached = getattr(request, "_body", None)
+                    if cached is not None:
+                        body_replayed = True
+                        return {"type": "http.request", "body": cached, "more_body": False}
+                return await receive()
+
+            return await self.app(scope, replay_receive, send)
+
+        result = await self.dispatch(request, call_next)
+        if isinstance(result, Response):
+            await result(scope, receive, send)
+        return None
+
+
+class MCPProtocolVersionMiddleware(PureASGIHTTPMiddleware):
     """
     Dual-era protocol gate (2025-11-25 + 2026-07-28).
 
@@ -730,7 +798,7 @@ class MCPProtocolVersionMiddleware(BaseHTTPMiddleware):
 # ═══════════════════════════════════════════════════════════════
 
 
-class MCPSessionBridgeMiddleware(BaseHTTPMiddleware):
+class MCPSessionBridgeMiddleware(PureASGIHTTPMiddleware):
     """
     Extract MCP-Session-Id from HTTP headers and inject into request state.
 

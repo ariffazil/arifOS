@@ -5225,22 +5225,47 @@ def register_rest_routes(
                 # evidence gap, and floors_failing carries measured fails only,
                 # so "we cannot demonstrate 11 floors" is never laundered into
                 # "11 floors were breached" — and never into "all clear" either.
-                _degraded = True
-                degraded_reasons.append(
-                    {
-                        "layer": _lh_name,
-                        "field": f"layer_health.{_lh_name}.status",
-                        "value": "partial",
-                        "severity": "warning",
-                        "explanation": (
-                            f"{len(_lh.get('floors_unmeasured') or [])} floor(s) have no "
-                            "instrument: UNMEASURED — not passed, not violated. "
-                            f"Measured floors: {_lh.get('floors_measured')}. "
-                            f"Measured failures: {_lh.get('floors_failing') or 'none'}. "
-                            "Fail-closed holds until the instruments exist."
-                        ),
-                    }
-                )
+                # W1 option B (F13 sah 2026-12-16, supersedes the 2026-10-05
+                # blanket-red coupling): an UNMEASURED floor scopes its OWN domain.
+                # INV-1 a measured FAIL still degrades federation (the `if` branch
+                # above is untouched). INV-2 floor_truth unchanged. INV-3 a
+                # federation-wide unmeasured floor holds everything.
+                if _lh_name == "constitutional" and not (_lh.get("floors_failing") or []):
+                    from arifosmcp.runtime.admission_domain_scope import federation_admission
+                    _adm = federation_admission(_floor_verdict)
+                    _layer_health["constitutional"]["admission"] = _adm["admission"]
+                    _layer_health["constitutional"]["scoped_holds"] = _adm["scoped_holds"]
+                    degraded_reasons.append(
+                        {
+                            "layer": _lh_name,
+                            "field": f"layer_health.{_lh_name}.admission",
+                            "value": _adm["admission"],
+                            "severity": "info",
+                            "explanation": (
+                                f"{len(_lh.get('floors_unmeasured') or [])} floor(s) UNMEASURED — "
+                                "scoped to their own domain(s) "
+                                f"{_adm['scoped_holds']}; federation not held. "
+                                "Measured failures: none. (W1-B, F13 2026-12-16)"
+                            ),
+                        }
+                    )
+                else:
+                    _degraded = True
+                    degraded_reasons.append(
+                        {
+                            "layer": _lh_name,
+                            "field": f"layer_health.{_lh_name}.status",
+                            "value": "partial",
+                            "severity": "warning",
+                            "explanation": (
+                                f"{len(_lh.get('floors_unmeasured') or [])} floor(s) have no "
+                                "instrument: UNMEASURED — not passed, not violated. "
+                                f"Measured floors: {_lh.get('floors_measured')}. "
+                                f"Measured failures: {_lh.get('floors_failing') or 'none'}. "
+                                "Fail-closed holds until the instruments exist."
+                            ),
+                        }
+                    )
 
         # ── H1.1: emit constitutional gauges from THIS handler's measured state ──
         # record_constitutional_metrics() previously had ZERO live callers, so
@@ -9542,21 +9567,14 @@ def register_rest_routes(
             except OSError:
                 pass
 
-        # Discover live MCP tools via FastMCP _local_provider._components
-        mcp_tool_names: list[str] = []
-        fmcp = _FASTMCP_REF or mcp
-        try:
-            provider = getattr(fmcp, "_local_provider", None)
-            if provider is not None:
-                components = getattr(provider, "_components", {})
-                for k in components:
-                    if k.startswith("tool:"):
-                        name = k.removeprefix("tool:")
-                        name = name.split("@")[0]
-                        if name and name not in mcp_tool_names:
-                            mcp_tool_names.append(name)
-        except Exception:
-            logger.exception("suppressed exception", exc_info=True)
+        # Public contract SOT. The public wire is defined once by
+        # public_exposed_tool_names() — the same filtered set that tools/list,
+        # /tools and /tools.json serve. Enumerating the raw FastMCP component
+        # registry advertised internal/deprecated tools that an anonymous
+        # client cannot call (measured 2026-12-18: 17 advertised vs 9 live).
+        from arifosmcp.runtime.public_surface import public_exposed_tool_names
+
+        mcp_tool_names: list[str] = list(public_exposed_tool_names())
         lines = [
             "# arifOS MCP — Constitutional AI Gateway",
             f"Version: {BUILD_VERSION}",
@@ -9569,7 +9587,7 @@ def register_rest_routes(
             "",
             f"- **URL**: {base}/mcp",
             "- **Transport**: Streamable HTTP / SSE",
-            "- **Protocol**: MCP 2025-03-26",
+            f"- **Protocol**: MCP {MCP_PROTOCOL_VERSION}",
             f"- **Tools**: {len(mcp_tool_names)} live constitutional tools",
             "- **Capabilities**: constitutional_floors, metabolic_routing, vault999, vector_memory, prompts, resources",
             "",
@@ -9594,8 +9612,8 @@ def register_rest_routes(
                 "",
                 f"- MCP: {base}/mcp",
                 f"- Health: {base}/health",
-                f"- Tools JSON: {base}/tools",
-                f"- Server Card: {base}/.well-known/mcp/server-card.json",
+                f"- Tools JSON: {base}/tools.json",
+                f"- Server Card: {base}/.well-known/mcp/server.json",
                 "",
                 "## The 13 Constitutional Laws",
                 "",
