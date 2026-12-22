@@ -631,6 +631,8 @@ class AirlockASGIMiddleware:
 
     def __init__(self, app):
         self.app = app
+        # transport session id -> arifOS session id (empty until arif_init binds it)
+        self._tx_sessions: dict[str, str] = {}
 
     async def __call__(self, scope, receive, send):
         import os as _os
@@ -678,12 +680,13 @@ class AirlockASGIMiddleware:
 
         body = b"".join(body_chunks)
         body_sent = False
+        forward_body = body
 
         async def _receive():
             nonlocal body_sent
             if not body_sent:
                 body_sent = True
-                return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.request", "body": forward_body, "more_body": False}
             try:
                 return await asyncio.wait_for(receive(), timeout=receive_timeout)
             except (TimeoutError, Exception):
@@ -724,6 +727,76 @@ class AirlockASGIMiddleware:
             rpc_data["_mcp_name"] = mcp_name
         rpc_data["_transport"] = "http"
 
+        # ── Transport session binding ──────────────────────────────────────
+        # Standard MCP clients cannot put arifOS session_id/session_token into
+        # tool arguments; they can only echo an Mcp-Session-Id header the server
+        # issued. Mint a transport id on initialize, bind it to the real arifOS
+        # session once arif_init answers, then forward that session_id into
+        # tools/call arguments that omit it. Arguments that already carry a
+        # session_id are never rewritten.
+        orig_request = json.loads(body) if body else {}
+        if not isinstance(orig_request, dict):
+            orig_request = {}
+        _method = orig_request.get("method")
+        _params = orig_request.get("params")
+        _tname = _params.get("name") if isinstance(_params, dict) else None
+        _targs = _params.get("arguments") if isinstance(_params, dict) else None
+
+        if not mcp_session_id and _method == "initialize":
+            mcp_session_id = uuid.uuid4().hex
+            rpc_data["_session_id"] = mcp_session_id
+        if mcp_session_id and len(self._tx_sessions) > 1000:
+            self._tx_sessions.clear()
+        if mcp_session_id:
+            self._tx_sessions.setdefault(mcp_session_id, "")
+
+        if (
+            _method == "tools/call"
+            and mcp_session_id
+            and isinstance(_targs, dict)
+            and not str(_targs.get("session_id") or "").strip()
+            and self._tx_sessions.get(mcp_session_id)
+        ):
+            _targs["session_id"] = self._tx_sessions[mcp_session_id]
+            forward_body = json.dumps(orig_request).encode("utf-8")
+
+        _resp_chunks: list[bytes] = []
+        _resp_ctype = ""
+
+        async def _send_wrapped(message):
+            nonlocal _resp_ctype
+            mtype = message.get("type")
+            if mtype == "http.response.start":
+                _resp_ctype = ""
+                for k, v in message.get("headers", []):
+                    if k.lower() == b"content-type":
+                        _resp_ctype = v.decode("latin-1").lower()
+                _resp_chunks.clear()
+                if mcp_session_id and (
+                    _method == "initialize" or (_method == "tools/call" and _tname == "arif_init")
+                ):
+                    headers = list(message.get("headers", []))
+                    headers.append((b"mcp-session-id", mcp_session_id.encode("ascii")))
+                    message = {**message, "headers": headers}
+                await send(message)
+                return
+            if mtype == "http.response.body" and "application/json" in _resp_ctype:
+                _resp_chunks.append(message.get("body", b""))
+                if not message.get("more_body", False):
+                    raw = b"".join(_resp_chunks)
+                    _resp_chunks.clear()
+                    if mcp_session_id and _method == "tools/call" and _tname == "arif_init":
+                        try:
+                            _inner = json.loads(json.loads(raw)["result"]["content"][0]["text"])
+                            _sid = _inner.get("session_id")
+                        except Exception:
+                            _sid = None
+                        if isinstance(_sid, str) and _sid.startswith("SEAL-"):
+                            self._tx_sessions[mcp_session_id] = _sid
+                    await send({**message, "body": raw})
+                return
+            await send(message)
+
         airlock_res = process_request(rpc_data, transport_type="streamable_http")
 
         if airlock_mode == "shadow":
@@ -751,7 +824,7 @@ class AirlockASGIMiddleware:
                 )
             if airlock_res.envelope:
                 scope["airlock_envelope"] = airlock_res.envelope
-            await self.app(scope, _receive, send)
+            await self.app(scope, _receive, _send_wrapped)
             return
 
         if airlock_mode in ("partial_enforce", "partial"):
@@ -762,7 +835,7 @@ class AirlockASGIMiddleware:
                 return
             if airlock_res.envelope:
                 scope["airlock_envelope"] = airlock_res.envelope
-            await self.app(scope, _receive, send)
+            await self.app(scope, _receive, _send_wrapped)
             return
 
         if airlock_mode == "enforce":
@@ -772,10 +845,10 @@ class AirlockASGIMiddleware:
                 return
             scope["airlock_envelope"] = airlock_res.envelope
             record_airlock_result(airlock_res, mode=airlock_mode)
-            await self.app(scope, _receive, send)
+            await self.app(scope, _receive, _send_wrapped)
             return
 
-        await self.app(scope, _receive, send)
+        await self.app(scope, _receive, _send_wrapped)
 
     async def _send_error(
         self, send, error: dict[str, Any] | None, marker: bytes, status: int = 200
