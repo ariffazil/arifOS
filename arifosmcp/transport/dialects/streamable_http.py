@@ -137,8 +137,10 @@ def streamable_http_adapter(request: dict[str, Any]) -> AirlockResult:
                 # blocked pre-session under ARIF_AIRLOCK_MODE=partial_enforce,
                 # so claiming "all remote operations" was measurably false.
                 "A bound session is required for this call. "
-                f"Call {hint} first, then pass the returned session_id "
-                "as the mcp-session-id header on subsequent requests.",
+                f"Call {hint} first, then pass the returned session_id AND "
+                "session_token in the arguments of every subsequent tools/call. "
+                "The mcp-session-id header satisfies this transport gate but "
+                "does not bind identity on its own.",
                 transport="streamable_http",
                 request_id=request.get("id"),
                 trace_id=trace_id,
