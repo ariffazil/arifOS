@@ -83,13 +83,19 @@ jobs:
             if ! echo "$body" | grep -qi "^REPO="; then
               echo "⚠️ Commit $sha: missing REPO= trailer (warn-only — predates convention)"
             else
-              DECLARED=$(echo "$body" | grep -i "^REPO=" | sed 's/^REPO=//i' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-              DECLARED="${DECLARED##*/}"  # accept org/repo or bare repo
-              if [ "$DECLARED" != "${TARGET_REPO,,}" ]; then
-                echo "❌ Commit $sha: REPO mismatch (got '$DECLARED', expected '$TARGET_REPO')"
-                FAILED+=("commit $sha: REPO=$DECLARED does not match target $TARGET_REPO")
-              else
-                echo "✅ Commit $sha: REPO=$DECLARED ✓"
+              LINE_FAILED=0
+              while IFS= read -r repo_line; do
+                [ -z "$repo_line" ] && continue
+                DECLARED=$(echo "$repo_line" | sed 's/^REPO=//i' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+                DECLARED="${DECLARED##*/}"  # accept org/repo or bare repo
+                if [ "$DECLARED" != "${TARGET_REPO,,}" ]; then
+                  echo "❌ Commit $sha: REPO mismatch (got '$DECLARED', expected '$TARGET_REPO')"
+                  FAILED+=("commit $sha: REPO=$DECLARED does not match target $TARGET_REPO")
+                  LINE_FAILED=1
+                fi
+              done < <(echo "$body" | grep -i "^REPO=")
+              if [ "$LINE_FAILED" -eq 0 ]; then
+                echo "✅ Commit $sha: REPO=${TARGET_REPO,,} ✓"
               fi
             fi
           done < <(git rev-list --no-merges "$COMMIT_RANGE" 2>/dev/null || git rev-list --no-merges HEAD)
