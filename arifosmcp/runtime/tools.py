@@ -29426,6 +29426,7 @@ def _record_invocation(
     duration_ms: float | None = None,
     error: str | None = None,
     verdict: str | None = None,
+    refusal_cause: str | None = None,
 ) -> None:
     """Append one invocation receipt to the shared federation telemetry sink.
 
@@ -29457,6 +29458,7 @@ def _record_invocation(
             session_id=str(session_id) if session_id else None,
             verdict=verdict,
             error=error,
+            refusal_cause=refusal_cause,
         )
     except Exception:
         pass  # telemetry must never break the tool call it measures
@@ -29506,6 +29508,52 @@ def _invocation_ok_from_response(response: Any) -> tuple[bool, str | None]:
         return verdict not in _NON_PASS_VERDICTS, verdict[:64]
     except Exception:
         return True, None  # telemetry derivation must never break dispatch
+
+
+def _invocation_refusal_cause_from_response(response: Any) -> str | None:
+    """Extract a compact, non-content refusal cause label from a non-pass response.
+
+    Inspects top-level response, nested verdict dict, and nested result dict.
+    Never raises and never inspects call arguments.
+    """
+    try:
+        d = _dict_from_response(response)
+        if not isinstance(d, dict):
+            return None
+        verdict_obj = d.get("verdict")
+        result_obj = d.get("result")
+        containers = [
+            c
+            for c in (
+                d,
+                verdict_obj if isinstance(verdict_obj, dict) else None,
+                result_obj if isinstance(result_obj, dict) else None,
+            )
+            if isinstance(c, dict)
+        ]
+        for key in ("refusal_cause", "dominant_reason", "reason", "error"):
+            for c in containers:
+                val = c.get(key)
+                if isinstance(val, str) and val.strip():
+                    s = " ".join(val.split()).strip()
+                    return s if len(s) <= 120 else (s[:119] + "…")
+        for list_key in ("violated_laws", "floors_violated"):
+            for c in containers:
+                vals = c.get(list_key)
+                if isinstance(vals, (list, tuple)) and vals:
+                    joined = ",".join(str(v).strip() for v in vals if str(v).strip())
+                    if joined:
+                        return joined if len(joined) <= 120 else (joined[:119] + "…")
+        for c in containers:
+            reasons = c.get("reasons")
+            if isinstance(reasons, (list, tuple)) and reasons:
+                first = reasons[0]
+                if isinstance(first, str) and first.strip():
+                    s = " ".join(first.split()).strip()
+                    return s if len(s) <= 120 else (s[:119] + "…")
+        return None
+    except Exception:
+        return None
 
 
 def _attach_handoff_evidence_from_input(resp: dict[str, Any], kwargs: dict[str, Any]) -> None:
@@ -29977,6 +30025,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
             # ── KITARAN Tuas 2: shared invocation receipt (name only) ──────
             # 2026-10-21: ok is the response's OWN verdict, not "didn't raise".
             _ok, _verdict = _invocation_ok_from_response(response)
+            _refusal_cause = None if _ok else _invocation_refusal_cause_from_response(response)
             _record_invocation(
                 tool_name,
                 actor_id=kwargs.get("actor_id"),
@@ -29984,6 +30033,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
                 ok=_ok,
                 duration_ms=_latency_ms,
                 verdict=_verdict,
+                refusal_cause=_refusal_cause,
             )
             # ── Kabarkan telemetry (ATLAS333 hook) ────────────────────────
             try:
@@ -30405,6 +30455,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
             # ── KITARAN Tuas 2: shared invocation receipt (name only) ──────
             # 2026-10-21: ok is the response's OWN verdict, not "didn't raise".
             _ok, _verdict = _invocation_ok_from_response(response)
+            _refusal_cause = None if _ok else _invocation_refusal_cause_from_response(response)
             _record_invocation(
                 tool_name,
                 actor_id=kwargs.get("actor_id"),
@@ -30412,6 +30463,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
                 ok=_ok,
                 duration_ms=_latency_ms,
                 verdict=_verdict,
+                refusal_cause=_refusal_cause,
             )
             # ── Kabarkan telemetry (ATLAS333 hook) ────────────────────────
             try:
