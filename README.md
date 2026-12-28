@@ -182,6 +182,7 @@ The principles are written in the [Kernel Canon](GENESIS/000_KERNEL_CANON.md), a
 | `VOID` | The action is blocked. |
 
 `888_HOLD` is not a fifth verdict. It is the HOLD that specifically waits for a human decision.
+`PARTIAL_PROCEED` is not a verdict either. It is the reason string the kernel attaches to a `SABAR` verdict: partial or restricted work may proceed, and the constitutional verdict is unchanged. The full verdict lattice lives in `contracts/verdict_lattice.json`.
 
 Only a `SEAL` verdict from `arif_judge` permits governed execution. A successful API response is not proof that an action was authorized, and an authorization is not proof that the action completed.
 

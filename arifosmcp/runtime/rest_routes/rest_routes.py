@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any
 
 from arifosmcp.runtime.public_registry import (
+    _spec_for_name,
     build_mcp_discovery_json,
     build_server_json,
     contract_status_summary,
@@ -7396,9 +7397,18 @@ def register_rest_routes(
         if err := _auth_error_response(request):
             return err
 
+        from arifosmcp.runtime.public_surface import public_exposed_tool_names
+
+        # REST surface == MCP tools/list: canonical tools PLUS coordination
+        # channels (arif_report). One public surface, one count (P 2026-12-29).
+        exposed_names = list(public_exposed_tool_names())
         public_specs = {spec.name: spec for spec in public_tool_specs()}
+        for _extra in sorted(set(exposed_names) - set(public_specs)):
+            _spec = _spec_for_name(_extra)
+            if _spec is not None:
+                public_specs[_spec.name] = _spec
         tool_list = []
-        for tool_name in public_tool_names():
+        for tool_name in exposed_names:
             tool = (
                 _get_tool_obj(tool_registry.get(tool_name)) if tool_name in tool_registry else None
             )
@@ -7426,10 +7436,16 @@ def register_rest_routes(
             {
                 "tools": tool_list,
                 "count": len(tool_list),
+                "canonical_count": len(public_tool_names()),
+                "coordination_count": len(
+                    set(exposed_names) - set(public_tool_names())
+                ),
                 "service": "ARIFOS MCP",
                 "version": _kanon_version(),
                 "release_name": BUILD_INFO["version"],
-                "source_of_truth": "public_tool_names() == tools/list == /tools.json",
+                "source_of_truth": (
+                    "public_exposed_tool_names() == tools/list == /tools == /tools.json"
+                ),
             }
         )
 
@@ -11062,9 +11078,19 @@ setInterval(refreshSot, 30000);
         from arifosmcp.constitutional_map import CANONICAL_TOOLS
         from arifosmcp.tool_charter import TOOL_CHARTER
 
-        public_names = list(public_tool_names())
+        from arifosmcp.runtime.public_surface import public_exposed_tool_names
+
+        # Machine manifest == MCP tools/list: canonical PLUS coordination
+        # channels. canonical_count/coordination_count keep the split honest
+        # (8 constitutional + 1 coordination = 9 on the wire) (P 2026-12-29).
+        public_names = list(public_exposed_tool_names())
+        canonical_names = list(public_tool_names())
         public_set = set(public_names)
         spec_by_name = {spec.name: spec for spec in public_tool_specs()}
+        for _extra in sorted(public_set - set(spec_by_name)):
+            _spec = _spec_for_name(_extra)
+            if _spec is not None:
+                spec_by_name[_spec.name] = _spec
 
         def _tool_entry(name: str, spec: dict[str, Any]) -> dict[str, Any]:
             runtime_spec = spec_by_name.get(name)
@@ -11136,7 +11162,8 @@ setInterval(refreshSot, 30000);
                 "service": "ARIFOS MCP",
                 "tools": tools_out,
                 "count": len(tools_out),
-                "canonical_count": len(tools_out),
+                "canonical_count": len(canonical_names),
+                "coordination_count": len(public_names) - len(canonical_names),
                 "internal_tools": internal_out,
                 "internal_count": len(internal_out),
                 "schema_valid": schema_valid,
