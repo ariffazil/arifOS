@@ -5881,12 +5881,18 @@ def register_rest_routes(
                 "witness_oracle": "active",
                 "source": "arifOS_kernel",
             },
-            # T7 deliverable #5 — authority-ceiling declaration. arifOS is
-            # the constitutional judge (F13 SOVEREIGN), so its ceiling is
-            # SOVEREIGN — the apex band. The runtime enforcement is the
-            # _apply_boot_gate (T3a Item 3b, commit ddbcc4856): even
-            # SOVEREIGN gets demoted to OBSERVE_ONLY when boot_state != OK.
-            "authority_ceiling": "SOVEREIGN",
+            # T7 deliverable #5 — authority declaration. Pilihan A (F13
+            # 2026-12-29): authority_ceiling carries the FEDERATION-ROLE
+            # vocabulary — JUDGE_ONLY (arifOS judges, never executes) —
+            # aligned with organs.yaml, the README FEDERATION-STANDARD block
+            # and observatory_routes. The kernel band is a separate field:
+            # kernel_band: SOVEREIGN (apex band, deliberate since 41aee668a).
+            # Enforcement is unchanged: the _apply_boot_gate (T3a Item 3b,
+            # commit ddbcc4856) demotes even SOVEREIGN to OBSERVE_ONLY when
+            # boot_state != OK, and this same payload reports session
+            # authority OBSERVE_ONLY + execution_readiness held.
+            "authority_ceiling": "JUDGE_ONLY",
+            "kernel_band": "SOVEREIGN",
             # WS2: substrate + execution readiness (not SEAL)
             "service_health": thermo.get("service_health"),
             "execution_readiness": thermo.get("execution_readiness"),
