@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-28T18:49:18Z",
+  "generated_at": "2026-12-28T19:11:40Z",
   "self_measurement": {
     "status": "healthy",
-    "probe": "http://127.0.0.1:8088/health @2026-12-28T18:49:18Z",
+    "probe": "http://127.0.0.1:8088/health @2026-12-28T19:11:40Z",
     "floors_pass": 12,
     "floors_target": 13,
     "floors_failing": [],
@@ -10,19 +10,19 @@
       "F6"
     ],
     "floors_provenance": {
-      "F10": "floor_producer:PASS:f10_guard:report_corpus:191:3575730b5271:fresh:artifact=unknown@2026-12-28T18:45:12Z",
-      "F11": "floor_producer:PASS:receipt_ledger@2026-12-28T18:45:11Z",
-      "F12": "floor_producer:PASS:request_trust@2026-12-28T18:45:11Z",
-      "F13": "floor_producer:PASS:seal_chain_sovereign@2026-12-28T18:45:11Z",
-      "F1": "arifflow_probe:quotient=1.4576768046903628;floor=0.5;constellation=FEEL_UNANCHORED@2026-12-28T18:45:11Z",
-      "F2": "floor_producer:PASS:floor_provenance_coverage@2026-12-28T18:45:12Z",
-      "F3": "floor_producer:MEASURED:witness_coherence=0.8434@2026-12-28T18:45:11Z",
-      "F4": "windowed_ds_measured:windowed-outcome-shannon.v1:value=0.0:h_next=-0.0:h_prev=-0.0:store=public.arifosmcp_tool_calls@2026-12-28T18:45:11Z|normalized:0.80(measured-zero,calibrated-rule)",
-      "F5": "floor_producer:PASS:seal_chain_peace@2026-12-28T18:45:11Z",
-      "F6": "floor_producer:UNMEASURED:unmeasured_default:f6_partially_measured@2026-12-28T18:45:12Z",
-      "F7": "floor_producer:PASS:f7_omega0_band@2026-12-28T18:45:12Z",
-      "F8": "floor_producer:PASS:f8_logic_contradiction_register@2026-12-28T18:45:11Z",
-      "F9": "floor_producer:MEASURED:shadow_audit:authority_topology:rules=11:shadows=0@2026-12-28T18:45:12Z"
+      "F10": "floor_producer:PASS:f10_guard:report_corpus:191:3575730b5271:fresh:artifact=unknown@2026-12-28T19:11:11Z",
+      "F11": "floor_producer:PASS:receipt_ledger@2026-12-28T19:11:10Z",
+      "F12": "floor_producer:PASS:request_trust@2026-12-28T19:11:10Z",
+      "F13": "floor_producer:PASS:seal_chain_sovereign@2026-12-28T19:11:10Z",
+      "F1": "arifflow_probe:quotient=1.7358361828899662;floor=0.5;constellation=FLOWING@2026-12-28T19:11:10Z",
+      "F2": "floor_producer:PASS:floor_provenance_coverage@2026-12-28T19:11:11Z",
+      "F3": "floor_producer:MEASURED:witness_coherence=0.8434@2026-12-28T19:11:10Z",
+      "F4": "windowed_ds_measured:windowed-outcome-shannon.v1:value=0.0:h_next=-0.0:h_prev=-0.0:store=public.arifosmcp_tool_calls@2026-12-28T19:11:10Z|normalized:0.80(measured-zero,calibrated-rule)",
+      "F5": "floor_producer:PASS:seal_chain_peace@2026-12-28T19:11:10Z",
+      "F6": "floor_producer:UNMEASURED:unmeasured_default:f6_partially_measured@2026-12-28T19:11:11Z",
+      "F7": "floor_producer:PASS:f7_omega0_band@2026-12-28T19:11:11Z",
+      "F8": "floor_producer:PASS:f8_logic_contradiction_register@2026-12-28T19:11:10Z",
+      "F9": "floor_producer:MEASURED:shadow_audit:authority_topology:rules=11:shadows=0@2026-12-28T19:11:11Z"
     },
     "vault999": "stale",
     "release_id": "arifos-c493045",

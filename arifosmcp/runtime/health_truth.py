@@ -162,6 +162,9 @@ def publish_system_floor_truth(
         "floors_total": truth.floors_total,
         "floors_failing": list(truth.floors_failing),
         "floors_unmeasured": list(truth.floors_unmeasured),
+        "floor_measurement_status": dict(
+            getattr(truth, "measurement_status", {}) or {}
+        ),
         "measured_at": measured_at
         or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "_monotonic": time.monotonic(),
@@ -176,6 +179,15 @@ def publish_system_floor_truth(
     if fq:
         # Stored through the coercer, never re-built here: one writer.
         record["fq"] = normalize_fq(fq, scope=FQ_SCOPE_FEDERATION)
+    # W1-B (F13 2026-12-16): publish per-domain scoped holds so verbs echo which
+    # domain an UNMEASURED floor holds, instead of a blanket red. Additive.
+    try:
+        from arifosmcp.runtime.admission_domain_scope import _domains_held_by_unmeasured
+        record["scoped_holds"] = {
+            k: list(v) for k, v in _domains_held_by_unmeasured(truth).items()
+        }
+    except Exception:
+        record["scoped_holds"] = {}
     with _SYSTEM_TRUTH_LOCK:
         _SYSTEM_TRUTH.clear()
         _SYSTEM_TRUTH.update(record)

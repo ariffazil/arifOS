@@ -1,0 +1,60 @@
+name: "14 - Verified-state freshness"
+
+# AGENTIC-README-DOCTRINE v1: the generated verified-state block, the badge
+# payloads and current-state.json are a live-restamp witness object - a stale
+# stamp must fail loudly, not silently understate the repo's own state.
+# Re-stamp with: python scripts/generate_current_state.py (a fresh stamp rides
+# the next commit, same convention as 13-sot-manifest-check live_commit).
+# Budget: warn above 7 days, FAIL above 14 days.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restamp age within budget
+        run: |
+          TS=$(python3 -c "import json; print(json.load(open('.well-known/current-state.json'))['generated_at'])")
+          NOW=$(date -u +%s)
+          TS_S=$(python3 -c "import datetime; print(int(datetime.datetime.fromisoformat('${TS}'.replace('Z', '+00:00')).timestamp()))")
+          AGE=$((NOW - TS_S))
+          DAYS=$((AGE / 86400))
+          echo "restamped_at=${TS}  age_days=${DAYS}"
+          if [ "${AGE}" -gt 604800 ]; then
+            echo "::warning::Verified-state restamp is ${DAYS} days old (warn at 7, fail at 14)."
+          fi
+          if [ "${AGE}" -gt 1209600 ]; then
+            echo "::error::Generated verified-state is ${DAYS} days old (budget 14 days). Re-run: python scripts/generate_current_state.py and let the stamp ride the next commit."
+            exit 1
+          fi
+
+      - name: Kernel badge agrees with current-state
+        run: |
+          python3 - <<'PY'
+          import json
+          state = json.load(open(".well-known/current-state.json"))["self_measurement"]
+          badge = json.load(open(".well-known/badges/kernel.json"))
+          status = state["status"]
+          msg = badge["message"]
+          color = badge["color"]
+          if status == "UNMEASURED":
+              assert msg == "probe down" and color == "critical", "UNMEASURED state must render probe-down/critical"
+          else:
+              expect = "brightgreen" if status == "healthy" else "orange"
+              assert msg == status, "kernel badge message %r disagrees with status %r" % (msg, status)
+              assert color == expect, "kernel badge color %r disagrees with status %r (expected %r)" % (color, status, expect)
+          print("kernel badge consistent:", msg, "/", color)
+          PY

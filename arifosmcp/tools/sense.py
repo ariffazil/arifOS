@@ -1230,7 +1230,7 @@ def arif_observe(
                         "query": query,
                         "results": results,
                         "source": s_res.engine,
-                        "verdict": "SEAL" if results else "SABAR",
+                        "verdict": "OBSERVED" if results else "SABAR",
                         "omega_0": round(omega_0, 3),
                         "partition": "ONLINE",
                         "latency_ms": round(s_res.latency_ms, 1),

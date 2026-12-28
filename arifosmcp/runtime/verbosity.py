@@ -166,6 +166,51 @@ _MINIMAL_STRIP_TOP_LEVEL = {
 }
 
 
+def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str, Any]:
+    """Ensure arif_init never contradicts itself across actor_id, authority, verdict, or expiry.
+
+    Defect #5 (F13 2026-12-28):
+      - One actor_id (reconcile legacy relay alias 'openclaw-anon' to canonical actor_id)
+      - One authority (never contradict OBSERVE_ONLY with EXECUTIVE)
+      - One verdict: NOT_EVALUATED when no action was evaluated at init
+      - One expires_at (drop duplicate session_expires_at)
+    """
+    out = dict(resp)
+    canon_actor = out.get("actor_id") or "anonymous"
+    if str(canon_actor).strip().lower() in ("openclaw-anon", "unknown", "null", ""):
+        canon_actor = "anonymous"
+    out["actor_id"] = canon_actor
+
+    meta = out.get("meta")
+    if isinstance(meta, dict):
+        meta_copy = dict(meta)
+        if "actor_id" in meta_copy:
+            meta_copy["actor_id"] = canon_actor
+        out["meta"] = meta_copy
+
+    # If no action was evaluated at init, verdict MUST be NOT_EVALUATED (not HOLD/DENY/PROCEED/DEGRADED).
+    verdicts_blk = out.get("verdicts")
+    action_state = (
+        str(verdicts_blk.get("action", {}).get("state") or "").upper()
+        if isinstance(verdicts_blk, dict) and isinstance(verdicts_blk.get("action"), dict)
+        else ""
+    )
+    if action_state == "NOT_EVALUATED" or (
+        not action_state and str(out.get("verdict") or "").upper() in ("OBSERVE_ONLY", "HOLD", "DENY", "PROCEED", "DEGRADED", "")
+    ):
+        out["verdict"] = "NOT_EVALUATED"
+        if "effective_verdict" in out:
+            out["effective_verdict"] = "NOT_EVALUATED"
+
+    # Never contradict OBSERVE_ONLY with claimed EXECUTIVE authority for anonymous callers.
+    _auth_now = str(out.get("authority") or out.get("authority_scope") or "").upper()
+    if canon_actor == "anonymous" and _auth_now == "OBSERVE_ONLY":
+        if str(out.get("authority_claim") or "").upper() == "EXECUTIVE":
+            out["authority_claim"] = "OBSERVE_ONLY"
+
+    return out
+
+
 def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
     """Apply minimal/standard/full trim to a tool response dict.
 
@@ -184,6 +229,44 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
     """
     if not isinstance(response, dict):
         return response
+    if response.get("tool") == "arif_init":
+        if verbosity == "full":
+            return _reconcile_arif_init_identity_and_verdict(response)
+        # Default / minimal / standard for arif_init: emit single-truth compact contract
+        # (internal plumbing hidden unless verbosity='full').
+        _rec = _reconcile_arif_init_identity_and_verdict(response)
+        _res_in = _rec.get("result") if isinstance(_rec.get("result"), dict) else {}
+        _auth = (
+            _rec.get("authority")
+            or _rec.get("authority_scope")
+            or _res_in.get("authority")
+            or "OBSERVE_ONLY"
+        )
+        if isinstance(_auth, dict):
+            _auth = _auth.get("level") or _auth.get("scope") or "OBSERVE_ONLY"
+        _exp = _rec.get("expires_at") or _rec.get("session_expires_at") or _res_in.get("expires_at")
+        _init_out: dict[str, Any] = {
+            "status": "OK" if _rec.get("verdict") == "NOT_EVALUATED" and str(_rec.get("status") or "").upper() not in ("ERROR", "VOID") else _rec.get("status", "OK"),
+            "tool": "arif_init",
+            "verdict": _rec.get("verdict", "NOT_EVALUATED"),
+            "actor_id": _rec.get("actor_id", "anonymous"),
+            "actor_verified": bool(_rec.get("actor_verified", False)),
+            "authority": str(_auth),
+            "session_id": _rec.get("session_id") or _res_in.get("session_id"),
+            "expires_at": _exp,
+            "session_token": _rec.get("session_token") or _res_in.get("session_token"),
+            "mutation_allowed": False if str(_auth) == "OBSERVE_ONLY" else bool(_rec.get("mutation_allowed", False)),
+            "seal_allowed": False if str(_auth) == "OBSERVE_ONLY" else bool(_rec.get("seal_allowed", False)),
+            "call_hash": _rec.get("call_hash"),
+            "trace_id": _rec.get("trace_id"),
+            "signature": _rec.get("signature"),
+            "delta_S": _rec.get("delta_S"),
+            "next_safe_action": _rec.get("next_safe_action") or _res_in.get("next_safe_action"),
+            "full_attestation_resource": "arifos://init/agent_init",
+        }
+        if isinstance(_rec.get("meta"), dict):
+            _init_out["meta"] = _rec["meta"]
+        return _init_out
     if verbosity is None or verbosity == "standard":
         return response  # default behavior unchanged
     if verbosity == "full":

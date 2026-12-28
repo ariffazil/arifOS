@@ -54,6 +54,8 @@ _ALLOWED_KEYS = {
     # invocation_log.py — the response's OWN outcome label (SEAL/HOLD/SABAR),
     # never content. Required so ok is verdict-derived, not raise-derived.
     "verdict",
+    "can_claim_success",
+    "refusal_cause",
 }
 
 
@@ -203,7 +205,15 @@ async def test_hold_response_is_receipted_as_failure(
         assert rec["ok"] is False, (
             f"{rec['tool']}: non-pass verdict {rec.get('verdict')} persisted as ok=True"
         )
+        assert rec["can_claim_success"] is False, (
+            f"{rec['tool']}: non-pass verdict must set can_claim_success=False"
+        )
+        assert rec.get("refusal_cause"), (
+            f"{rec['tool']}: non-pass verdict must emit refusal_cause"
+        )
         assert rec["verdict"] in {"HOLD", "SABAR", "VOID", "PARTIAL", "PROVISIONAL", "HOLD_888"}
+    hold_rec = next(rec for rec in recs if rec["tool"] == "kitaran_hold_tool")
+    assert hold_rec["refusal_cause"] == "governed hold"
     tools_seen = {rec["tool"] for rec in recs}
     assert tools_seen == {name for name, _ in non_pass_cases}
 
@@ -219,6 +229,8 @@ async def test_hold_response_is_receipted_as_failure(
     seal_rec = recs[-1]
     assert seal_rec["tool"] == "kitaran_seal_tool"
     assert seal_rec["ok"] is True, "SEAL verdict must persist as ok=True"
+    assert seal_rec["can_claim_success"] is True, "SEAL verdict must set can_claim_success=True"
+    assert "refusal_cause" not in seal_rec
     assert seal_rec["verdict"] == "SEAL"
 
     # Readback: the failures are now visible to exercise_count — no proxy.
@@ -263,3 +275,28 @@ def test_readback_counts_receipts_from_the_wiring(sink: Path) -> None:
     assert counts["failed"] == 1
     assert counts["unparsable"] == 0
     assert counts["organs_seen"] == ["arifOS"]
+
+
+async def test_observed_verdict_is_receipted_as_success_without_refusal_cause(
+    sink: Path,
+) -> None:
+    """Search/observation returns OBSERVED (not SEAL) and logs ok=True cleanly."""
+    from arifosmcp.runtime.tools import _invocation_ok_from_response, _wrap_handler
+
+    payload = {"status": "OK", "result": {"verdict": "OBSERVED"}}
+    assert _invocation_ok_from_response(payload) == (True, "OK")
+    assert _invocation_ok_from_response({"result": {"verdict": "OBSERVED"}}) == (True, "OBSERVED")
+
+    async def observe_tool(actor_id: str | None = None, session_id: str | None = None):
+        return {"result": {"verdict": "OBSERVED"}}
+
+    wrapped = _wrap_handler(observe_tool, "kitaran_observe_tool")
+    await wrapped(actor_id="KITARAN-TEST-ACTOR")
+
+    recs = _receipts(sink)
+    assert len(recs) == 1
+    rec = recs[0]
+    assert rec["ok"] is True
+    assert rec["can_claim_success"] is True
+    assert rec["verdict"] == "OBSERVED"
+    assert "refusal_cause" not in rec

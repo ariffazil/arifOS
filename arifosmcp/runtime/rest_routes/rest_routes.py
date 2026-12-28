@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import httpx
 import inspect
 import json
@@ -5225,22 +5226,47 @@ def register_rest_routes(
                 # evidence gap, and floors_failing carries measured fails only,
                 # so "we cannot demonstrate 11 floors" is never laundered into
                 # "11 floors were breached" — and never into "all clear" either.
-                _degraded = True
-                degraded_reasons.append(
-                    {
-                        "layer": _lh_name,
-                        "field": f"layer_health.{_lh_name}.status",
-                        "value": "partial",
-                        "severity": "warning",
-                        "explanation": (
-                            f"{len(_lh.get('floors_unmeasured') or [])} floor(s) have no "
-                            "instrument: UNMEASURED — not passed, not violated. "
-                            f"Measured floors: {_lh.get('floors_measured')}. "
-                            f"Measured failures: {_lh.get('floors_failing') or 'none'}. "
-                            "Fail-closed holds until the instruments exist."
-                        ),
-                    }
-                )
+                # W1 option B (F13 sah 2026-12-16, supersedes the 2026-10-05
+                # blanket-red coupling): an UNMEASURED floor scopes its OWN domain.
+                # INV-1 a measured FAIL still degrades federation (the `if` branch
+                # above is untouched). INV-2 floor_truth unchanged. INV-3 a
+                # federation-wide unmeasured floor holds everything.
+                if _lh_name == "constitutional" and not (_lh.get("floors_failing") or []):
+                    from arifosmcp.runtime.admission_domain_scope import federation_admission
+                    _adm = federation_admission(_floor_verdict)
+                    _layer_health["constitutional"]["admission"] = _adm["admission"]
+                    _layer_health["constitutional"]["scoped_holds"] = _adm["scoped_holds"]
+                    degraded_reasons.append(
+                        {
+                            "layer": _lh_name,
+                            "field": f"layer_health.{_lh_name}.admission",
+                            "value": _adm["admission"],
+                            "severity": "info",
+                            "explanation": (
+                                f"{len(_lh.get('floors_unmeasured') or [])} floor(s) UNMEASURED — "
+                                "scoped to their own domain(s) "
+                                f"{_adm['scoped_holds']}; federation not held. "
+                                "Measured failures: none. (W1-B, F13 2026-12-16)"
+                            ),
+                        }
+                    )
+                else:
+                    _degraded = True
+                    degraded_reasons.append(
+                        {
+                            "layer": _lh_name,
+                            "field": f"layer_health.{_lh_name}.status",
+                            "value": "partial",
+                            "severity": "warning",
+                            "explanation": (
+                                f"{len(_lh.get('floors_unmeasured') or [])} floor(s) have no "
+                                "instrument: UNMEASURED — not passed, not violated. "
+                                f"Measured floors: {_lh.get('floors_measured')}. "
+                                f"Measured failures: {_lh.get('floors_failing') or 'none'}. "
+                                "Fail-closed holds until the instruments exist."
+                            ),
+                        }
+                    )
 
         # ── H1.1: emit constitutional gauges from THIS handler's measured state ──
         # record_constitutional_metrics() previously had ZERO live callers, so
@@ -6522,15 +6548,20 @@ def register_rest_routes(
 
         try:
             # ── Declared organ manifest (F9 — no phantom organs) ─────────────
+            # Granite allowlist: hardcoded in hash-pinned code (never env-injected).
+            # fed.arif-fazil.com is intentionally excluded until FI-008 ships
+            # Bearer JWT verification inside fed_router.py.
             DECLARED_ORGANS: frozenset[str] = frozenset(
                 {
                     "geox.arif-fazil.com",
                     "wealth.arif-fazil.com",
                     "well.arif-fazil.com",
+                    "wellness.arif-fazil.com",
                     "forge.arif-fazil.com",
                     "a-forge.arif-fazil.com",
                     "mcp.arif-fazil.com",
                     "arifos.arif-fazil.com",
+                    "chron.arif-fazil.com",
                 }
             )
 
@@ -7814,17 +7845,21 @@ def register_rest_routes(
 
     @route("/.well-known/oauth-authorization-server", methods=["GET"])
     async def oauth_discovery(request: Request) -> Response:
-        """OAuth 2.1 Authorization Server Metadata (RFC 8414)."""
+        """OAuth 2.1 Authorization Server Metadata (RFC 8414 + MCP CIMD/DCR)."""
         base = _public_base_url(request)
         return JSONResponse(
             {
                 "issuer": base,
                 "authorization_endpoint": f"{base}/api/auth/authorize",
                 "token_endpoint": f"{base}/api/auth/token",
+                "registration_endpoint": f"{base}/api/auth/register",
+                "introspection_endpoint": f"{base}/api/auth/introspect",
                 "jwks_uri": f"{base}/.well-known/jwks.json",
                 "response_types_supported": ["code"],
-                "grant_types_supported": ["authorization_code", "refresh_token"],
+                "grant_types_supported": ["authorization_code"],
                 "code_challenge_methods_supported": ["S256"],
+                "token_endpoint_auth_methods_supported": ["none", "client_secret_post"],
+                "client_id_metadata_document_supported": True,
                 "scopes_supported": ["openid", "profile", "mcp:full", "mcp:read_only"],
             }
         )
@@ -7883,24 +7918,59 @@ def register_rest_routes(
             }
         )
 
+    @route("/api/auth/register", methods=["POST"])
+    async def oauth_register(request: Request) -> Response:
+        """RFC 7591 Dynamic Client Registration endpoint."""
+        from arifosmcp.runtime.oauth_as import OAuthError, get_default_oauth_as
+
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse(
+                {"error": "invalid_client_metadata", "error_description": "Invalid JSON body"},
+                status_code=400,
+            )
+        try:
+            created = get_default_oauth_as().register_client(body)
+        except OAuthError as exc:
+            return JSONResponse(exc.to_dict(), status_code=exc.status_code)
+        return JSONResponse(created, status_code=201)
+
     @route("/api/auth/authorize", methods=["GET"])
     async def oauth_authorize(request: Request) -> Response:
-        """Mock OAuth 2.1 Authorize endpoint with constitutional consent."""
-        client_id = request.query_params.get("client_id", "Unknown Client")
-        state = request.query_params.get("state", "").replace('"', "&quot;")
-        redirect_uri = request.query_params.get("redirect_uri", "").replace('"', "&quot;")
-        client_display = (
-            client_id
-            if client_id != "Unknown Client"
-            else '<span style="color:#e05252;">Unknown Client — insufficient evidence</span>'
-        )
-        warning_banner = (
-            '<div class="insufficient">'
-            "⚠️ Client identity unverified. Proceed only if you recognize this request."
-            "</div>"
-            if client_id == "Unknown Client"
-            else ""
-        )
+        """OAuth 2.1 Authorization endpoint with DCR/CIMD + PKCE S256 + XSS-safe consent."""
+        from arifosmcp.runtime.oauth_as import OAuthError, get_default_oauth_as
+
+        qp = request.query_params
+        raw_client_id = qp.get("client_id", "")
+        raw_redirect_uri = qp.get("redirect_uri", "")
+        raw_response_type = qp.get("response_type", "")
+        raw_code_challenge = qp.get("code_challenge", "")
+        raw_code_challenge_method = qp.get("code_challenge_method", "")
+        raw_scope = qp.get("scope", "mcp:read_only")
+        raw_state = qp.get("state", "")
+        raw_resource = qp.get("resource", "")
+
+        try:
+            client, ticket = get_default_oauth_as().begin_authorization(
+                client_id=raw_client_id,
+                redirect_uri=raw_redirect_uri,
+                response_type=raw_response_type,
+                code_challenge=raw_code_challenge,
+                code_challenge_method=raw_code_challenge_method,
+                scope=raw_scope,
+                state=raw_state,
+                resource=raw_resource,
+            )
+        except OAuthError as exc:
+            return JSONResponse(exc.to_dict(), status_code=exc.status_code)
+
+        esc_client_id = html.escape(client.client_id, quote=True)
+        esc_client_name = html.escape(client.client_name or client.client_id, quote=True)
+        esc_redirect_uri = html.escape(ticket.redirect_uri, quote=True)
+        esc_scope = html.escape(ticket.scope, quote=True)
+        esc_ticket = html.escape(ticket.ticket_id, quote=True)
+        esc_source = html.escape(client.source.upper(), quote=True)
 
         return HTMLResponse(
             f"""
@@ -7910,267 +7980,176 @@ def register_rest_routes(
                 <meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <title>arifOS Constitutional Authorization</title>
-                <style>
-                    :root {{
-                        --bg: #0a0a0f;
-                        --bg-card: #13151a;
-                        --border: #252830;
-                        --text: #e8e6e1;
-                        --text-secondary: #8b8d91;
-                        --accent: #00b4a0;
-                        --danger: #e05252;
-                        --warning: #f5a623;
-                        --font-sans: 'Inter', system-ui, sans-serif;
-                        --font-mono: 'JetBrains Mono', monospace;
-                    }}
-                    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-                    body {{
-                        background: var(--bg);
-                        color: var(--text);
-                        font-family: var(--font-sans);
-                        line-height: 1.6;
-                        min-height: 100vh;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        padding: 2rem 1rem;
-                    }}
-                    .container {{
-                        max-width: 520px;
-                        width: 100%;
-                    }}
-                    .header {{
-                        text-align: center;
-                        margin-bottom: 2rem;
-                    }}
-                    .seal-mark {{
-                        font-size: 3rem;
-                        margin-bottom: 0.5rem;
-                    }}
-                    .header h1 {{
-                        font-size: 1.5rem;
-                        font-weight: 700;
-                        margin-bottom: 0.25rem;
-                    }}
-                    .header p {{
-                        color: var(--text-secondary);
-                        font-size: 0.9rem;
-                    }}
-                    .card {{
-                        background: var(--bg-card);
-                        border: 1px solid var(--border);
-                        border-radius: 12px;
-                        padding: 1.5rem;
-                        margin-bottom: 1rem;
-                    }}
-                    .card h2 {{
-                        font-size: 0.85rem;
-                        text-transform: uppercase;
-                        letter-spacing: 0.1em;
-                        color: var(--text-secondary);
-                        margin-bottom: 0.75rem;
-                    }}
-                    .client-id {{
-                        font-family: var(--font-mono);
-                        font-size: 1.1rem;
-                        color: var(--accent);
-                        word-break: break-all;
-                    }}
-                    .scope-list {{
-                        list-style: none;
-                    }}
-                    .scope-list li {{
-                        padding: 0.5rem 0;
-                        border-bottom: 1px solid var(--border);
-                        font-size: 0.9rem;
-                        color: var(--text-secondary);
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                    }}
-                    .scope-list li:last-child {{
-                        border-bottom: none;
-                    }}
-                    .actions {{
-                        display: flex;
-                        gap: 0.75rem;
-                        margin-top: 1.5rem;
-                    }}
-                    .btn {{
-                        flex: 1;
-                        padding: 0.875rem 1rem;
-                        border-radius: 8px;
-                        font-weight: 600;
-                        font-size: 0.9rem;
-                        cursor: pointer;
-                        border: 1px solid transparent;
-                        transition: all 0.2s;
-                        font-family: inherit;
-                    }}
-                    .btn-seal {{
-                        background: rgba(0, 180, 160, 0.15);
-                        color: var(--accent);
-                        border-color: rgba(0, 180, 160, 0.4);
-                    }}
-                    .btn-seal:hover {{
-                        background: rgba(0, 180, 160, 0.25);
-                    }}
-                    .btn-void {{
-                        background: rgba(224, 82, 82, 0.15);
-                        color: var(--danger);
-                        border-color: rgba(224, 82, 82, 0.4);
-                    }}
-                    .btn-void:hover {{
-                        background: rgba(224, 82, 82, 0.25);
-                    }}
-                    .footer {{
-                        text-align: center;
-                        margin-top: 1.5rem;
-                        font-size: 0.8rem;
-                        color: var(--text-secondary);
-                    }}
-                    .footer .verdict {{
-                        font-family: var(--font-mono);
-                        color: var(--warning);
-                    }}
-                    .insufficient {{
-                        background: rgba(224, 82, 82, 0.08);
-                        border: 1px solid rgba(224, 82, 82, 0.25);
-                        color: var(--danger);
-                        padding: 1rem;
-                        border-radius: 8px;
-                        font-size: 0.85rem;
-                        margin-bottom: 1rem;
-                    }}
-                </style>
             </head>
             <body>
                 <div class="container">
                     <div class="header">
-                        <div class="seal-mark">⚖️</div>
                         <h1>Constitutional Authorization</h1>
                         <p>L13 SOVEREIGN — Human veto is absolute</p>
                     </div>
-
-                    {warning_banner}
-
                     <div class="card">
-                        <h2>Requesting Client</h2>
-                        <div class="client-id">{client_display}</div>
+                        <h2>Requesting Client ({esc_source})</h2>
+                        <div class="client-name">{esc_client_name}</div>
+                        <div class="client-id">{esc_client_id}</div>
+                        <div class="redirect-uri">Redirect: {esc_redirect_uri}</div>
                     </div>
-
                     <div class="card">
-                        <h2>Requested Access</h2>
-                        <ul class="scope-list">
-                            <li>🔧 MCP tool execution</li>
-                            <li>📊 Constitutional health telemetry</li>
-                            <li>🛡️ Subject to 13-floor enforcement</li>
-                        </ul>
+                        <h2>Requested Scope</h2>
+                        <div>{esc_scope}</div>
                     </div>
-
                     <form method="POST">
-                        <input type="hidden" name="code" value="{secrets.token_hex(16)}">
-                        <input type="hidden" name="state" value="{state}">
-                        <input type="hidden" name="redirect_uri" value="{redirect_uri}">
+                        <input type="hidden" name="ticket" value="{esc_ticket}">
                         <div class="actions">
                             <button type="submit" formaction="/api/auth/deny" class="btn btn-void">VOID — Deny</button>
-                            <button type="submit" formaction="/api/auth/token" class="btn btn-seal">SEAL — Grant</button>
+                            <button type="submit" formaction="/api/auth/authorize/approve" class="btn btn-seal">SEAL — Grant</button>
                         </div>
                     </form>
-
-                    <div class="footer">
-                        <p>This decision will be logged to <span class="verdict">VAULT999</span>.</p>
-                        <p style="margin-top:0.5rem">L01 AMANAH · L04 CLARITY · L11 AUTH · L13 SOVEREIGN</p>
-                    </div>
                 </div>
             </body>
             </html>
             """
         )
+
+    @route("/api/auth/authorize/approve", methods=["POST"])
+    async def oauth_authorize_approve(request: Request) -> Response:
+        """Issue a single-use PKCE-bound auth code and redirect to registered redirect_uri."""
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+        from arifosmcp.runtime.oauth_as import OAuthError, get_default_oauth_as
+
+        form = await request.form()
+        ticket_id = str(form.get("ticket", ""))
+        oas = get_default_oauth_as()
+        try:
+            ticket = oas.consume_consent_ticket(ticket_id)
+        except OAuthError as exc:
+            return JSONResponse(exc.to_dict(), status_code=exc.status_code)
+
+        code = oas.create_authorization_code(
+            client_id=ticket.client_id,
+            redirect_uri=ticket.redirect_uri,
+            code_challenge=ticket.code_challenge,
+            scope=ticket.scope,
+            resource=ticket.resource,
+        )
+        parts = urlsplit(ticket.redirect_uri)
+        q = dict(parse_qsl(parts.query, keep_blank_values=True))
+        q["code"] = code
+        if ticket.state:
+            q["state"] = ticket.state
+        dest = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(q), ""))
+        return RedirectResponse(dest, status_code=302)
 
     @route("/api/auth/deny", methods=["POST"])
     async def oauth_deny(request: Request) -> Response:
         """Constitutional denial endpoint — L13 SOVEREIGN veto."""
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+        from arifosmcp.runtime.oauth_as import OAuthError, get_default_oauth_as
+
+        ticket_id = ""
+        try:
+            form = await request.form()
+            ticket_id = str(form.get("ticket", ""))
+        except Exception:
+            ticket_id = ""
+        if ticket_id:
+            try:
+                ticket = get_default_oauth_as().consume_consent_ticket(ticket_id)
+                parts = urlsplit(ticket.redirect_uri)
+                q = dict(parse_qsl(parts.query, keep_blank_values=True))
+                q["error"] = "access_denied"
+                if ticket.state:
+                    q["state"] = ticket.state
+                dest = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(q), ""))
+                return RedirectResponse(dest, status_code=302)
+            except OAuthError:
+                pass
         return HTMLResponse(
-            """
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>Access Denied — VOID</title>
-                <style>
-                    :root {
-                        --bg: #0a0a0f;
-                        --text: #e8e6e1;
-                        --danger: #e05252;
-                        --font-sans: 'Inter', system-ui, sans-serif;
-                    }
-                    body {
-                        background: var(--bg);
-                        color: var(--text);
-                        font-family: var(--font-sans);
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        min-height: 100vh;
-                        margin: 0;
-                        padding: 2rem 1rem;
-                    }
-                    .container {
-                        text-align: center;
-                        max-width: 420px;
-                    }
-                    .verdict {
-                        font-size: 4rem;
-                        margin-bottom: 1rem;
-                    }
-                    h1 {
-                        font-size: 1.5rem;
-                        margin-bottom: 0.75rem;
-                    }
-                    p {
-                        color: #8b8d91;
-                        line-height: 1.6;
-                        margin-bottom: 0.5rem;
-                    }
-                    .badge {
-                        display: inline-block;
-                        padding: 0.35rem 0.75rem;
-                        border-radius: 999px;
-                        font-size: 0.75rem;
-                        font-weight: 600;
-                        margin-top: 1rem;
-                        background: rgba(224, 82, 82, 0.15);
-                        color: var(--danger);
-                        border: 1px solid rgba(224, 82, 82, 0.3);
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="container">
-                    <div class="verdict">🚫</div>
-                    <h1>VOID — Access Denied</h1>
-                    <p>L13 SOVEREIGN invoked. No token was issued.</p>
-                    <p>This denial has been recorded in VAULT999.</p>
-                    <div class="badge">HUMAN VETO ABSOLUTE</div>
-                </div>
-            </body>
-            </html>
-            """
+            "<!DOCTYPE html><html><body><h1>VOID — Access Denied</h1><p>No token was issued.</p></body></html>",
+            status_code=403,
         )
 
     @route("/api/auth/token", methods=["POST"])
     async def oauth_token(request: Request) -> Response:
-        """Mock OAuth 2.1 Token endpoint."""
+        """OAuth 2.1 Token endpoint — verifies code, client_id, redirect_uri, PKCE S256."""
+        from arifosmcp.runtime.oauth_as import OAuthError, get_default_oauth_as
+
+        content_type = (request.headers.get("content-type") or "").lower()
+        params: dict[str, str] = {}
+        try:
+            if "application/json" in content_type:
+                raw = await request.json()
+                if isinstance(raw, dict):
+                    params = {str(k): str(v) for k, v in raw.items() if v is not None}
+            else:
+                form = await request.form()
+                params = {str(k): str(v) for k, v in form.items()}
+        except Exception:
+            return JSONResponse(
+                {"error": "invalid_request", "error_description": "Malformed token request body"},
+                status_code=400,
+            )
+
+        base = _public_base_url(request)
+        try:
+            token_resp = get_default_oauth_as().exchange_code(
+                grant_type=params.get("grant_type", ""),
+                code=params.get("code", ""),
+                client_id=params.get("client_id", ""),
+                redirect_uri=params.get("redirect_uri", ""),
+                code_verifier=params.get("code_verifier", ""),
+                client_secret=params.get("client_secret"),
+                issuer=base,
+                default_audience=f"{base}/mcp",
+            )
+        except OAuthError as exc:
+            return JSONResponse(exc.to_dict(), status_code=exc.status_code)
+        except RuntimeError as exc:
+            return JSONResponse(
+                {"error": "server_error", "error_description": str(exc)},
+                status_code=503,
+            )
         return JSONResponse(
-            {
-                "access_token": f"mcp_{secrets.token_hex(32)}",
-                "token_type": "Bearer",
-                "expires_in": 3600,
-                "scope": "mcp:full",
-            }
+            token_resp,
+            headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
         )
+
+    @route("/api/auth/introspect", methods=["POST"])
+    async def oauth_introspect(request: Request) -> Response:
+        """RFC 7662 token introspection (loopback or shared secret protected)."""
+        import hmac as _hmac
+        from arifosmcp.runtime.oauth_as import OAuthError, verify_access_token
+
+        client_host = request.client.host if request.client else ""
+        is_loopback = client_host in {"127.0.0.1", "::1", "testclient"}
+        introspect_secret = os.getenv("ARIFOS_OAUTH_INTROSPECT_SECRET", "").strip()
+        auth_hdr = request.headers.get("authorization", "")
+        secret_ok = bool(
+            introspect_secret
+            and auth_hdr.startswith("Bearer ")
+            and _hmac.compare_digest(auth_hdr[7:].strip(), introspect_secret)
+        )
+        if not (is_loopback or secret_ok):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+
+        content_type = (request.headers.get("content-type") or "").lower()
+        token = ""
+        try:
+            if "application/json" in content_type:
+                raw = await request.json()
+                token = str(raw.get("token", "")) if isinstance(raw, dict) else ""
+            else:
+                form = await request.form()
+                token = str(form.get("token", ""))
+        except Exception:
+            return JSONResponse({"active": False}, status_code=200)
+
+        try:
+            claims = verify_access_token(token)
+        except OAuthError:
+            return JSONResponse({"active": False}, status_code=200)
+        except RuntimeError:
+            return JSONResponse({"active": False}, status_code=503)
+        return JSONResponse({"active": True, **claims}, status_code=200)
 
     @route("/.well-known/agent.json", methods=["GET"])
     async def agent_well_known(request: Request) -> Response:
@@ -9542,21 +9521,14 @@ def register_rest_routes(
             except OSError:
                 pass
 
-        # Discover live MCP tools via FastMCP _local_provider._components
-        mcp_tool_names: list[str] = []
-        fmcp = _FASTMCP_REF or mcp
-        try:
-            provider = getattr(fmcp, "_local_provider", None)
-            if provider is not None:
-                components = getattr(provider, "_components", {})
-                for k in components:
-                    if k.startswith("tool:"):
-                        name = k.removeprefix("tool:")
-                        name = name.split("@")[0]
-                        if name and name not in mcp_tool_names:
-                            mcp_tool_names.append(name)
-        except Exception:
-            logger.exception("suppressed exception", exc_info=True)
+        # Public contract SOT. The public wire is defined once by
+        # public_exposed_tool_names() — the same filtered set that tools/list,
+        # /tools and /tools.json serve. Enumerating the raw FastMCP component
+        # registry advertised internal/deprecated tools that an anonymous
+        # client cannot call (measured 2026-12-18: 17 advertised vs 9 live).
+        from arifosmcp.runtime.public_surface import public_exposed_tool_names
+
+        mcp_tool_names: list[str] = list(public_exposed_tool_names())
         lines = [
             "# arifOS MCP — Constitutional AI Gateway",
             f"Version: {BUILD_VERSION}",
@@ -9569,7 +9541,7 @@ def register_rest_routes(
             "",
             f"- **URL**: {base}/mcp",
             "- **Transport**: Streamable HTTP / SSE",
-            "- **Protocol**: MCP 2025-03-26",
+            f"- **Protocol**: MCP {MCP_PROTOCOL_VERSION}",
             f"- **Tools**: {len(mcp_tool_names)} live constitutional tools",
             "- **Capabilities**: constitutional_floors, metabolic_routing, vault999, vector_memory, prompts, resources",
             "",
@@ -9594,8 +9566,8 @@ def register_rest_routes(
                 "",
                 f"- MCP: {base}/mcp",
                 f"- Health: {base}/health",
-                f"- Tools JSON: {base}/tools",
-                f"- Server Card: {base}/.well-known/mcp/server-card.json",
+                f"- Tools JSON: {base}/tools.json",
+                f"- Server Card: {base}/.well-known/mcp/server.json",
                 "",
                 "## The 13 Constitutional Laws",
                 "",

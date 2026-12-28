@@ -226,7 +226,8 @@ try:
     _LPR.model_dump = _lpr_dump_with_resulttype
 except Exception:
     logger.exception("suppressed exception", exc_info=True)
-from starlette.middleware.base import BaseHTTPMiddleware  # noqa: E402
+from starlette.middleware.base import BaseHTTPMiddleware
+from arifosmcp.runtime.mcp_transport_bridge import PureASGIHTTPMiddleware  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 from starlette.requests import Request  # noqa: E402
 from starlette.responses import JSONResponse  # noqa: E402
@@ -335,7 +336,7 @@ _CHATGPT_COMPAT = os.getenv("ARIFOS_CHATGPT_COMPAT", "true").lower() in (
 )
 
 
-class ToolTimeoutMiddleware(BaseHTTPMiddleware):
+class ToolTimeoutMiddleware(PureASGIHTTPMiddleware):
     """Prevent Caddy 502 by returning structured HOLD before proxy timeout.
 
     Heavy tools (arif_judge, arif_think) can exceed the upstream proxy timeout
@@ -381,7 +382,7 @@ class ToolTimeoutMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-class GlobalPanicMiddleware(BaseHTTPMiddleware):
+class GlobalPanicMiddleware(PureASGIHTTPMiddleware):
     async def dispatch(self, request, call_next):
         try:
             try:
@@ -410,7 +411,7 @@ class GlobalPanicMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"status": "void", "action": "HALT"}, status_code=500)
 
 
-class RequestTrustMiddleware(BaseHTTPMiddleware):
+class RequestTrustMiddleware(PureASGIHTTPMiddleware):
     """STAB-2026-08-09: classify LOCAL_LOOPBACK vs PROXIED for auto-sign gate.
 
     Cloudflare → Caddy → 127.0.0.1:8088 looks local at the TCP layer. Proxy
@@ -442,7 +443,7 @@ class RequestTrustMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-class StatelessGetRejectMiddleware(BaseHTTPMiddleware):
+class StatelessGetRejectMiddleware(PureASGIHTTPMiddleware):
     """
     PHOENIX-73C: Reject GET requests to /mcp in stateless HTTP mode.
 
@@ -516,7 +517,7 @@ class StatelessGetRejectMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-class OriginValidationMiddleware(BaseHTTPMiddleware):
+class OriginValidationMiddleware(PureASGIHTTPMiddleware):
     """
     Validate Origin header on MCP endpoints to prevent DNS rebinding (SEP-2243).
 

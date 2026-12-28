@@ -80,7 +80,9 @@ def streamable_http_adapter(request: dict[str, Any]) -> AirlockResult:
     # pipeline, exactly as it does for the verbs that resolve args today.
     args_session_bound = bool(
         str(tool_args.get("session_id") or "").strip()
-        and str(tool_args.get("session_token") or "").startswith("act_v1.")
+        and str(tool_args.get("session_token") or "").startswith(
+            ("act_v2.", "act_v1.")
+        )
     )
 
     # Enforce lifecycle gate: no normal operations before valid initialize/initialized exchange
@@ -135,8 +137,10 @@ def streamable_http_adapter(request: dict[str, Any]) -> AirlockResult:
                 # blocked pre-session under ARIF_AIRLOCK_MODE=partial_enforce,
                 # so claiming "all remote operations" was measurably false.
                 "A bound session is required for this call. "
-                f"Call {hint} first, then pass the returned session_id "
-                "as the mcp-session-id header on subsequent requests.",
+                f"Call {hint} first, then pass the returned session_id AND "
+                "session_token in the arguments of every subsequent tools/call. "
+                "The mcp-session-id header satisfies this transport gate but "
+                "does not bind identity on its own.",
                 transport="streamable_http",
                 request_id=request.get("id"),
                 trace_id=trace_id,
