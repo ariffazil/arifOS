@@ -15,6 +15,7 @@ Pins all 6 requirements from the external audit:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -46,23 +47,52 @@ def _now_utc() -> datetime:
 
 def _valid_row(**overrides) -> dict:
     now = _now_utc()
+    h = "a" * 64
     row = {
         "schema_version": "human_witness.v2",
         "at": now.isoformat(timespec="seconds"),
+        "actor_id": "arif",
+        "actor_class": "HUMAN",
         "human_witness": True,
         "decision": "ACCEPT",
         "act_type": "acceptance",
         "test": False,
         "expires_at": (now + timedelta(days=7)).isoformat(timespec="seconds"),
+        "subject_id": f"f6_meter_report:{h[:8]}",
+        "subject_hash": h,
+        "outcome_witness_id": f"f6_meter_report:{h[:8]}",
+        "outcome_witness_hash": h,
+        "report_sha256": h,
         "actor_authentication": {
             "method": "authenticated_session",
             "evidence": "session:SEAL-1122334455667788",
             "authenticated": True,
+            "verification_status": "VERIFIED_SESSION",
+            "verified_claims": {
+                "session_id": "SEAL-1122334455667788",
+                "session_actor_id": "arif",
+                "actor_verified": True,
+            },
+        },
+        "executed_by": {
+            "executor_id": "os:arif",
+            "executor_class": "HUMAN_TTY",
+            "os_user": "arif",
+            "uid": 1000,
+            "interactive_tty": True,
+            "tty": "/dev/pts/1",
+            "ssh_session": True,
+            "agent_harness": None,
+            "pid": 1234,
         },
         "statement": "saya semak dan terima 6 meter",
     }
     row.update(overrides)
-    return row
+    clean = {k: v for k, v in row.items() if k != "source_record_hash"}
+    clean["source_record_hash"] = hashlib.sha256(
+        json.dumps(clean, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+    return clean
 
 
 def _write_ledger(path: Path, rows: list[dict]) -> Path:
@@ -93,6 +123,21 @@ def _fake_report_bundle(tag: str = "r1") -> dict:
 
 
 def _setup_session_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sid: str = "SEAL-aabbccddeeff0011", *, verified: bool = True, expired: bool = False) -> Path:
+    for key in (
+        "CLAUDECODE",
+        "CLAUDE_CODE",
+        "CODEX_CI",
+        "CODEX_SESSION",
+        "OPENCODE",
+        "OPENCODE_SESSION",
+        "HERMES_SESSION",
+        "AGY_SESSION_ID",
+        "ANTIGRAVITY_CLI",
+        "GEMINI_CLI",
+        "ARIFOS_AGENT_HARNESS",
+        "ARIFOS_ACTOR_ID",
+    ):
+        monkeypatch.delenv(key, raising=False)
     sdir = tmp_path / "sessions"
     sdir.mkdir(exist_ok=True)
     rec: dict = {
@@ -285,13 +330,14 @@ def test_tampered_frozen_snapshot_refused(tmp_path: Path, monkeypatch: pytest.Mo
     assert not ledger.exists()
 
 
-# ── Requirement 3: executor recorded separately from witness actor ──────────
+# ── Requirement 3: executor recorded separately & agent refused ────────────
 def test_executor_recorded_separately_under_agent_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _setup_session_env(tmp_path, monkeypatch, "SEAL-aabbccddeeff0011")
     monkeypatch.setenv("CLAUDECODE", "1")
     ledger = tmp_path / "hw.jsonl"
     monkeypatch.setenv("ARIFOS_HUMAN_WITNESS", str(ledger))
     bundle = _fake_report_bundle("exec")
+    h = bundle["report_sha256"]
     rc = mod.confirm(
         "arah atas nama arif",
         "arif",
@@ -301,12 +347,28 @@ def test_executor_recorded_separately_under_agent_env(tmp_path: Path, monkeypatc
         report_bundle=bundle,
         bind_report_as_outcome=True,
     )
-    assert rc == 0
-    row = json.loads(ledger.read_text().splitlines()[-1])
+    assert rc == 2
+    assert not ledger.exists()
+
+    row = mod.build_witness_row(
+        act_type="acceptance",
+        statement="arah atas nama arif",
+        actor="arif",
+        subject_id=f"f6_meter_report:{h[:8]}",
+        subject_hash=h,
+        outcome_witness_id=f"f6_meter_report:{h[:8]}",
+        outcome_witness_hash=h,
+        auth_method="authenticated_session",
+        auth_evidence="session:SEAL-aabbccddeeff0011",
+        report=bundle["report"],
+        report_sha256=h,
+    )
     assert row["actor_id"] == "arif"
+    assert row["human_witness"] is False
     assert row["executed_by"]["executor_class"] == "AGENT"
     assert row["executed_by"]["agent_harness"] == "claude-code"
     assert row["provenance"]["delegated_execution"] is True
+    assert row["provenance"]["qualification"] == "NOT_QUALIFIED:AGENT_EXECUTOR_DISQUALIFIED"
 
 
 # ── Requirement 4 & 6: real auth_evidence verification ──────────────────────

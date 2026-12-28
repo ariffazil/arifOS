@@ -23,22 +23,36 @@ CONTRACT
 
   No pipeline, cron, or agent may invoke --confirm on a human's behalf:
   fabricating a witness row is exactly the ceremony-masquerading-as-gate
-  failure class F6 exists to prevent. When an agent harness environment is
-  detected, execution is warned and recorded separately in `executed_by`.
+  failure class F6 exists to prevent. When an agent harness environment or
+  agent executor is detected, --confirm refuses (rc 2, writes nothing) and
+  build_witness_row never sets human_witness=True.
 
-HARDENING (2026-12-29):
-  1. `_witness_status` in `arifosmcp/runtime/f6/meters.py` fails closed unless
-     human_witness=True, decision=ACCEPT, not test, authenticated (when field
-     present), and not expired.
+HARDENING (2026-12-29, FI-002 follow-up):
+  1. `_witness_status` in `arifosmcp/runtime/f6/meters.py` fails closed with NO
+     "if present" skips on mandatory fields: test=False, human_witness=True,
+     decision=ACCEPT, act_type=acceptance, actor_id, statement, verified
+     actor_authentication (method + verification_status + evidence + matching
+     verified_claims), equal 64-hex subject/outcome/report hashes, non-agent
+     executed_by, valid source_record_hash, non-future timestamp within 7d,
+     and unexpired expires_at (when set).
   2. Frozen report snapshot (`--freeze-to` / `--report-file`) and single-eval
      report binding guarantee `subject_hash == outcome_witness_hash ==
-     report_sha256`. `--expected-report-hash` fails closed on mismatch.
-  3. `executed_by` records the command executor (os user, uid, tty, ssh, agent
-     harness) separately from `actor_id` (who is witnessing).
-  4. `auth_evidence` is verified against real session records, Ed25519 ACT
-     tokens, or a live interactive TTY — free text is rejected.
+     report_sha256`. Mismatched hashes fail closed even without
+     --bind-report-as-outcome.
+  3. `executed_by` records the command executor separately from `actor_id`.
+     Agent execution refuses --confirm and never qualifies.
+  4. `auth_evidence` is verified against real session records (owner must match
+     --actor), Ed25519 ACT tokens (claims.actor must match --actor), or a live
+     interactive TTY — free text is rejected.
   5. `--interactive` / `scripts/f6_witness.py`: show table, type statement,
      press Enter. No flags, no quotes.
+
+KNOWN LIMITATIONS:
+  Field checks, source_record_hash, and env-based agent detection cannot stop a
+  root-privileged local adversary who edits human_witness.jsonl directly, strips
+  agent environment variables, or creates a synthetic PTY. Strong tamper-proof
+  human witnessing requires an out-of-server signing key held off the VPS (see
+  docs/security/F6_WITNESS_EXTERNAL_SIGNING_DESIGN.md — design only, not built).
 
 TEST SEAM:
   ARIFOS_HUMAN_WITNESS     overrides the ledger path (tests only).
@@ -93,6 +107,7 @@ AUTH_METHODS = (DEFAULT_AUTH_METHOD,) + AUTHENTICATED_METHODS
 
 _SESSION_ID_RE = re.compile(r"\b(SEAL-[0-9a-fA-F]{8,32}|sid_sess-[0-9a-zA-Z_-]{6,64})\b")
 _ACT_V2_RE = re.compile(r"\b(act_v2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 _AGENT_ENV_MARKERS: tuple[tuple[str, str], ...] = (
     ("CLAUDECODE", "claude-code"),
@@ -333,6 +348,7 @@ def verify_auth_evidence(
     auth_method: str,
     auth_evidence: str | None,
     *,
+    expected_actor: str | None = None,
     session_dirs: tuple[Path, ...] | None = None,
     runtime_sessions_path: Path | None = None,
     tty_info: dict[str, Any] | None = None,
@@ -340,12 +356,14 @@ def verify_auth_evidence(
 ) -> tuple[bool, str, dict[str, Any] | None]:
     """Verify actor authentication evidence against live stores, signatures, or TTY.
 
-    Free text alone NEVER authenticates.
+    Free text alone NEVER authenticates. When expected_actor is given, session
+    and signed-token owner claims must match expected_actor.
     Returns (authenticated, verification_status, verified_claims).
     """
     now_dt = now or datetime.now(UTC)
     if now_dt.tzinfo is None:
         now_dt = now_dt.replace(tzinfo=UTC)
+    exp_actor = (expected_actor or "").strip().lower()
 
     evidence = (auth_evidence or "").strip()
     if auth_method == DEFAULT_AUTH_METHOD:
@@ -379,6 +397,11 @@ def verify_auth_evidence(
                     return False, "SESSION_NOT_FOUND_OR_UNVERIFIED", None
                 if _is_record_expired(rec, now_dt) or _jwt_act_v2_expired(rec.get("session_token"), now_dt):
                     return False, "SESSION_EXPIRED", None
+                sess_actor = str(rec.get("actor_id") or "").strip().lower()
+                if not sess_actor:
+                    return False, "SESSION_ACTOR_MISSING", None
+                if exp_actor and sess_actor != exp_actor:
+                    return False, f"SESSION_ACTOR_MISMATCH:{sess_actor}!={exp_actor}", None
                 return (
                     True,
                     "VERIFIED_SESSION",
@@ -404,6 +427,11 @@ def verify_auth_evidence(
                         return False, "SESSION_NOT_FOUND_OR_UNVERIFIED", None
                     if _is_record_expired(rec, now_dt):
                         return False, "SESSION_EXPIRED", None
+                    sess_actor = str(rec.get("actor_id") or "").strip().lower()
+                    if not sess_actor:
+                        return False, "SESSION_ACTOR_MISSING", None
+                    if exp_actor and sess_actor != exp_actor:
+                        return False, f"SESSION_ACTOR_MISMATCH:{sess_actor}!={exp_actor}", None
                     return (
                         True,
                         "VERIFIED_SESSION",
@@ -431,6 +459,11 @@ def verify_auth_evidence(
             return False, f"SIGNATURE_VERIFY_ERROR:{type(exc).__name__}", None
         if not isinstance(claims, dict) or claims.get("av") is not True:
             return False, (failure_code[0] if failure_code else "INVALID_SIGNATURE"), None
+        claim_actor = str(claims.get("actor") or "").strip().lower()
+        if not claim_actor:
+            return False, "TOKEN_ACTOR_MISSING", None
+        if exp_actor and claim_actor != exp_actor:
+            return False, f"TOKEN_ACTOR_MISMATCH:{claim_actor}!={exp_actor}", None
         return (
             True,
             "VERIFIED_ED25519_ACT",
@@ -479,10 +512,14 @@ def _qualification_blocker(
     subject_id: str | None,
     subject_hash: str | None,
     outcome_witness_hash: str | None,
+    executor_class: str = "NON_INTERACTIVE_CLI",
+    agent_harness: str | None = None,
 ) -> str | None:
     """Return the reason this row cannot qualify, or None when it qualifies."""
     if test:
         return "TEST_RECORD"
+    if str(executor_class or "").strip().upper() == "AGENT" or agent_harness is not None:
+        return "AGENT_EXECUTOR_DISQUALIFIED"
     if act_type not in POSITIVE_ACT_TYPES:
         return "NON_POSITIVE_ACT"
     if not authenticated:
@@ -558,17 +595,31 @@ def build_witness_row(
             f"SUBJECT_BINDING_REQUIRED for act_type={act_type!r} "
             "(need subject_id + subject_hash)"
         )
-    if act_type == "acceptance" and not outcome_witness_hash:
-        raise WitnessBindingError(
-            "OUTCOME_BINDING_REQUIRED for act_type='acceptance' "
-            "(need outcome_witness_hash — the act must bind to a witnessed outcome)"
-        )
+    if act_type == "acceptance":
+        if not outcome_witness_hash:
+            raise WitnessBindingError(
+                "OUTCOME_BINDING_REQUIRED for act_type='acceptance' "
+                "(need outcome_witness_hash — the act must bind to a witnessed outcome)"
+            )
+        sh_norm = str(subject_hash or "").strip().lower()
+        oh_norm = str(outcome_witness_hash or "").strip().lower()
+        if not _HEX64_RE.match(sh_norm) or not _HEX64_RE.match(oh_norm) or sh_norm != oh_norm:
+            raise WitnessBindingError(
+                "REPORT_HASH_MISMATCH: acceptance requires equal 64-hex subject_hash and outcome_witness_hash"
+            )
+        if report_sha256 is not None:
+            rh_norm = str(report_sha256).strip().lower()
+            if not _HEX64_RE.match(rh_norm) or sh_norm != rh_norm:
+                raise WitnessBindingError(
+                    f"REPORT_HASH_MISMATCH: subject_hash={sh_norm} report_sha256={rh_norm}"
+                )
 
     exec_info = dict(executor_info) if isinstance(executor_info, dict) else detect_executor()
     auth_now = _parse_iso_dt(now) if now else None
     auth_ok, auth_reason, auth_meta = verify_auth_evidence(
         auth_method,
         auth_evidence,
+        expected_actor=actor,
         session_dirs=session_dirs,
         runtime_sessions_path=runtime_sessions_path,
         tty_info=tty_info if tty_info is not None else exec_info,
@@ -581,6 +632,8 @@ def build_witness_row(
         subject_id=subject_id,
         subject_hash=subject_hash,
         outcome_witness_hash=outcome_witness_hash,
+        executor_class=str(exec_info.get("executor_class") or "NON_INTERACTIVE_CLI"),
+        agent_harness=exec_info.get("agent_harness"),
     )
     qualifies = blocker is None
     at = now or _now_iso()
@@ -716,17 +769,22 @@ def confirm(
         return 2
 
     exec_info = dict(executor_info) if isinstance(executor_info, dict) else detect_executor(cli_executed_by)
-    if exec_info.get("executor_class") == "AGENT":
+    if (
+        str(exec_info.get("executor_class") or "").strip().upper() == "AGENT"
+        or exec_info.get("agent_harness") is not None
+    ):
         print(
-            f"WARNING: agent/delegated execution detected ({exec_info.get('executor_id')}) "
-            f"while recording witness for actor={actor}; executor is recorded separately from witness actor.",
+            f"REFUSED: AGENT_EXECUTOR_DISQUALIFIED ({exec_info.get('executor_id')}) — "
+            "an agent cannot execute --confirm to witness for a human. Nothing was written.",
             file=sys.stderr,
         )
+        return 2
 
     # Verify auth BEFORE append guard / report work so fake auth never hits production ledger.
     auth_ok, auth_reason, _ = verify_auth_evidence(
         auth_method,
         auth_evidence,
+        expected_actor=actor,
         tty_info=exec_info,
     )
     if auth_method in AUTHENTICATED_METHODS and not auth_ok and target == WITNESS_PATH:
@@ -754,6 +812,8 @@ def confirm(
         subject_id=eff_subject_id,
         subject_hash=eff_subject_hash,
         outcome_witness_hash=eff_outcome_hash,
+        executor_class=str(exec_info.get("executor_class") or "NON_INTERACTIVE_CLI"),
+        agent_harness=exec_info.get("agent_harness"),
     )
     refusal = _append_guard(
         qualifies=blocker is None,
@@ -785,18 +845,34 @@ def confirm(
         )
         return 2
 
-    if bind_report_as_outcome and act_type == "acceptance":
-        if subject_hash and subject_hash.strip().lower() != report_sha.lower():
-            print(
-                f"REFUSED: REPORT_HASH_MISMATCH subject_hash={subject_hash.strip()} report_sha256={report_sha}. "
-                "Nothing was written.",
-                file=sys.stderr,
-            )
-            return 2
-        subject_hash = report_sha
-        subject_id = subject_id or f"f6_meter_report:{report_sha[:8]}"
-        outcome_witness_id = outcome_witness_id or f"f6_meter_report:{report_sha[:8]}"
-        outcome_witness_hash = report_sha
+    if act_type == "acceptance":
+        if bind_report_as_outcome:
+            if subject_hash and subject_hash.strip().lower() != report_sha.lower():
+                print(
+                    f"REFUSED: REPORT_HASH_MISMATCH subject_hash={subject_hash.strip()} report_sha256={report_sha}. "
+                    "Nothing was written.",
+                    file=sys.stderr,
+                )
+                return 2
+            subject_hash = report_sha
+            subject_id = subject_id or f"f6_meter_report:{report_sha[:8]}"
+            outcome_witness_id = outcome_witness_id or f"f6_meter_report:{report_sha[:8]}"
+            outcome_witness_hash = report_sha
+        else:
+            sh_norm = str(subject_hash or "").strip().lower()
+            oh_norm = str(outcome_witness_hash or "").strip().lower()
+            if (
+                not _HEX64_RE.match(sh_norm)
+                or not _HEX64_RE.match(oh_norm)
+                or not (sh_norm == oh_norm == report_sha.lower())
+            ):
+                print(
+                    f"REFUSED: REPORT_HASH_MISMATCH subject_hash={subject_hash!r} "
+                    f"outcome_witness_hash={outcome_witness_hash!r} report_sha256={report_sha}. "
+                    "Nothing was written.",
+                    file=sys.stderr,
+                )
+                return 2
 
     try:
         row = build_witness_row(

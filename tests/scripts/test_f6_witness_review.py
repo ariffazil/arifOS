@@ -19,6 +19,21 @@ CLI = ROOT / "scripts" / "f6_witness_review.py"
 
 def _run(env_extra: dict, *args: str) -> subprocess.CompletedProcess:
     env = dict(os.environ)
+    for key in (
+        "CLAUDECODE",
+        "CLAUDE_CODE",
+        "CODEX_CI",
+        "CODEX_SESSION",
+        "OPENCODE",
+        "OPENCODE_SESSION",
+        "HERMES_SESSION",
+        "AGY_SESSION_ID",
+        "ANTIGRAVITY_CLI",
+        "GEMINI_CLI",
+        "ARIFOS_AGENT_HARNESS",
+        "ARIFOS_ACTOR_ID",
+    ):
+        env.pop(key, None)
     env["PYTHONPATH"] = str(ROOT) + (
         os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
     )

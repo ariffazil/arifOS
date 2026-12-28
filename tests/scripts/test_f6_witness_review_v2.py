@@ -39,12 +39,27 @@ _spec.loader.exec_module(mod)
 TEST_SID = "SEAL-0000111122223333"
 AUTH = {"auth_method": "authenticated_session", "auth_evidence": f"session:{TEST_SID}"}
 SUBJECT = {"subject_id": "plan-2026-11-21", "subject_hash": "a" * 64}
-OUTCOME = {"outcome_witness_id": "report:deadbeef", "outcome_witness_hash": "b" * 64}
+OUTCOME = {"outcome_witness_id": "report:deadbeef", "outcome_witness_hash": "a" * 64}
 
 
 @pytest.fixture(autouse=True)
 def _hermetic_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Provide one verified tmp session and isolate tests from live stores."""
+    """Provide one verified tmp session, isolate live stores, and clear agent env."""
+    for key in (
+        "CLAUDECODE",
+        "CLAUDE_CODE",
+        "CODEX_CI",
+        "CODEX_SESSION",
+        "OPENCODE",
+        "OPENCODE_SESSION",
+        "HERMES_SESSION",
+        "AGY_SESSION_ID",
+        "ANTIGRAVITY_CLI",
+        "GEMINI_CLI",
+        "ARIFOS_AGENT_HARNESS",
+        "ARIFOS_ACTOR_ID",
+    ):
+        monkeypatch.delenv(key, raising=False)
     sdir = tmp_path / "sessions"
     sdir.mkdir(exist_ok=True)
     (sdir / "arif-session.json").write_text(
