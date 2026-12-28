@@ -6548,23 +6548,21 @@ def register_rest_routes(
 
         try:
             # ── Declared organ manifest (F9 — no phantom organs) ─────────────
-            _extra_organs = {
-                item.strip().lower()
-                for item in os.getenv("ARIFOS_DECLARED_ORGANS_EXTRA", "").split(",")
-                if item.strip()
-            }
+            # Granite allowlist: hardcoded in hash-pinned code (never env-injected).
+            # fed.arif-fazil.com is intentionally excluded until FI-008 ships
+            # Bearer JWT verification inside fed_router.py.
             DECLARED_ORGANS: frozenset[str] = frozenset(
                 {
                     "geox.arif-fazil.com",
                     "wealth.arif-fazil.com",
                     "well.arif-fazil.com",
+                    "wellness.arif-fazil.com",
                     "forge.arif-fazil.com",
                     "a-forge.arif-fazil.com",
                     "mcp.arif-fazil.com",
                     "arifos.arif-fazil.com",
                     "chron.arif-fazil.com",
                 }
-                | _extra_organs
             )
 
             # Extract forwarded host from Caddy forward_auth subrequest

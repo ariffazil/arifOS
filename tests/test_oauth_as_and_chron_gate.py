@@ -62,26 +62,31 @@ def _pkce_pair() -> tuple[str, str]:
     return verifier, compute_pkce_s256(verifier)
 
 
-# 1. P0: DECLARED_ORGANS allows chron.arif-fazil.com and blocks phantom hosts
-def test_gate_check_allows_chron_and_blocks_phantom(client):
+# 1. P0: Granite DECLARED_ORGANS allows chron+wellness+well, blocks fed+phantom
+def test_gate_check_allows_chron_wellness_and_blocks_fed_phantom(client):
     tc, _ = client
-    r_chron = tc.get("/gate/check", headers={"X-Forwarded-Host": "chron.arif-fazil.com"})
-    assert r_chron.status_code == 200
-    assert r_chron.headers.get("X-Gate-Verdict") == "PASS"
+    for allowed in (
+        "chron.arif-fazil.com",
+        "wellness.arif-fazil.com",
+        "well.arif-fazil.com",
+        "geox.arif-fazil.com",
+    ):
+        r = tc.get("/gate/check", headers={"X-Forwarded-Host": allowed})
+        assert r.status_code == 200, f"expected 200 for {allowed}, got {r.status_code}"
+        assert r.headers.get("X-Gate-Verdict") == "PASS"
 
-    r_geox = tc.get("/gate/check", headers={"X-Forwarded-Host": "geox.arif-fazil.com"})
-    assert r_geox.status_code == 200
-
-    r_phantom = tc.get("/gate/check", headers={"X-Forwarded-Host": "evil.arif-fazil.com"})
-    assert r_phantom.status_code == 403
+    for denied in ("fed.arif-fazil.com", "phantom.arif-fazil.com", "evil.arif-fazil.com"):
+        r = tc.get("/gate/check", headers={"X-Forwarded-Host": denied})
+        assert r.status_code == 403, f"expected 403 for {denied}, got {r.status_code}"
 
 
-def test_gate_check_extra_organs_env(monkeypatch):
-    monkeypatch.setenv("ARIFOS_DECLARED_ORGANS_EXTRA", "custom-organ.arif-fazil.com")
+def test_gate_check_ignores_env_extra_organs(monkeypatch):
+    monkeypatch.setenv("ARIFOS_DECLARED_ORGANS_EXTRA", "fed.arif-fazil.com,custom-organ.arif-fazil.com")
     fake = _FakeMCP()
     register_rest_routes(fake, {})
     tc = TestClient(Starlette(routes=fake.routes))
-    assert tc.get("/gate/check", headers={"X-Forwarded-Host": "custom-organ.arif-fazil.com"}).status_code == 200
+    assert tc.get("/gate/check", headers={"X-Forwarded-Host": "custom-organ.arif-fazil.com"}).status_code == 403
+    assert tc.get("/gate/check", headers={"X-Forwarded-Host": "fed.arif-fazil.com"}).status_code == 403
     assert tc.get("/gate/check", headers={"X-Forwarded-Host": "unknown.example.com"}).status_code == 403
 
 
