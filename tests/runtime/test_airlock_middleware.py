@@ -376,3 +376,320 @@ async def test_airlock_middleware_client_disconnect(monkeypatch):
     assert app.scope is None
     assert len(responses) == 0
 
+
+class RecordingASGIApp:
+    """ASGI stub that records received body + scope and returns a programmable JSON body."""
+
+    def __init__(self, response_payload: dict | None = None):
+        self.received_bodies: list[bytes] = []
+        self.received_scopes: list[dict] = []
+        self.response_payload = response_payload or {"jsonrpc": "2.0", "result": {"ok": True}, "id": 1}
+
+    async def __call__(self, scope, receive, send):
+        self.received_scopes.append(scope)
+        msg = await receive()
+        self.received_bodies.append(msg.get("body", b""))
+        body = json.dumps(self.response_payload).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": body, "more_body": False})
+
+
+def _make_receive(payload: bytes):
+    sent = False
+
+    async def _recv():
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": payload, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    return _recv
+
+
+def _make_send(bucket: list[dict]):
+    async def _send(message: dict) -> None:
+        bucket.append(message)
+
+    return _send
+
+
+def _header_map(headers: list[tuple[bytes, bytes]]) -> dict[str, str]:
+    return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in headers}
+
+
+@pytest.mark.anyio
+async def test_airlock_malformed_json_does_not_crash_500(monkeypatch):
+    """Malformed JSON POST must not raise unhandled JSONDecodeError inside Airlock."""
+    monkeypatch.setenv("ARIF_AIRLOCK_MODE", "shadow")
+    app = RecordingASGIApp()
+    middleware = AirlockASGIMiddleware(app)
+    scope = {
+        "type": "http",
+        "path": "/mcp",
+        "method": "POST",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    responses = []
+    await middleware(scope, _make_receive(b"{not-valid-json"), _make_send(responses))
+    assert len(responses) == 2
+    assert responses[0]["status"] == 200
+
+
+@pytest.mark.anyio
+async def test_airlock_non_ascii_session_header_does_not_crash_500(monkeypatch):
+    """Non-ASCII mcp-session-id header must not raise UnicodeEncodeError on response echo."""
+    monkeypatch.setenv("ARIF_AIRLOCK_MODE", "shadow")
+    app = RecordingASGIApp(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {"content": [{"type": "text", "text": json.dumps({"session_id": "SEAL-1234567890abcdef"})}]},
+        }
+    )
+    middleware = AirlockASGIMiddleware(app)
+    scope = {
+        "type": "http",
+        "path": "/mcp",
+        "method": "POST",
+        "headers": [
+            (b"content-type", b"application/json"),
+            (b"mcp-session-id", "café-fixation".encode("utf-8")),
+        ],
+    }
+    payload = json.dumps(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "arif_init", "arguments": {}}}
+    ).encode("utf-8")
+    responses = []
+    await middleware(scope, _make_receive(payload), _make_send(responses))
+    assert len(responses) == 2
+    assert responses[0]["status"] == 200
+
+
+@pytest.mark.anyio
+async def test_airlock_rejects_client_fixated_session_id(monkeypatch):
+    """Client-invented Mcp-Session-Id not minted by initialize must NEVER bind an arifOS session."""
+    monkeypatch.setenv("ARIF_AIRLOCK_MODE", "shadow")
+    app = RecordingASGIApp(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"content": [{"type": "text", "text": json.dumps({"session_id": "SEAL-abcdef0123456789"})}]},
+        }
+    )
+    middleware = AirlockASGIMiddleware(app)
+
+    # Attacker tries to fixate 'attacker-chosen-id' directly on arif_init without initialize
+    init_body = json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "arif_init", "arguments": {}}}
+    ).encode("utf-8")
+    res1 = []
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"mcp-session-id", b"attacker-chosen-id"),
+            ],
+        },
+        _make_receive(init_body),
+        _make_send(res1),
+    )
+    assert "attacker-chosen-id" not in middleware._tx_sessions
+    assert "mcp-session-id" not in _header_map(res1[0]["headers"])
+
+    # Subsequent call with attacker-chosen-id must NOT receive injected session_id
+    obs_body = json.dumps(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "arif_observe", "arguments": {}}}
+    ).encode("utf-8")
+    res2 = []
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"mcp-session-id", b"attacker-chosen-id"),
+            ],
+        },
+        _make_receive(obs_body),
+        _make_send(res2),
+    )
+    forwarded = json.loads(app.received_bodies[-1].decode("utf-8"))
+    assert "session_id" not in forwarded["params"]["arguments"]
+
+
+@pytest.mark.anyio
+async def test_airlock_fifo_eviction_prevents_global_wipe_dos(monkeypatch):
+    """Unauthenticated noise headers must not evict bound sessions, and cap uses bounded FIFO/LRU, not clear()."""
+    monkeypatch.setenv("ARIF_AIRLOCK_MODE", "shadow")
+    app = RecordingASGIApp(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"content": [{"type": "text", "text": json.dumps({"session_id": "SEAL-legit111122223333"})}]},
+        }
+    )
+    middleware = AirlockASGIMiddleware(app)
+
+    # 1. Legitimate client calls initialize -> server mints transport ID
+    r_init = []
+    await middleware(
+        {"type": "http", "path": "/mcp", "method": "POST", "headers": [(b"content-type", b"application/json")]},
+        _make_receive(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).encode()),
+        _make_send(r_init),
+    )
+    legit_tx = _header_map(r_init[0]["headers"])["mcp-session-id"]
+
+    # 2. Legitimate client calls arif_init with server-minted ID -> bound
+    r_bind = []
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [(b"content-type", b"application/json"), (b"mcp-session-id", legit_tx.encode("ascii"))],
+        },
+        _make_receive(
+            json.dumps(
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "arif_init", "arguments": {}}}
+            ).encode()
+        ),
+        _make_send(r_bind),
+    )
+    assert middleware._tx_sessions.get(legit_tx) == "SEAL-legit111122223333"
+
+    # 3. Flood 1005 noise requests with random client-invented headers -> legit session survives
+    for i in range(1005):
+        await middleware(
+            {
+                "type": "http",
+                "path": "/mcp",
+                "method": "POST",
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"mcp-session-id", f"flood-{i}".encode("ascii")),
+                ],
+            },
+            _make_receive(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/list", "params": {}}).encode()),
+            _noop_send,
+        )
+    assert middleware._tx_sessions.get(legit_tx) == "SEAL-legit111122223333"
+    assert len(middleware._tx_sessions) == 1
+
+    # 4. Minting 1005 new initialize sessions evicts oldest only (never clears table to 0/1)
+    for i in range(1005):
+        await middleware(
+            {"type": "http", "path": "/mcp", "method": "POST", "headers": [(b"content-type", b"application/json")]},
+            _make_receive(json.dumps({"jsonrpc": "2.0", "id": i, "method": "initialize", "params": {}}).encode()),
+            _noop_send,
+        )
+    assert len(middleware._tx_sessions) == 1000
+
+
+async def _noop_send(_msg):
+    return None
+
+
+@pytest.mark.anyio
+async def test_airlock_server_minted_initialize_binds_and_forwards_session(monkeypatch):
+    """Happy path: initialize mints ASCII ID, arif_init binds SEAL-*, tools/call injects session_id without clobbering explicit args."""
+    monkeypatch.setenv("ARIF_AIRLOCK_MODE", "shadow")
+    app = RecordingASGIApp(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {"content": [{"type": "text", "text": json.dumps({"session_id": "SEAL-bound999988887777"})}]},
+        }
+    )
+    middleware = AirlockASGIMiddleware(app)
+
+    # initialize even with a client-supplied header mints a fresh server ID (no fixation)
+    r_init = []
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [(b"content-type", b"application/json"), (b"mcp-session-id", b"client-guess")],
+        },
+        _make_receive(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).encode()),
+        _make_send(r_init),
+    )
+    minted = _header_map(r_init[0]["headers"])["mcp-session-id"]
+    assert minted != "client-guess"
+    assert len(minted) == 32 and minted.isascii()
+
+    # arif_init binds minted -> SEAL-bound999988887777
+    r_bind = []
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [(b"content-type", b"application/json"), (b"mcp-session-id", minted.encode("ascii"))],
+        },
+        _make_receive(
+            json.dumps(
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "arif_init", "arguments": {}}}
+            ).encode()
+        ),
+        _make_send(r_bind),
+    )
+    assert _header_map(r_bind[0]["headers"])["mcp-session-id"] == minted
+
+    # tools/call omitting session_id receives injected SEAL-bound999988887777 + updated content-length
+    raw_call = json.dumps(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "arif_observe", "arguments": {"query": "hi"}}}
+    ).encode()
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(raw_call)).encode("ascii")),
+                (b"mcp-session-id", minted.encode("ascii")),
+            ],
+        },
+        _make_receive(raw_call),
+        _noop_send,
+    )
+    fwd_body = app.received_bodies[-1]
+    fwd = json.loads(fwd_body.decode("utf-8"))
+    assert fwd["params"]["arguments"]["session_id"] == "SEAL-bound999988887777"
+    assert _header_map(app.received_scopes[-1]["headers"])["content-length"] == str(len(fwd_body))
+
+    # tools/call carrying explicit session_id is never rewritten
+    explicit_call = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {"name": "arif_observe", "arguments": {"session_id": "SEAL-explicit00001111"}},
+        }
+    ).encode()
+    await middleware(
+        {
+            "type": "http",
+            "path": "/mcp",
+            "method": "POST",
+            "headers": [(b"content-type", b"application/json"), (b"mcp-session-id", minted.encode("ascii"))],
+        },
+        _make_receive(explicit_call),
+        _noop_send,
+    )
+    fwd2 = json.loads(app.received_bodies[-1].decode("utf-8"))
+    assert fwd2["params"]["arguments"]["session_id"] == "SEAL-explicit00001111"
+
+

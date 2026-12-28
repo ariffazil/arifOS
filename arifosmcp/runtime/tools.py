@@ -9536,6 +9536,28 @@ def build_standard_mcp_result(
         "band": band,
         "_stab_fix": "2026-08-07-unmeasured-floor",
     }
+    # F13 epistemic honesty (2026-12-17): a floor PASS must carry the evidence
+    # it claims. The outer envelope derives floor_passed from the confidence
+    # band and defers real floor measurement to the kernel judge; the
+    # epistemic veto (runtime/verdict.py) therefore refuses a PASS node that
+    # carries no floor evidence. Carry the evidence the inner result ALREADY
+    # holds - never fabricate it, never infer it. When no evidence exists,
+    # nothing is added and the veto still fires: the gate is not weakened.
+    _floor_evidence_keys = (
+        "floors_invoked",
+        "law_results",
+        "failed_floors",
+        "violated_laws",
+    )
+    _raw_floor_evidence = raw_result if isinstance(raw_result, dict) else {}
+    _inner_floor_node = _raw_floor_evidence.get("constitutional_check")
+    for _floor_source in (_raw_floor_evidence, _inner_floor_node):
+        if not isinstance(_floor_source, dict):
+            continue
+        for _floor_key in _floor_evidence_keys:
+            _floor_value = _floor_source.get(_floor_key)
+            if _floor_value is not None and _floor_key not in constitutional_check:
+                constitutional_check[_floor_key] = _floor_value
 
     if isinstance(next_safe_action, str):
         next_safe = {"action": next_safe_action, "tool": None, "reason": "Derived from result"}
@@ -29404,6 +29426,7 @@ def _record_invocation(
     duration_ms: float | None = None,
     error: str | None = None,
     verdict: str | None = None,
+    refusal_cause: str | None = None,
 ) -> None:
     """Append one invocation receipt to the shared federation telemetry sink.
 
@@ -29435,6 +29458,7 @@ def _record_invocation(
             session_id=str(session_id) if session_id else None,
             verdict=verdict,
             error=error,
+            refusal_cause=refusal_cause,
         )
     except Exception:
         pass  # telemetry must never break the tool call it measures
@@ -29484,6 +29508,52 @@ def _invocation_ok_from_response(response: Any) -> tuple[bool, str | None]:
         return verdict not in _NON_PASS_VERDICTS, verdict[:64]
     except Exception:
         return True, None  # telemetry derivation must never break dispatch
+
+
+def _invocation_refusal_cause_from_response(response: Any) -> str | None:
+    """Extract a compact, non-content refusal cause label from a non-pass response.
+
+    Inspects top-level response, nested verdict dict, and nested result dict.
+    Never raises and never inspects call arguments.
+    """
+    try:
+        d = _dict_from_response(response)
+        if not isinstance(d, dict):
+            return None
+        verdict_obj = d.get("verdict")
+        result_obj = d.get("result")
+        containers = [
+            c
+            for c in (
+                d,
+                verdict_obj if isinstance(verdict_obj, dict) else None,
+                result_obj if isinstance(result_obj, dict) else None,
+            )
+            if isinstance(c, dict)
+        ]
+        for key in ("refusal_cause", "dominant_reason", "reason", "error"):
+            for c in containers:
+                val = c.get(key)
+                if isinstance(val, str) and val.strip():
+                    s = " ".join(val.split()).strip()
+                    return s if len(s) <= 120 else (s[:119] + "…")
+        for list_key in ("violated_laws", "floors_violated"):
+            for c in containers:
+                vals = c.get(list_key)
+                if isinstance(vals, (list, tuple)) and vals:
+                    joined = ",".join(str(v).strip() for v in vals if str(v).strip())
+                    if joined:
+                        return joined if len(joined) <= 120 else (joined[:119] + "…")
+        for c in containers:
+            reasons = c.get("reasons")
+            if isinstance(reasons, (list, tuple)) and reasons:
+                first = reasons[0]
+                if isinstance(first, str) and first.strip():
+                    s = " ".join(first.split()).strip()
+                    return s if len(s) <= 120 else (s[:119] + "…")
+        return None
+    except Exception:
+        return None
 
 
 def _attach_handoff_evidence_from_input(resp: dict[str, Any], kwargs: dict[str, Any]) -> None:
@@ -29955,6 +30025,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
             # ── KITARAN Tuas 2: shared invocation receipt (name only) ──────
             # 2026-10-21: ok is the response's OWN verdict, not "didn't raise".
             _ok, _verdict = _invocation_ok_from_response(response)
+            _refusal_cause = None if _ok else _invocation_refusal_cause_from_response(response)
             _record_invocation(
                 tool_name,
                 actor_id=kwargs.get("actor_id"),
@@ -29962,6 +30033,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
                 ok=_ok,
                 duration_ms=_latency_ms,
                 verdict=_verdict,
+                refusal_cause=_refusal_cause,
             )
             # ── Kabarkan telemetry (ATLAS333 hook) ────────────────────────
             try:
@@ -30383,6 +30455,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
             # ── KITARAN Tuas 2: shared invocation receipt (name only) ──────
             # 2026-10-21: ok is the response's OWN verdict, not "didn't raise".
             _ok, _verdict = _invocation_ok_from_response(response)
+            _refusal_cause = None if _ok else _invocation_refusal_cause_from_response(response)
             _record_invocation(
                 tool_name,
                 actor_id=kwargs.get("actor_id"),
@@ -30390,6 +30463,7 @@ def _wrap_handler(handler: Any, tool_name: str) -> Any:
                 ok=_ok,
                 duration_ms=_latency_ms,
                 verdict=_verdict,
+                refusal_cause=_refusal_cause,
             )
             # ── Kabarkan telemetry (ATLAS333 hook) ────────────────────────
             try:

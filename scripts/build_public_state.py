@@ -1719,15 +1719,35 @@ def normalize_organ_row(row: Any, canonical_id: str | None = None) -> dict[str, 
 
 def write_public_state(state: dict[str, Any]) -> list[Path]:
     encoded = json.dumps(state, indent=2, ensure_ascii=False) + "\n"
-    written: list[Path] = []
-    for path in (OUT_RUNTIME, OUT_WEBROOT, OUT_WEBROOT_WELLKNOWN):
-        try:
+    paths = (OUT_RUNTIME, OUT_WEBROOT, OUT_WEBROOT_WELLKNOWN)
+    staged: list[tuple[Path, Path]] = []
+    previous: dict[Path, bytes | None] = {}
+    replaced: list[Path] = []
+    try:
+        for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(encoded, encoding="utf-8")
-            written.append(path)
-        except Exception as exc:
-            print(f"warn: could not write {path}: {exc}", file=sys.stderr)
-    return written
+            tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+            tmp.write_text(encoded, encoding="utf-8")
+            staged.append((path, tmp))
+        for path, _ in staged:
+            previous[path] = path.read_bytes() if path.exists() else None
+        for path, tmp in staged:
+            os.replace(tmp, path)
+            replaced.append(path)
+    except Exception:
+        for path in replaced:
+            old = previous[path]
+            if old is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(old)
+        for _, tmp in staged:
+            tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        for _, tmp in staged:
+            tmp.unlink(missing_ok=True)
+    return list(paths)
 
 
 def collect_extras() -> dict[str, Any]:

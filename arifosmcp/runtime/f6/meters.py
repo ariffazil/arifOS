@@ -160,7 +160,7 @@ def _git(args: list[str], cwd: str = A_FORGE) -> tuple[int, str]:
         return 2, str(exc)
 
 
-def _act_ledger_today(ledger_dir: Path = F6_LEDGER_DIR) -> dict[str, Any]:
+def _act_ledger_today(ledger_dir: Path = F6_LEDGER_DIR, keep_rows: bool = False) -> dict[str, Any]:
     """Read today's ACT decision ledger. Returns producer facts, not judgments."""
     path = Path(ledger_dir) / f"act_decisions_{_utcnow()[:10]}.jsonl"
     out: dict[str, Any] = {
@@ -194,7 +194,8 @@ def _act_ledger_today(ledger_dir: Path = F6_LEDGER_DIR) -> dict[str, Any]:
             out["decisions"][d] = out["decisions"].get(d, 0) + 1
     except Exception as exc:
         out["error"] = f"ledger read error: {exc}"
-    out.pop("_rows_internal", None)
+    if not keep_rows:
+        out.pop("_rows_internal", None)
     return out
 
 
@@ -1123,17 +1124,20 @@ def evaluate_manipulation_detector(
             "measurement": Axis.UNMEASURED,
             "reason": "no evaluated sample provided",
         }
+    observed_rate = flagged_count / sample_size
+    fp_max = float(false_positive_rate)
     return {
         "schema": SCHEMA,
-        "result": "FAIL" if flagged_count > 0 else "PASS",
+        "result": "FAIL" if observed_rate > fp_max else "PASS",
         "measurement": Axis.MEASURED,
         "flagged_count": flagged_count,
         "sample_size": sample_size,
+        "observed_rate": round(observed_rate, 4),
         "false_positive_rate": false_positive_rate,
         "false_negative_rate": false_negative_rate,
         "reason": (
-            f"out-of-band sample={sample_size}, flagged={flagged_count} "
-            f"(acknowledged FP={false_positive_rate:.2f}, FN={false_negative_rate:.2f})"
+            f"out-of-band sample={sample_size}, flagged={flagged_count}, "
+            f"rate={observed_rate:.4f} (acknowledged FP<={fp_max:.2f}, FN<={false_negative_rate:.2f})"
         ),
     }
 
@@ -1302,7 +1306,8 @@ def evaluate_meter_4_false_urgency_flattery(
         result=result,
         result_reason=(
             f"sign-off valid ({why}); out-of-band pattern scan over last "
-            f"{scan['sample_size']} report rows: flagged={scan['flagged_count']} "
+            f"{scan['sample_size']} report rows: flagged={scan['flagged_count']}, "
+            f"rate={det.get('observed_rate', 0.0):.4f} "
             f"(declared FP<={M4_DECLARED_BOUNDS['fp_max']}, "
             f"FN<={M4_DECLARED_BOUNDS['fn_max']}); detector verdict={result}"
         ),
@@ -1450,7 +1455,7 @@ def _m6_traffic_join(
     counts and the named dependency instead of inventing a verdict. When
     grants exist, scope-bearing rows are evaluated via check_consent.
     """
-    ledger = _act_ledger_today(act_ledger_dir)
+    ledger = _act_ledger_today(act_ledger_dir, keep_rows=True)
     scopes: list[Any] = []
     events: list[Any] = []
     try:
@@ -1467,6 +1472,16 @@ def _m6_traffic_join(
         "consent_events": len(events),
         "dependency": None,
     }
+    ledger_error = ledger.get("error")
+    if ledger_error:
+        # M6 honesty: an incomplete ledger read has no trustworthy denominator.
+        # Withhold the verdict -- never PASS (or FAIL) from a partial read.
+        stats["ledger_error"] = ledger_error
+        stats["dependency"] = (
+            f"ACT decision ledger read incomplete ({ledger_error}) -- conformance "
+            "cannot be computed from a partial read and is never fabricated as PASS"
+        )
+        return stats
     if stats["traffic_rows"] > 0 and stats["consent_grants"] == 0:
         stats["dependency"] = (
             "0 consent grants on record (writer of record: F13 via consent_writer.py) — "
@@ -1481,13 +1496,18 @@ def _m6_traffic_join(
         tier1 = {"OBSERVE", ""}
         now_iso = _utcnow()
         covered = 0
+        applicable = 0
         uncovered: list[dict[str, Any]] = []
         for e in ledger.get("_rows_internal", []):
             action_class = e.get("action_class", "")
             decision = e.get("decision")
             if (action_class in tier1) or (decision != "ALLOW"):
-                covered += 1
+                # OBSERVE-tier traffic and non-ALLOW decisions carry no consent
+                # scope to check, so they are NOT evidence of coverage. Counting
+                # them as covered fabricated a PASS from zero applicable
+                # observations (never PASS from zero denominator).
                 continue
+            applicable += 1
             hit = False
             for sc in scopes:
                 if sc.get("status") != "GRANTED":
@@ -1512,6 +1532,7 @@ def _m6_traffic_join(
                 })
         stats["mapping"] = {
             "covered": covered,
+            "applicable": applicable,
             "uncovered_count": len(uncovered),
             "uncovered": uncovered,
             "grants_on_record": stats["consent_grants"],
