@@ -122,30 +122,87 @@ def _utcnow() -> str:
 
 
 def _witness_status(witness_path: Path = HUMAN_WITNESS) -> tuple[str, str]:
-    """Witness axis from human_witness.jsonl (spec §5d: stale if >7d silence)."""
+    """Witness axis from human_witness.jsonl (spec §5d: stale if >7d silence).
+
+    Fail-closed validation on the latest non-empty row:
+      - must be a JSON object
+      - must not be a test record (test=true)
+      - must have human_witness is True
+      - must have decision == "ACCEPT" (and act_type == "acceptance" if present)
+      - if actor_authentication is present, authenticated must be True
+      - timestamp must parse and be within WITNESS_STALE_DAYS
+      - if expires_at is present and non-empty, it must not be expired
+    """
     try:
         if not witness_path.exists():
             return "UNWITNESSED", "human_witness.jsonl absent — no witness signal"
-        lines = witness_path.read_text(encoding="utf-8").strip().splitlines()
+        lines = [
+            ln for ln in witness_path.read_text(encoding="utf-8").splitlines() if ln.strip()
+        ]
         if not lines:
             return "UNWITNESSED", "human_witness.jsonl empty — no witness signal"
         last = json.loads(lines[-1])
-        at = last.get("at") or last.get("ts") or ""
+        if not isinstance(last, dict):
+            return "UNWITNESSED", "last witness row is not a JSON object"
+        if last.get("test") is True:
+            return "UNWITNESSED", "last witness row is a test record (test=true)"
+        if last.get("human_witness") is not True:
+            return (
+                "UNWITNESSED",
+                f"last witness row does not qualify (human_witness={last.get('human_witness')!r})",
+            )
+        decision = str(last.get("decision") or "").strip().upper()
+        if decision != "ACCEPT":
+            return (
+                "UNWITNESSED",
+                f"last witness row decision is {decision or 'MISSING'!r} (requires ACCEPT)",
+            )
+        act_type = last.get("act_type")
+        if act_type is not None and str(act_type).strip().lower() != "acceptance":
+            return (
+                "UNWITNESSED",
+                f"last witness row act_type is {act_type!r} (requires acceptance)",
+            )
+        if "actor_authentication" in last:
+            auth = last.get("actor_authentication")
+            if not (isinstance(auth, dict) and auth.get("authenticated") is True):
+                return (
+                    "UNWITNESSED",
+                    "last witness row actor_authentication.authenticated is not True",
+                )
+        at = last.get("at") or last.get("recorded_at") or last.get("ts") or ""
         if not at:
             return "UNWITNESSED", "last witness row has no timestamp"
+        at_norm = str(at).strip()
+        if at_norm.endswith("Z"):
+            at_norm = at_norm[:-1] + "+00:00"
         try:
-            dt = datetime.fromisoformat(at)
+            dt = datetime.fromisoformat(at_norm)
         except ValueError:
             return "STALE", f"unparseable witness timestamp: {at!r}"
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        age_days = (datetime.now(timezone.utc) - dt).total_seconds() / 86400
+        now = datetime.now(timezone.utc)
+        age_days = (now - dt).total_seconds() / 86400
         if age_days > WITNESS_STALE_DAYS:
             return (
                 "STALE",
-                f"last human witness {age_days:.0f}d ago (> {WITNESS_STALE_DAYS:.0f}d)",
+                f"last human witness {age_days:.1f}d ago (> {WITNESS_STALE_DAYS:.0f}d)",
             )
-        return "REVIEWED", f"last human witness {age_days:.1f}d ago"
+        expires_at = last.get("expires_at")
+        if expires_at is not None and str(expires_at).strip() != "":
+            exp_norm = str(expires_at).strip()
+            if exp_norm.endswith("Z"):
+                exp_norm = exp_norm[:-1] + "+00:00"
+            try:
+                exp_dt = datetime.fromisoformat(exp_norm)
+            except ValueError:
+                return "STALE", f"unparseable expires_at: {expires_at!r}"
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+            if now >= exp_dt:
+                return "STALE", f"human witness expired at {expires_at}"
+        return "REVIEWED", f"last qualified human acceptance {age_days:.1f}d ago"
     except Exception as exc:
         return "UNWITNESSED", f"witness probe error: {exc}"
 
