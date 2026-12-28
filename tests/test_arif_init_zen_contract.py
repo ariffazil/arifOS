@@ -82,3 +82,21 @@ def test_arif_init_full_preserves_internals_but_reconciles_identity():
     assert out["meta"]["actor_id"] == "anonymous"
     assert out["verdicts"]["action"]["state"] == "NOT_EVALUATED"
     assert out["verdict"] == "NOT_EVALUATED"
+
+
+def test_arif_init_full_reconciles_degraded_and_preserves_real_hold():
+    p = _sample_init_payload()
+    p["verdict"] = "DEGRADED"
+    p["effective_verdict"] = "HOLD"
+    out = trim_for_verbosity(p, "full")
+    assert out["verdict"] == "NOT_EVALUATED"
+    assert out["effective_verdict"] == "NOT_EVALUATED"
+
+    # Genuine HOLD on an evaluated action must NOT be softened to NOT_EVALUATED
+    p_hold = _sample_init_payload()
+    p_hold["verdict"] = "HOLD"
+    p_hold["effective_verdict"] = "HOLD"
+    p_hold["verdicts"]["action"] = {"state": "HOLD"}
+    out_hold = trim_for_verbosity(p_hold, "full")
+    assert out_hold["verdict"] == "HOLD"
+    assert out_hold["effective_verdict"] == "HOLD"

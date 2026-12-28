@@ -188,7 +188,7 @@ def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str,
             meta_copy["actor_id"] = canon_actor
         out["meta"] = meta_copy
 
-    # If no action was evaluated at init, verdict MUST be NOT_EVALUATED (not HOLD/DENY/PROCEED).
+    # If no action was evaluated at init, verdict MUST be NOT_EVALUATED (not HOLD/DENY/PROCEED/DEGRADED).
     verdicts_blk = out.get("verdicts")
     action_state = (
         str(verdicts_blk.get("action", {}).get("state") or "").upper()
@@ -196,9 +196,17 @@ def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str,
         else ""
     )
     if action_state == "NOT_EVALUATED" or (
-        not action_state and str(out.get("verdict") or "").upper() in ("OBSERVE_ONLY", "HOLD", "DENY", "PROCEED", "")
+        not action_state and str(out.get("verdict") or "").upper() in ("OBSERVE_ONLY", "HOLD", "DENY", "PROCEED", "DEGRADED", "")
     ):
         out["verdict"] = "NOT_EVALUATED"
+        if "effective_verdict" in out:
+            out["effective_verdict"] = "NOT_EVALUATED"
+
+    # Never contradict OBSERVE_ONLY with claimed EXECUTIVE authority for anonymous callers.
+    _auth_now = str(out.get("authority") or out.get("authority_scope") or "").upper()
+    if canon_actor == "anonymous" and _auth_now == "OBSERVE_ONLY":
+        if str(out.get("authority_claim") or "").upper() == "EXECUTIVE":
+            out["authority_claim"] = "OBSERVE_ONLY"
 
     return out
 
