@@ -58,4 +58,15 @@ jobs:
             DEPLOYED_SHA=$(tr -d '[:space:]' < /opt/arifos/app/.git_commit 2>/dev/null || true)
             echo "[DEPLOY] Runtime .git_commit=${DEPLOYED_SHA}"
             test "${DEPLOYED_SHA}" = "$(git rev-parse --short=7 HEAD)"
+
+            # Release stamp must equal the deployed commit (before-FAIL /
+            # after-PASS, Hermes 1b 2026-12-29): the live kernel's
+            # software_release.release_id embeds the deployed short sha.
+            REL=$(echo "${HEALTH}" | python3 -c "import sys,json; print(json.load(sys.stdin).get('software_release',{}).get('release_id',''))")
+            HEAD7=$(git rev-parse --short=7 HEAD)
+            echo "[DEPLOY] software_release=${REL} HEAD=${HEAD7}"
+            case "${REL}" in
+              *"${HEAD7}") ;;
+              *) echo "::error::software_release ${REL} does not match deployed commit ${HEAD7} - stale stamp shipped"; exit 1 ;;
+            esac
             echo "[DEPLOY] SEAL COMPLETE — DITEMPA BUKAN DIBERI"

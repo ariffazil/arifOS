@@ -182,6 +182,7 @@ The principles are written in the [Kernel Canon](GENESIS/000_KERNEL_CANON.md), a
 | `VOID` | The action is blocked. |
 
 `888_HOLD` is not a fifth verdict. It is the HOLD that specifically waits for a human decision.
+`PARTIAL_PROCEED` is not a verdict either. It is the reason string the kernel attaches to a `SABAR` verdict: partial or restricted work may proceed, and the constitutional verdict is unchanged. The full verdict lattice lives in `contracts/verdict_lattice.json`.
 
 Only a `SEAL` verdict from `arif_judge` permits governed execution. A successful API response is not proof that an action was authorized, and an authorization is not proof that the action completed.
 
@@ -378,12 +379,11 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 > Known gaps: [What Is Not Yet Proven](#what-is-not-yet-proven)
 <!-- GENERATED:CURRENT-STATE:END -->
 
-> **Vocabulary note (added 2026-12-29, FI-017 live probe):** `/health` reports
-> `authority_ceiling: SOVEREIGN` in the kernel-band vocabulary - deliberate
-> since commit 41aee668a (2026-07-17); the same payload shows session authority
-> OBSERVE_ONLY, execution_readiness held, final_authority ARIF, F13 pass. The
-> FEDERATION-STANDARD block above reports `JUDGE_ONLY` in the federation-role
-> vocabulary (organs.yaml: arifOS judges, A-FORGE executes, the human veto is
-> final; aligned 2026-08-19, commit 560ddd929). Two vocabularies for one field,
-> not a permission change: observed runtime behavior matches JUDGE_ONLY. Which
-> vocabulary the field should carry is a sovereign decision, not a docs edit.
+> **Authority vocabulary (resolved 2026-12-29, F13 Pilihan A):** `/health`
+> carries two fields. `authority_ceiling: JUDGE_ONLY` - federation-role
+> vocabulary, matching organs.yaml and the FEDERATION-STANDARD block above
+> (arifOS judges, A-FORGE executes, the human veto is final). `kernel_band:
+> SOVEREIGN` - the kernel-band vocabulary (deliberate since commit 41aee668a).
+> Enforcement is unchanged and lives in the same payload: session authority
+> OBSERVE_ONLY, execution_readiness held, final_authority ARIF; the boot gate
+> demotes even SOVEREIGN to OBSERVE_ONLY when boot_state is not OK.

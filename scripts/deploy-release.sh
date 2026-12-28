@@ -517,6 +517,7 @@ RECEIPT_DIR="/opt/arifos/current/receipts"
 mkdir -p "$RECEIPT_DIR"
 python3 - "$RECEIPT_DIR/latest.json" "$GIT_COMMIT" "$(git -C "$REPO_DIR" branch --show-current 2>/dev/null || echo main)" "$BUILD_TS" <<'PYRC'
 import json, sys
+from datetime import datetime, timezone
 path, commit, branch, ts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 try:
     prev = json.load(open(path))
@@ -526,6 +527,7 @@ json.dump({
     "commit_sha": commit,
     "branch": branch or "main",
     "build_time": ts,
+    "achieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "deployed_via": "deploy-release.sh",
     "prev_commit_sha": prev.get("commit_sha"),
 }, open(path, "w"), indent=1)

@@ -1671,7 +1671,17 @@ def public_tool_output_schemas(mode: str | None = None) -> dict[str, Any]:
 
 
 def contract_status_summary(mode: str | None = None) -> dict[str, Any]:
-    specs = public_tool_specs(mode)
+    # The contract covers exactly the public wire: canonical tools PLUS
+    # coordination channels (public_exposed_tool_names — the same set MCP
+    # tools/list exposes and surface_hash covers). Counting only canonical
+    # specs left contract tool_count=8 against a 9-tool wire (P 2026-12-29).
+    from arifosmcp.runtime.public_surface import public_exposed_tool_names
+
+    specs = tuple(
+        spec
+        for spec in (_spec_for_name(name) for name in public_exposed_tool_names(mode))
+        if spec is not None
+    )
     input_published = sum(
         1 for spec in specs if spec.input_schema and "properties" in spec.input_schema
     )
