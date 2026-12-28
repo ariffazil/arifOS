@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-14T13:51:28+00:00
-live_commit: 08bd550e4 (Merge pull request #1144 from ariffazil/fi008/phoenix-warrant-carry)
-source_commit: 08bd550e4
-built_commit: 08bd550
-deployment_drift_status: aligned (source = built = deployed (drift: false))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-14T13:51:28+00:00)
+last_verified: 2026-12-28T18:49:19+00:00
+live_commit: d880d5cb6 (chore(deps)(deps): bump webencodings from 0.5.1 to 0.6.1 (#1101))
+source_commit: d880d5cb6
+built_commit: c493045
+deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=c493045) — this says nothing about the repo tree above, which is d880d5c (deploy pending))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-28T18:49:19+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
@@ -67,21 +67,21 @@ Its design separates five responsibilities:
 
 No agent may authorize its own consequential action.
 
-arifOS runs as a Model Context Protocol (MCP) server, so any agent that speaks MCP can call it, whatever model or framework it runs on. The public endpoint answers `tools/list` with 9 tools: arif_init, arif_observe, arif_think, arif_route, arif_memory, arif_judge, arif_forge, arif_seal and the reporting lane arif_report (checked 2026-12-13). Eight of them are the canonical governance verbs. The live list, not this sentence, is the source of truth.
+arifOS runs as a Model Context Protocol (MCP) server, so any agent that speaks MCP can call it, whatever model or framework it runs on. The public endpoint answers `tools/list` with 9 tools: arif_init, arif_observe, arif_think, arif_route, arif_memory, arif_judge, arif_forge, arif_seal and the reporting lane arif_report (checked 2026-12-28). Eight of them are the canonical governance verbs. The live list, not this sentence, is the source of truth.
 
 ### Where it runs
 
 | Surface | What it is | Last checked |
 |---|---|---|
-| `:8088` | Kernel interface on its own host: `/health`, `/tools`, `/mcp`, `/status` | 2026-12-13: `/health` answered; status `degraded`, 12 of 13 floors measured, 1 unmeasured |
-| `:8100` | VAULT999 internal viewer (declared in `AGENTS.md`) | 2026-12-13: no listener on this host |
-| `https://mcp.arif-fazil.com/mcp` | Public MCP endpoint | 2026-12-13: `initialize` and `tools/list` answered |
-| `https://mcp.arif-fazil.com/tools.json` | Tool inventory as JSON | 2026-12-13: answered |
-| `https://mcp.arif-fazil.com/llms.txt` and `llms-full.txt` | Summaries written for language models | 2026-12-13: answered |
-| `https://mcp.arif-fazil.com/.well-known/mcp/server.json` | MCP registry manifest | 2026-12-13: answered |
-| `https://mcp.arif-fazil.com/tools` | Tool inventory page | 2026-12-13: sign-in required |
-| `https://arifos.arif-fazil.com` | Project site | 2026-12-13: answered |
-| **Tools (live default wire)** | 9 | Verified by live `tools/list` on 2026-12-13 |
+| `:8088` | Kernel interface on its own host: `/health`, `/tools`, `/mcp`, `/status` | 2026-12-28: `/health` answered; status `healthy`, 12 of 13 floors measured pass, 1 unmeasured (F6, human domain) |
+| `:8100` | VAULT999 internal viewer (declared in `AGENTS.md`) | 2026-12-28: no listener on this host |
+| `https://mcp.arif-fazil.com/mcp` | Public MCP endpoint | 2026-12-28: `initialize` and `tools/list` answered (9 tools) |
+| `https://mcp.arif-fazil.com/tools.json` | Tool inventory as JSON | 2026-12-28: answered |
+| `https://mcp.arif-fazil.com/llms.txt` and `llms-full.txt` | Summaries written for language models | 2026-12-28: answered |
+| `https://mcp.arif-fazil.com/.well-known/mcp/server.json` | MCP registry manifest | 2026-12-28: answered |
+| `https://mcp.arif-fazil.com/tools` | Tool inventory page | 2026-12-28: sign-in required (HTTP 401) |
+| `https://arifos.arif-fazil.com` | Project site | 2026-12-28: answered (301 -> /arifos/) |
+| **Tools (live default wire)** | 9 | Verified by live `tools/list` on 2026-12-28 |
 
 Port and tool counts of other components live in federation configuration and in each component's own repository, not here. A live endpoint beats any number in this file, including this table.
 
@@ -363,7 +363,7 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-13T01:33:26Z`): kernel **degraded** · floors **12/13 measured pass** · vault999 stale · release `arifos-44b4dc3` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-28T18:49:18Z`): kernel **healthy** · floors **12/13 measured pass** · vault999 stale · release `arifos-c493045` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
 >
 > **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
 >

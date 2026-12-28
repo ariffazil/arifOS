@@ -67,6 +67,20 @@ def probe_health() -> dict | None:
         return None
 
 
+def _reading_age_days(rel: dict, now: str) -> float | None:
+    """Days since the measured release landed. None when the release carries no deployment timestamp."""
+    for key in ("last_deployment_timestamp", "deployed_at", "deployment_timestamp"):
+        ts = rel.get(key)
+        if not ts:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            return round((datetime.fromisoformat(now.replace("Z", "+00:00")) - dt).total_seconds() / 86400, 1)
+        except Exception:
+            continue
+    return None
+
+
 def build_state(health: dict | None) -> dict:
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     if health is None:
@@ -93,6 +107,7 @@ def build_state(health: dict | None) -> dict:
         "release_id": rel.get("release_id"),
         "source_commit": rel.get("source_commit"),
         "drift": rel.get("drift"),
+        "reading_age_days": _reading_age_days(rel, now),
         "tools_exposed": reg.get("exposed_tools"),
         "registry_size": reg.get("registry_size"),
     }
@@ -153,7 +168,9 @@ def render_block(state: dict) -> str:
             f"vault999 {s['vault999']} · release `{s['release_id']}` · "
             f"drift `{'aligned' if s['drift'] is False else 'DRIFT'}`"
             f"{' (source=built=deployed)' if s['drift'] is False else ''} · "
-            f"{s['tools_exposed']} tools exposed. Per-floor provenance: `.well-known/current-state.json`."
+            f"{s['tools_exposed']} tools exposed"
+            + (f" · reading age {s['reading_age_days']} d" if s.get("reading_age_days") is not None else "")
+            + f". Per-floor provenance: `.well-known/current-state.json`."
         )
     _unm_distinct = a.get("floors_unmeasured_distinct", a["floors_unmeasured"])
     _unm_note = a.get("floors_unmeasured_note", "")
