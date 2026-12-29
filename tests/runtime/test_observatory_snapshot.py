@@ -187,6 +187,7 @@ def test_f008_compares_operator_workspace_to_deployed_commit() -> None:
     assert f008["status"] == "OPEN"
     assert "source=source123" in f008["evidence"]
     assert "deployed=deploy456" in f008["evidence"]
+    assert "not aligned" in f008["description"]
 
 
 def test_f008_stays_open_when_matching_workspace_is_dirty() -> None:
@@ -201,6 +202,9 @@ def test_f008_stays_open_when_matching_workspace_is_dirty() -> None:
 
     assert f008["status"] == "OPEN"
     assert "workspace_dirty=True" in f008["evidence"]
+    # Same commit on both sides: the public sentence must not claim a mismatch.
+    assert "not aligned" not in f008["description"]
+    assert "unsaved changes" in f008["description"]
 
 
 def test_f008_accepts_equivalent_short_git_prefixes() -> None:

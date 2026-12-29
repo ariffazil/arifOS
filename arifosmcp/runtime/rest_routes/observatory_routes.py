@@ -3469,7 +3469,14 @@ def _findings_block(
             "OPEN",
             f"source={source_c} deployed={deploy_c} workspace_dirty={source_dirty}",
         )
-        f008_desc = "Deployed commit not aligned with source HEAD"
+        if not source_c or not deploy_c:
+            f008_desc = "Deployed commit or source HEAD not measured"
+        elif not commits_match:
+            f008_desc = "Deployed commit not aligned with source HEAD"
+        elif source_dirty is True:
+            f008_desc = "Deployed commit matches source HEAD; source workspace has unsaved changes"
+        else:
+            f008_desc = "Deployed commit matches source HEAD; workspace state not measured"
 
     findings: list[dict[str, Any]] = [
         {
