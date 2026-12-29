@@ -266,7 +266,17 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
         }
         if isinstance(_rec.get("meta"), dict):
             _init_out["meta"] = _rec["meta"]
-        return _init_out
+        # The published outputSchema also requires result, timestamp, nine_signal and
+        # reasons. Returning without them makes every schema-strict client reject the
+        # default reply (-32602). Carry the kernel's own readings; never let the completer
+        # infer a SAFE signal from status=OK on a session whose identity is unverified.
+        _init_out["nine_signal"] = _rec.get("nine_signal") or {
+            "overall": {"state": "TIDAK_PASTI", "en": "UNMEASURED"}
+        }
+        for _key in ("timestamp", "reasons"):
+            if _rec.get(_key):
+                _init_out[_key] = _rec[_key]
+        return complete_envelope(_init_out)
     if verbosity is None or verbosity == "standard":
         return response  # default behavior unchanged
     if verbosity == "full":
