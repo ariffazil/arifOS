@@ -589,20 +589,14 @@ CANONICAL_TOOLS: dict[str, dict[str, Any]] = {
         "floors": [Law.L01_AMANAH, Law.L11_AUDIT, Law.L12_INJECTION],
         "risk_tier": "medium",
         "irreversible": False,
+        # ZEN 2026-12-30: 5 canonical ignition verbs. Legacy names (light, full,
+        # preflight, triage, canary, status, handover, epoch_open, epoch_seal)
+        # remain accepted as aliases and resolve to these; opt_out moves to arif_memory.
         "modes": [
             "init",
-            "light",
             "resume",
             "validate",
-            "canary",
-            "preflight",
-            "triage",
-            "epoch_open",
-            "epoch_seal",
-            # F14 — Right #10 (opt out) + Right #6 (refuse profiling).
-            "opt_out",
-            "opt_out_profiling",
-            # F13 crypto bind: issue a single-use Ed25519 challenge nonce.
+            "epoch",
             "challenge",
         ],
         "eureka_insight": "F1: ∃ undo(a) — irreversibility requires explicit human ack.",

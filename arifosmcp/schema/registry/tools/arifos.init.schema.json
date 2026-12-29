@@ -56,8 +56,8 @@
     "properties": {
       "mode": {
         "type": "string",
-        "enum": ["init", "light", "resume", "validate", "epoch_open", "epoch_seal", "challenge", "opt_out", "opt_out_profiling", "revoke", "refresh"],
-        "description": "Operation mode. Legacy aliases (status→validate, preflight→validate, triage→validate, canary→validate) are resolved at runtime."
+        "enum": ["init", "resume", "validate", "epoch", "challenge"],
+        "description": "5 canonical verbs. Legacy aliases (light/full→init, preflight/triage/canary/status→validate, handover→resume, epoch_open/epoch_seal→epoch) resolve at runtime; epoch takes epoch_action=open|seal."
       },
       "operator_id": {
         "type": "string",

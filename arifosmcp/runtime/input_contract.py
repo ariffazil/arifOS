@@ -30,6 +30,7 @@ MODE_REQUIRED: dict[str, dict[str, tuple[str, ...]]] = {
         "validate": ("session_id",),
         "preflight": ("session_id",),
         "triage": ("session_id",),
+        "epoch": ("session_id",),
         "epoch_open": ("epoch_id",),
         "epoch_seal": ("epoch_id",),
         # canary / light / opt_out: no minimum — deliberate empty calls
