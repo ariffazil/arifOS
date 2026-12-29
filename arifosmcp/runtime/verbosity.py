@@ -192,11 +192,11 @@ def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str,
     # Laundering HOLD -> NOT_EVALUATED made the compact status line read OK.
     _cur_v = str(out.get("verdict") or "").upper()
     _status_now = str(out.get("status") or "").upper()
-    _is_refusal = _status_now in ("HOLD", "ERROR", "VOID") or _cur_v in (
-        "HOLD",
-        "DENY",
-        "VOID",
-        "SABAR",
+    _res_block = out.get("result") if isinstance(out.get("result"), dict) else {}
+    _is_refusal = (
+        _status_now in ("HOLD", "ERROR", "VOID")
+        or _cur_v in ("HOLD", "DENY", "VOID", "SABAR")
+        or _res_block.get("execution_state") == "BLOCKED"
     )
     verdicts_blk = out.get("verdicts")
     action_state = (
@@ -211,7 +211,11 @@ def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str,
         out["verdict"] = "NOT_EVALUATED"
         if "effective_verdict" in out:
             out["effective_verdict"] = "NOT_EVALUATED"
-    if _status_now == "HOLD" and _cur_v in ("", "OBSERVE_ONLY", "NOT_EVALUATED"):
+    if (_status_now == "HOLD" or _res_block.get("execution_state") == "BLOCKED") and _cur_v in (
+        "",
+        "OBSERVE_ONLY",
+        "NOT_EVALUATED",
+    ):
         out["verdict"] = "HOLD"
         if "effective_verdict" in out:
             out["effective_verdict"] = "HOLD"
@@ -287,9 +291,14 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
         if not _exp:
             _exp = _iso_from_jwt_exp(_tok_out)
         _status_out = str(_rec.get("status") or "OK")
+        _res_block_c = _res_in if isinstance(_res_in, dict) else {}
+        _blocked_compact = (
+            _status_out.upper() in ("HOLD", "ERROR", "VOID")
+            or _res_block_c.get("execution_state") == "BLOCKED"
+        )
         _verdict_out = (
             "HOLD"
-            if _status_out.upper() == "HOLD"
+            if _blocked_compact
             else (_rec.get("effective_verdict") or _rec.get("verdict") or "NOT_EVALUATED")
         )
         _init_out: dict[str, Any] = {

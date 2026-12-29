@@ -155,6 +155,33 @@ def test_compact_unknown_mode_hold_not_ok():
     assert out["status"] == "HOLD"
 
 
+def test_blocked_result_execution_state_reads_as_hold():
+    resp = {
+        "status": "completed",
+        "tool": "arif_init",
+        "verdict": "NOT_EVALUATED",
+        "effective_verdict": "NOT_EVALUATED",
+        "actor_id": "333-AGI",
+        "actor_verified": False,
+        "authority": "OBSERVE_ONLY",
+        "session_id": "SEAL-0000000000000000",
+        "next_safe_action": "Do not proceed on this handle.",
+        "result": {
+            "execution_state": "BLOCKED",
+            "can_claim_success": False,
+            "can_mutate": False,
+            "reasons": ["session_id not found"],
+        },
+        "meta": {},
+        "timestamp": "2026-12-30T00:00:00Z",
+        "reasons": ["session_id not found"],
+    }
+    out = trim_for_verbosity(resp, "minimal")
+    assert out["verdict"] == "HOLD"
+    full = trim_for_verbosity(resp, "full")
+    assert full["verdict"] == "HOLD"
+
+
 def test_session_id_doc_uses_seal_format():
     assert "SEAL-<hex16>" in _COMMON_PARAM_DOCS["session_id"]
     assert "sess-…" not in _COMMON_PARAM_DOCS["session_id"]
