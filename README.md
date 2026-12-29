@@ -108,7 +108,7 @@ The federation is a collaboration of specialized components. Each has one purpos
 | [WELL](https://github.com/ariffazil/WELL) | How are the people and the machines holding up? | Reflects vitality. Never diagnoses or judges fitness. |
 | [HERMES](https://hermes.arif-fazil.com) | Does meaning survive the crossing between the world and the federation? | Relays and translates signals at the boundary. Owns no constitutional plane. |
 | [FRAME](https://github.com/ariffazil/FRAME) | What can actually be witnessed and verified? | Observes. Its output is evidence, never a verdict. |
-| [CHRON](https://github.com/ariffazil/CHRON) | What did we expect, what happened, and what should change? | Tracks consequences through time and scores predictions against outcomes. |
+| [CHRON](https://chron.arif-fazil.com) | What did we expect, what happened, and what should change? | Tracks consequences through time and scores predictions against outcomes. |
 | FED | Which AI capability fits this task? | Advises on inference routing. Grants no authority. |
 | [arifFlow](https://github.com/ariffazil/arifFLOW) | Did the work leave an honest trace? | Metabolizes receipts. Never adjudicates. |
 | VAULT999 | What governed record must be preserved? | Append-only ledger inside arifOS, written only through `arif_seal`. |
