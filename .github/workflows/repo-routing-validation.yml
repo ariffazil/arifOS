@@ -25,6 +25,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Rule-B proof — repo_trailer_check unit tests
+        run: bash tests/ci/test_repo_trailer_check.sh
+
       - name: Validate REPO trailer
         run: |
           set -euo pipefail
@@ -80,18 +83,20 @@ jobs:
           while IFS= read -r sha; do
             [ -z "$sha" ] && continue
             body=$(git log -1 --format='%B' "$sha")
-            if ! echo "$body" | grep -qi "^REPO="; then
-              echo "⚠️ Commit $sha: missing REPO= trailer (warn-only — predates convention)"
-            else
-              DECLARED=$(echo "$body" | grep -i "^REPO=" | sed 's/^REPO=//i' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-              DECLARED="${DECLARED##*/}"  # accept org/repo or bare repo
-              if [ "$DECLARED" != "${TARGET_REPO,,}" ]; then
-                echo "❌ Commit $sha: REPO mismatch (got '$DECLARED', expected '$TARGET_REPO')"
-                FAILED+=("commit $sha: REPO=$DECLARED does not match target $TARGET_REPO")
-              else
-                echo "✅ Commit $sha: REPO=$DECLARED ✓"
-              fi
-            fi
+            # Every REPO= trailer is checked independently. The previous inline
+            # extraction concatenated them (tr -d '[:space:]' also stripped the
+            # newlines between trailer lines), so a commit declaring the correct
+            # repo twice in different case collapsed to "arifosarifos" and failed
+            # against target "arifos" — see tests/ci/test_repo_trailer_check.sh.
+            set +e
+            msg=$(printf '%s' "$body" | bash scripts/repo_trailer_check.sh "$TARGET_REPO" 2>&1)
+            rc=$?
+            set -e
+            case "$rc" in
+              0) echo "✅ Commit $sha: REPO trailer matches $TARGET_REPO ✓" ;;
+              2) echo "⚠️ Commit $sha: missing REPO= trailer (warn-only — predates convention)" ;;
+              *) echo "❌ Commit $sha: $msg"; FAILED+=("commit $sha: $msg") ;;
+            esac
           done < <(git rev-list --no-merges "$COMMIT_RANGE" 2>/dev/null || git rev-list --no-merges HEAD)
 
           if [ ${#FAILED[@]} -gt 0 ]; then
