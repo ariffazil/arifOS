@@ -134,6 +134,12 @@ TOOL_CHARTER: dict[str, dict[str, Any]] = {
                 "optional_parameters": ["session_id", "intent"],
                 "returns": ["triage_class", "next_safe_action", "degraded"],
             },
+            "epoch": {
+                "purpose": "Bracket a long working window: epoch_action='open' binds epoch_id to session_id, 'seal' writes Epoch Seal JSON to vault (H3).",
+                "required_parameters": ["session_id", "epoch_action"],
+                "optional_parameters": ["epoch_id", "ack_irreversible"],
+                "returns": ["epoch_id", "session_id", "vault_entry_id", "status"],
+            },
             "epoch_open": {
                 "purpose": "Open a new epoch, binding epoch_id to session_id (H3).",
                 "required_parameters": ["session_id"],
@@ -192,6 +198,7 @@ TOOL_CHARTER: dict[str, dict[str, Any]] = {
                 "required_when": [
                     {"mode": "resume"},
                     {"mode": "validate"},
+                    {"mode": "epoch"},
                     {"mode": "epoch_open"},
                     {"mode": "epoch_seal"},
                 ],
@@ -199,6 +206,12 @@ TOOL_CHARTER: dict[str, dict[str, Any]] = {
             "epoch_id": {
                 "type": "string",
                 "meaning": "Epoch identifier. Optional for init; required for epoch_seal if not bound.",
+            },
+            "epoch_action": {
+                "type": "string",
+                "meaning": "What mode='epoch' does: 'open' or 'seal'.",
+                "allowed_values": ["open", "seal"],
+                "required_when": [{"mode": "epoch"}],
             },
         },
         "outputs": {

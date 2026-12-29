@@ -95,6 +95,17 @@
             "default": null,
             "description": "JSON object of background facts to bind into the session, e.g. {\"repo\": \"arifOS\", \"task\": \"fix-tests\"}."
           },
+          "epoch_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "evidence": {
             "anyOf": [
               {
@@ -124,14 +135,14 @@
           },
           "mode": {
             "default": "init",
-            "description": "5 canonical verbs: 'init' binds a new session and mints a token; 'resume' returns an existing session record; 'validate' checks the supplied token/session and returns {valid, claims, error, authority, expires_at} without minting; 'epoch' brackets a long working window with epoch_action='open'|'seal'; 'challenge' issues a single-use Ed25519 nonce. Legacy aliases accepted: light/full->init, preflight/triage/canary/status->validate, handover->resume, epoch_open/epoch_seal->epoch; opt_out lives in arif_memory.",
+            "description": "What to do (5 canonical verbs): 'init' (default) binds a new governed session and mints a token; 'resume' returns an existing session record; 'validate' checks the supplied token/session and returns {valid, claims, error, authority, expires_at} without minting; 'epoch' brackets a long working window with epoch_action='open'|'seal'; 'challenge' issues a single-use Ed25519 nonce. Legacy aliases still accepted: light/full→init, preflight/triage/canary/status→validate, handover→resume, epoch_open/epoch_seal→epoch. Privacy opt-out lives in arif_memory.",
             "enum": [
-            "init",
-            "resume",
-            "validate",
-            "epoch",
-            "challenge"
-        ],
+              "init",
+              "resume",
+              "validate",
+              "epoch",
+              "challenge"
+            ],
             "type": "string"
           },
           "nonce": {
