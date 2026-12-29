@@ -9,9 +9,9 @@
       "id": "EX-ARIFOS-002-001",
       "contract": "arifos-boundary-002",
       "path": "arifosmcp.transport -> arifosmcp.runtime",
-      "detail": "conformance_spine.py:1026 lazy-imports private singleton _ARIFOS_INGRESS_INSTANCE",
+      "detail": "conformance_spine.py:1039 lazy-imports private singleton _ARIFOS_INGRESS_INSTANCE (line drifted from 1026)",
       "discovered": "2026-09-16",
-      "expires": "2026-12-15",
+      "expires": "2027-01-21",
       "owner_note": "Fix: expose a public accessor on runtime or move ingress probe to a conformance hook registered from runtime side."
     }
   ],
