@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import logging
 import os
 import platform
@@ -304,6 +305,30 @@ def _pf(
     }
 
 
+# ── Public-hygiene gate (2026-12-29) ──────────────────────────────────────────
+# The Observatory snapshot is a PUBLIC projection. Host filesystem paths are
+# operator context, not evidence for strangers: they reveal the machine layout
+# and carry no verification value. Redaction runs BEFORE signing so the
+# payload hash covers exactly what the public sees.
+_HOST_PATH_RE = re.compile(
+    r"(?<![\w./-])/(?:root|home|var|opt|srv|etc|tmp|usr/local)(?:/[\w.@+-]+)+"
+)
+
+
+def _redact_host_paths(value: Any) -> Any:
+    """Return a copy of `value` with every host path replaced by its basename
+    under a neutral marker, e.g. ``/root/AAA/federation/organs.yaml`` →
+    ``<host>/organs.yaml``. URLs are untouched (``https://host/x`` is preceded
+    by a word character). Keys are never rewritten."""
+    if isinstance(value, str):
+        return _HOST_PATH_RE.sub(lambda m: "<host>/" + m.group(0).rsplit("/", 1)[-1], value)
+    if isinstance(value, dict):
+        return {k: _redact_host_paths(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_redact_host_paths(v) for v in value)
+    return value
+
+
 def _sign_observatory_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
     """Ed25519-sign snapshot. Key lives at /root/.arifos/observatory/keys/.
 
@@ -329,6 +354,7 @@ def _sign_observatory_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
 def _finalize_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
     """Enrich + sign. Signature always last so hash excludes prior signature."""
     payload = _enrich_snapshot(payload)
+    payload = _redact_host_paths(payload)  # public projection: no host paths, before hashing
     payload["signature"] = _sign_observatory_snapshot(payload)
     # Keep F-007 honest relative to live signature; recompute OPEN count.
     findings = payload.get("findings")
