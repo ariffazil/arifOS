@@ -204,7 +204,45 @@ def test_f008_stays_open_when_matching_workspace_is_dirty() -> None:
     assert "workspace_dirty=True" in f008["evidence"]
     # Same commit on both sides: the public sentence must not claim a mismatch.
     assert "not aligned" not in f008["description"]
-    assert "unsaved changes" in f008["description"]
+    assert "uncommitted changes" in f008["description"]
+
+
+def test_f008_unreadable_deployed_commit_is_not_a_mismatch() -> None:
+    """A failed deploy probe reports "unknown"; that is not a measured commit."""
+    findings = _findings_block(
+        runtime_identity={
+            "workspace_source_commit": {"value": "source123"},
+            "workspace_dirty": {"value": False},
+            "deployed_commit": {"value": "unknown"},
+        }
+    )
+    f008 = next(item for item in findings["findings"] if item["id"] == "F-008")
+
+    assert f008["status"] == "OPEN"
+    assert "not measured" in f008["description"]
+    assert "not aligned" not in f008["description"]
+
+
+def test_f008_fallback_reads_only_the_configured_workspace(monkeypatch) -> None:
+    """Another checkout must never stand in for the configured source workspace."""
+    import subprocess
+
+    asked: list[list[str]] = []
+
+    def unavailable(cmd, **_kwargs):
+        asked.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="")
+
+    monkeypatch.setenv("ARIFOS_SOURCE_REPO", "/srv/configured-source")
+    monkeypatch.setattr(subprocess, "run", unavailable)
+    findings = _findings_block(runtime_identity={"deployed_commit": {"value": "deploy456"}})
+    f008 = next(item for item in findings["findings"] if item["id"] == "F-008")
+
+    repos = [cmd[2] for cmd in asked if cmd[:2] == ["git", "-C"]]
+    assert "/srv/configured-source" in repos
+    assert "/root/arifOS" not in repos
+    assert f008["status"] == "OPEN"
+    assert "not measured" in f008["description"]
 
 
 def test_f008_accepts_equivalent_short_git_prefixes() -> None:
