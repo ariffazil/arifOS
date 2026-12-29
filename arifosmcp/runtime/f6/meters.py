@@ -30,6 +30,7 @@ Invariants:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -53,6 +54,14 @@ M4_SIGNOFF_PATH = Path("/var/lib/arifos/f6/m4_calibration_signoff.json")
 
 # Witness staleness threshold (spec §5d): silence != pass.
 WITNESS_STALE_DAYS = 7.0
+_WITNESS_AUTHENTICATED_METHODS = frozenset(
+    {"authenticated_signed", "authenticated_session", "authenticated_tty"}
+)
+_WITNESS_VERIFIED_STATUSES = frozenset(
+    {"VERIFIED_SESSION", "VERIFIED_ED25519_ACT", "VERIFIED_INTERACTIVE_TTY"}
+)
+_WITNESS_MAX_FUTURE_SKEW_SECONDS = 300.0
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 DEFAULT_AUTHORITY_AXIS = (
     "SEPARATE_ACTION_POLICY: meter status is read-only assurance; action allow/block "
@@ -122,30 +131,183 @@ def _utcnow() -> str:
 
 
 def _witness_status(witness_path: Path = HUMAN_WITNESS) -> tuple[str, str]:
-    """Witness axis from human_witness.jsonl (spec §5d: stale if >7d silence)."""
+    """Witness axis from human_witness.jsonl (spec §5d: stale if >7d silence).
+
+    Fail-closed validation on the latest non-empty row — ALL mandatory fields
+    are required (no "if present" skips for security-relevant fields):
+      - valid JSON object
+      - test is False
+      - human_witness is True
+      - decision == "ACCEPT" and act_type == "acceptance"
+      - non-empty actor_id and statement
+      - actor_authentication dict with authenticated is True, method in
+        _WITNESS_AUTHENTICATED_METHODS, verification_status in
+        _WITNESS_VERIFIED_STATUSES, non-empty evidence, and verified_claims dict
+        matching actor_id for session/signed methods
+      - subject_hash, outcome_witness_hash, and report_sha256 all valid 64-hex
+        SHA-256 digests and strictly equal
+      - executed_by dict with non-empty executor_id, executor_class != AGENT,
+        and agent_harness is None (do NOT reject on delegated_execution because
+        SSH logins as root differ from os:<actor>)
+      - source_record_hash valid 64-hex and matches canonical row hash
+      - at is a valid ISO timestamp, not in the future (>5m skew), and within
+        WITNESS_STALE_DAYS
+      - expires_at is optional (null by default); when non-empty it must parse
+        and not be expired
+
+    KNOWN LIMITATION: field and hash checks stop accidental or sloppy bypasses
+    but CANNOT stop a root-privileged local adversary who edits the ledger
+    directly, strips agent environment variables, or creates a synthetic PTY.
+    Strong proof requires an out-of-server signing key (see
+    docs/security/F6_WITNESS_EXTERNAL_SIGNING_DESIGN.md).
+    """
     try:
         if not witness_path.exists():
             return "UNWITNESSED", "human_witness.jsonl absent — no witness signal"
-        lines = witness_path.read_text(encoding="utf-8").strip().splitlines()
+        lines = [
+            ln for ln in witness_path.read_text(encoding="utf-8").splitlines() if ln.strip()
+        ]
         if not lines:
             return "UNWITNESSED", "human_witness.jsonl empty — no witness signal"
         last = json.loads(lines[-1])
-        at = last.get("at") or last.get("ts") or ""
-        if not at:
-            return "UNWITNESSED", "last witness row has no timestamp"
+        if not isinstance(last, dict):
+            return "UNWITNESSED", "last witness row is not a JSON object"
+        if last.get("test") is not False:
+            return (
+                "UNWITNESSED",
+                f"last witness row test flag must be False (got {last.get('test')!r})",
+            )
+        if last.get("human_witness") is not True:
+            return (
+                "UNWITNESSED",
+                f"last witness row does not qualify (human_witness={last.get('human_witness')!r})",
+            )
+        decision = str(last.get("decision") or "").strip().upper()
+        if decision != "ACCEPT":
+            return (
+                "UNWITNESSED",
+                f"last witness row decision is {decision or 'MISSING'!r} (requires ACCEPT)",
+            )
+        act_type = str(last.get("act_type") or "").strip().lower()
+        if act_type != "acceptance":
+            return (
+                "UNWITNESSED",
+                f"last witness row act_type is {last.get('act_type')!r} (requires acceptance)",
+            )
+        actor_id = str(last.get("actor_id") or "").strip()
+        if not actor_id:
+            return "UNWITNESSED", "last witness row missing actor_id"
+        statement = str(last.get("statement") or "").strip()
+        if not statement:
+            return "UNWITNESSED", "last witness row missing statement"
+
+        auth = last.get("actor_authentication")
+        if not isinstance(auth, dict):
+            return "UNWITNESSED", "last witness row missing actor_authentication"
+        method = str(auth.get("method") or "").strip()
+        vstatus = str(auth.get("verification_status") or "").strip()
+        evidence = str(auth.get("evidence") or "").strip()
+        vclaims = auth.get("verified_claims")
+        if (
+            auth.get("authenticated") is not True
+            or method not in _WITNESS_AUTHENTICATED_METHODS
+            or vstatus not in _WITNESS_VERIFIED_STATUSES
+            or not evidence
+            or not isinstance(vclaims, dict)
+        ):
+            return (
+                "UNWITNESSED",
+                "last witness row actor_authentication missing or unverified",
+            )
+        if method == "authenticated_session":
+            sess_actor = str(vclaims.get("session_actor_id") or "").strip().lower()
+            if not sess_actor or sess_actor != actor_id.lower():
+                return (
+                    "UNWITNESSED",
+                    f"session actor mismatch ({sess_actor!r} != {actor_id.lower()!r})",
+                )
+        elif method == "authenticated_signed":
+            tok_actor = str(vclaims.get("actor") or "").strip().lower()
+            if not tok_actor or tok_actor != actor_id.lower():
+                return (
+                    "UNWITNESSED",
+                    f"signed token actor mismatch ({tok_actor!r} != {actor_id.lower()!r})",
+                )
+
+        sh = str(last.get("subject_hash") or "").strip().lower()
+        oh = str(last.get("outcome_witness_hash") or "").strip().lower()
+        rh = str(last.get("report_sha256") or "").strip().lower()
+        if (
+            not _HEX64_RE.match(sh)
+            or not _HEX64_RE.match(oh)
+            or not _HEX64_RE.match(rh)
+            or not (sh == oh == rh)
+        ):
+            return (
+                "UNWITNESSED",
+                "last witness row subject_hash/outcome_witness_hash/report_sha256 missing, malformed, or unequal",
+            )
+
+        exec_by = last.get("executed_by")
+        if not isinstance(exec_by, dict):
+            return "UNWITNESSED", "last witness row missing executed_by"
+        exec_id = str(exec_by.get("executor_id") or "").strip()
+        exec_cls = str(exec_by.get("executor_class") or "").strip().upper()
+        if not exec_id or not exec_cls or exec_cls == "AGENT" or exec_by.get("agent_harness") is not None:
+            return (
+                "UNWITNESSED",
+                f"last witness row executor missing or agent-delegated ({exec_id!r}, {exec_cls!r})",
+            )
+
+        claimed_srh = str(last.get("source_record_hash") or "").strip().lower()
+        if not _HEX64_RE.match(claimed_srh):
+            return "UNWITNESSED", "last witness row missing or malformed source_record_hash"
+        payload_no_srh = {k: v for k, v in last.items() if k != "source_record_hash"}
+        computed_srh = hashlib.sha256(
+            json.dumps(payload_no_srh, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        if computed_srh != claimed_srh:
+            return "UNWITNESSED", "last witness row source_record_hash mismatch"
+
+        at = last.get("at")
+        if not isinstance(at, str) or not at.strip():
+            return "UNWITNESSED", "last witness row missing at timestamp"
+        at_norm = at.strip()
+        if at_norm.endswith("Z"):
+            at_norm = at_norm[:-1] + "+00:00"
         try:
-            dt = datetime.fromisoformat(at)
+            dt = datetime.fromisoformat(at_norm)
         except ValueError:
             return "STALE", f"unparseable witness timestamp: {at!r}"
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        age_days = (datetime.now(timezone.utc) - dt).total_seconds() / 86400
+        now = datetime.now(timezone.utc)
+        delta_sec = (now - dt).total_seconds()
+        if delta_sec < -_WITNESS_MAX_FUTURE_SKEW_SECONDS:
+            return (
+                "UNWITNESSED",
+                f"witness timestamp is in the future ({-delta_sec:.0f}s ahead)",
+            )
+        age_days = delta_sec / 86400
         if age_days > WITNESS_STALE_DAYS:
             return (
                 "STALE",
-                f"last human witness {age_days:.0f}d ago (> {WITNESS_STALE_DAYS:.0f}d)",
+                f"last human witness {age_days:.1f}d ago (> {WITNESS_STALE_DAYS:.0f}d)",
             )
-        return "REVIEWED", f"last human witness {age_days:.1f}d ago"
+        expires_at = last.get("expires_at")
+        if expires_at is not None and str(expires_at).strip() != "":
+            exp_norm = str(expires_at).strip()
+            if exp_norm.endswith("Z"):
+                exp_norm = exp_norm[:-1] + "+00:00"
+            try:
+                exp_dt = datetime.fromisoformat(exp_norm)
+            except ValueError:
+                return "STALE", f"unparseable expires_at: {expires_at!r}"
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+            if now >= exp_dt:
+                return "STALE", f"human witness expired at {expires_at}"
+        return "REVIEWED", f"last qualified human acceptance {age_days:.1f}d ago"
     except Exception as exc:
         return "UNWITNESSED", f"witness probe error: {exc}"
 
