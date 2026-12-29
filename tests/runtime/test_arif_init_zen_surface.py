@@ -182,6 +182,68 @@ def test_blocked_result_execution_state_reads_as_hold():
     assert full["verdict"] == "HOLD"
 
 
+def test_echo_canonical_never_adopts_stored_token():
+    from arifosmcp.runtime.act_token import echo_canonical_session
+    from arifosmcp.runtime.tools import _SESSIONS
+
+    sid = "SEAL-echo-unit-test"
+    _SESSIONS[sid] = {
+        "session_id": sid,
+        "actor_id": "owner-A",
+        "session_token": "act_v2.stored.token",
+        "authority": "OBSERVE_ONLY",
+    }
+    try:
+        resp = {"status": "HOLD", "tool": "arif_init", "result": {}}
+        out = echo_canonical_session(resp, session_id=sid, actor_id="attacker-B")
+        assert not out.get("session_token")
+        assert not (out.get("result") or {}).get("session_token")
+    finally:
+        _SESSIONS.pop(sid, None)
+
+
+def test_resume_strips_session_token_and_blocks_other_actor():
+    from arifosmcp.runtime.tools import _SESSIONS, _arif_session_init
+
+    sid = "SEAL-resume-unit-test"
+    _SESSIONS[sid] = {
+        "session_id": sid,
+        "actor_id": "owner-A",
+        "session_token": "act_v2.stored.token",
+        "authority": "OBSERVE_ONLY",
+    }
+    try:
+        other = _arif_session_init(mode="resume", actor_id="attacker-B", session_id=sid)
+        assert other.get("status") == "HOLD"
+        own = _arif_session_init(mode="resume", actor_id="owner-A", session_id=sid)
+        sess = (own.get("result") or {}).get("session") or {}
+        assert "session_token" not in sess
+        assert "session_token" not in own
+    finally:
+        _SESSIONS.pop(sid, None)
+
+
+def test_validate_bare_sid_other_actor_fails_and_exposes_no_claims():
+    from arifosmcp.runtime.tools import _SESSIONS, _arif_session_init
+
+    sid = "SEAL-validate-unit-test"
+    _SESSIONS[sid] = {
+        "session_id": sid,
+        "actor_id": "owner-A",
+        "session_token": "act_v2.stored.token",
+        "authority": "OBSERVE_ONLY",
+    }
+    try:
+        other = _arif_session_init(mode="validate", actor_id="attacker-B", session_id=sid)
+        assert other.get("valid") is False
+        assert other.get("claims") is None
+        own = _arif_session_init(mode="validate", actor_id="owner-A", session_id=sid)
+        assert own.get("valid") is True
+        assert own.get("claims") is None
+    finally:
+        _SESSIONS.pop(sid, None)
+
+
 def test_session_id_doc_uses_seal_format():
     assert "SEAL-<hex16>" in _COMMON_PARAM_DOCS["session_id"]
     assert "sess-…" not in _COMMON_PARAM_DOCS["session_id"]

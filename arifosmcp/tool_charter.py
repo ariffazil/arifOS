@@ -152,6 +152,12 @@ TOOL_CHARTER: dict[str, dict[str, Any]] = {
                 "optional_parameters": ["epoch_id", "ack_irreversible"],
                 "returns": ["epoch_id", "session_id", "vault_entry_id", "status"],
             },
+            "epoch": {
+                "purpose": "Canonical epoch verb (ZEN 2026-12-30): bracket a long working window; use epoch_action='open'|'seal'.",
+                "required_parameters": ["session_id"],
+                "optional_parameters": ["epoch_id", "epoch_action"],
+                "returns": ["epoch_id", "session_id", "status", "vault_entry_id"],
+            },
             "opt_out": {
                 "purpose": "Opt out of optional profiling / telemetry for this session.",
                 "required_parameters": ["session_id"],

@@ -73,7 +73,7 @@ ARIF_TOOL_DISCOVERY: dict[str, ArifToolDiscovery] = {
             "Resume my previous session",
         ],
         category="session",
-        modes=["init", "light", "resume", "validate", "epoch_open", "epoch_seal", "challenge", "opt_out"],
+        modes=["init", "resume", "validate", "epoch", "challenge"],
         requires_session=False,
     ),
     # ── OBSERVATION & SENSING ──────────────────────────────────────────────────
@@ -244,7 +244,17 @@ ARIF_TOOL_DISCOVERY: dict[str, ArifToolDiscovery] = {
             "Promote this to long-term memory",
         ],
         category="memory",
-        modes=["recall", "inspect", "attest", "remember", "promote", "revise", "forget", "audit", "metabolize"],
+        modes=[
+            "recall",
+            "inspect",
+            "attest",
+            "remember",
+            "promote",
+            "revise",
+            "forget",
+            "audit",
+            "metabolize",
+        ],
     ),
     # ── JUDGMENT & SEALING ─────────────────────────────────────────────────────
     "arif_judge": ArifToolDiscovery(

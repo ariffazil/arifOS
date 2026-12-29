@@ -12984,10 +12984,29 @@ def _arif_session_init(
                 f"session_id not found: {session_id}",
                 extra_meta={"allowed_modes": allowed_modes},
             )
+        _sess_actor = sess.get("actor_id")
+        if not _sess_actor and isinstance(sess.get("actor"), dict):
+            _sess_actor = sess["actor"].get("actor_id")
+        if (
+            actor_id
+            and _sess_actor
+            and str(_sess_actor).strip().lower() != str(actor_id).strip().lower()
+        ):
+            return _hold(
+                "arif_session_init",
+                f"HANDLE_GATE: session_id belongs to actor '{_sess_actor}', not '{actor_id}'. "
+                "Present the matching session_token.",
+                ["L11", "F11"],
+                extra_meta={"gate": "handle_discipline"},
+            )
+        # Never echo the stored bearer token inside the session record.
+        _sess_public = {
+            _k: _v for _k, _v in sess.items() if _k not in ("session_token", "sct", "sct_token")
+        }
         return _ok(
             "arif_session_init",
             {
-                "session": sess,
+                "session": _sess_public,
                 "binding": binding,
                 "governance": governance,
                 "next_allowed_tools": next_allowed_tools,
@@ -13085,22 +13104,28 @@ def _arif_session_init(
         _stored = (
             _SESSIONS.get(session_id, {}) if isinstance(_SESSIONS.get(session_id), dict) else {}
         )
-        _stok_claims: dict[str, Any] = {}
-        try:
-            _st = _stored.get("session_token")
-            if isinstance(_st, str) and _st.startswith(("act_v2.", "act_v1.")):
-                import base64 as _vb64
-                import json as _vjson
-
-                _p = _st.split(".")[1]
-                _p += "=" * (4 - len(_p) % 4)
-                _stok_claims = _vjson.loads(_vb64.urlsafe_b64decode(_p))
-        except Exception:
-            _stok_claims = {}
+        if _in_store and actor_id:
+            _stored_actor = _stored.get("actor_id")
+            if not _stored_actor and isinstance(_stored.get("actor"), dict):
+                _stored_actor = _stored["actor"].get("actor_id")
+            if (
+                _stored_actor
+                and str(_stored_actor).strip().lower() != str(actor_id).strip().lower()
+            ):
+                return {
+                    "status": "HOLD",
+                    "valid": False,
+                    "claims": None,
+                    "error": "session_id belongs to a different actor — present the matching session_token",
+                    "session_id": session_id,
+                    "session_valid": False,
+                    "validation_path": "session_store",
+                    "received_prefix": _recv_prefix,
+                }
         return {
             "status": "OK" if _in_store else "HOLD",
             "valid": _in_store,
-            "claims": _stok_claims or None,
+            "claims": None,
             "error": None if _in_store else f"session_id not found or expired: {session_id}",
             "session_id": session_id,
             "binding": binding if _in_store else None,
@@ -13108,10 +13133,8 @@ def _arif_session_init(
             "next_allowed_tools": next_allowed_tools if _in_store else [],
             "session_valid": _in_store,
             "validation_path": "session_store",
-            "authority": (_stok_claims.get("auth") or _stored.get("authority"))
-            if _in_store
-            else None,
-            "expires_at": _exp_iso_from_claims(_stok_claims) if _in_store else None,
+            "authority": _stored.get("authority") if _in_store else None,
+            "expires_at": _stored.get("expires_at") if _in_store else None,
             "received_prefix": _recv_prefix,
             "counterparty_receipt": _SESSIONS.get(session_id, {}).get("counterparty_receipt"),
             "context_receipt": _SESSIONS.get(session_id, {}).get("context_receipt"),
