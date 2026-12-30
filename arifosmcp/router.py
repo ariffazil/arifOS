@@ -60,14 +60,31 @@ class CapabilityRef:
 
 @dataclass
 class ResolvedTool:
-    """A capability resolved to an actual callable tool from the registry spine."""
+    """A capability resolved to a callable MCP surface item.
+
+    ``kind`` is the MCP primitive this name belongs to:
+      * "tool"     → tools/call
+      * "prompt"   → prompts/get   (never tools/call; a prompt is not a tool)
+      * "resource" → resources/read
+    """
 
     capability_ref: CapabilityRef
     tool_name: str
-    tool_class: str  # PUBLIC_CANONICAL, INTERNAL_CALLABLE, etc.
+    tool_class: str  # PUBLIC_CANONICAL, INTERNAL_CALLABLE, PUBLIC_PROMPT, RESOURCE, etc.
     tool_desc: str
     organ: str
     selection_reason: str
+    kind: str = "tool"  # "tool" | "prompt" | "resource"
+    required_arguments: tuple[str, ...] = ()  # prompts only: args the prompt demands
+    resource_uri: str | None = None  # resources only
+
+
+# MCP request method per capability kind. A prompt must never reach tools/call.
+MCP_METHOD_BY_KIND: dict[str, str] = {
+    "tool": "tools/call",
+    "prompt": "prompts/get",
+    "resource": "resources/read",
+}
 
 
 @dataclass
@@ -473,7 +490,12 @@ CAPABILITY_TOOL_MAP: dict[str, dict[str, Any]] = {
     },
     # WEALTH capabilities
     "WEALTH:query": {
-        "tool_names": ["wealth_reality_intake_loop", "capital_market", "capital_health"],
+        # wealth_reality_intake_loop is an MCP *prompt* on WEALTH (:18082,
+        # prompts/list; required arg "query"), NOT a tool. It must never be
+        # dispatched through tools/call — it routes via prompts/get.
+        "tool_names": ["capital_market", "capital_health"],
+        "prompt_names": ["wealth_reality_intake_loop"],
+        "prompt_required_arguments": {"wealth_reality_intake_loop": ["query"]},
         "organ": "WEALTH",
         "mutation": False,
         "can_parallel": True,
@@ -667,12 +689,84 @@ MISSION_PIPELINES: dict[Mission, list[str]] = {
 }
 
 
+def capability_map_violations() -> list[str]:
+    """Names declared in both tool_names and prompt_names/resource_uris.
+
+    A prompt or resource routed as a tool is a protocol error. Empty list = clean.
+    """
+    violations: list[str] = []
+    for cap_ref, cap_def in CAPABILITY_TOOL_MAP.items():
+        declared_tools = set(cap_def.get("tool_names", []))
+        non_tools = set(cap_def.get("prompt_names", [])) | set(cap_def.get("resource_uris", []))
+        overlap = sorted(declared_tools & non_tools)
+        if overlap:
+            violations.append(f"{cap_ref}: {overlap} declared as both tool and non-tool")
+    return violations
+
+
+def mcp_request_for(
+    resolved: ResolvedTool,
+    arguments: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the MCP request for a resolved capability, honouring its kind.
+
+    tool     → tools/call
+    prompt   → prompts/get (or an explicit prompt_requires_arguments result)
+    resource → resources/read
+
+    Pure function: no network, no dispatch. Fail-closed on missing prompt args.
+    """
+    method = MCP_METHOD_BY_KIND.get(resolved.kind)
+    if method is None:
+        return {
+            "ok": False,
+            "error": "unknown_capability_kind",
+            "kind": resolved.kind,
+            "name": resolved.tool_name,
+        }
+
+    if resolved.kind == "tool":
+        return {
+            "ok": True,
+            "method": "tools/call",
+            "params": {"name": resolved.tool_name, "arguments": dict(arguments or {})},
+        }
+
+    if resolved.kind == "prompt":
+        args = dict(arguments or {})
+        missing = [
+            a
+            for a in resolved.required_arguments
+            if a not in args or args[a] is None or (isinstance(args[a], str) and not args[a].strip())
+        ]
+        if missing:
+            return {
+                "ok": False,
+                "error": "prompt_requires_arguments",
+                "method": "prompts/get",
+                "name": resolved.tool_name,
+                "missing_arguments": missing,
+                "required_arguments": list(resolved.required_arguments),
+            }
+        return {
+            "ok": True,
+            "method": "prompts/get",
+            "params": {"name": resolved.tool_name, "arguments": args},
+        }
+
+    return {
+        "ok": True,
+        "method": "resources/read",
+        "params": {"uri": resolved.resource_uri or resolved.tool_name},
+    }
+
+
 def resolve_capability(
     cap_ref: str,
     stage_num: int,
     all_callable: dict[str, dict[str, dict]],
 ) -> list[ResolvedTool]:
-    """Resolve a capability reference to actual callable tools from the registry.
+    """Resolve a capability reference into typed MCP surface items.
 
     Args:
         cap_ref: e.g. "GEOX:interpret"
@@ -680,14 +774,22 @@ def resolve_capability(
         all_callable: {organ: {tool_name: info}} from registry spine
 
     Returns:
-        List of ResolvedTool instances. Empty if no tools found → HOLD.
+        List of ResolvedTool instances (kind = tool | prompt | resource).
+        Empty if nothing resolves → HOLD.
     """
     if cap_ref not in CAPABILITY_TOOL_MAP:
         return []
 
     cap_def = CAPABILITY_TOOL_MAP[cap_ref]
     organ = cap_def["organ"]
-    desired_tools = cap_def["tool_names"]
+    capability = cap_ref.split(":")[1]
+    prompt_names = list(cap_def.get("prompt_names", []))
+    resource_uris = list(cap_def.get("resource_uris", []))
+    # A name declared as a prompt/resource is never resolved as a tool — even
+    # when the registry spine mislabels it PUBLIC_CANONICAL.
+    non_tool_names = set(prompt_names) | set(resource_uris)
+    desired_tools = [n for n in cap_def.get("tool_names", []) if n not in non_tool_names]
+    prompt_required = cap_def.get("prompt_required_arguments", {})
     callable_in_organ = all_callable.get(organ, {})
 
     resolved: list[ResolvedTool] = []
@@ -699,7 +801,7 @@ def resolve_capability(
                 ResolvedTool(
                     capability_ref=CapabilityRef(
                         organ=organ,
-                        capability=cap_ref.split(":")[1],
+                        capability=capability,
                         stage=stage_num,
                     ),
                     tool_name=tool_name,
@@ -707,8 +809,38 @@ def resolve_capability(
                     tool_desc=info["desc"],
                     organ=organ,
                     selection_reason=f"Capability '{cap_ref}' → tool '{tool_name}' (PUBLIC_CANONICAL, callable)",
+                    kind="tool",
                 )
             )
+
+    for prompt_name in prompt_names:
+        info = callable_in_organ.get(prompt_name, {})
+        resolved.append(
+            ResolvedTool(
+                capability_ref=CapabilityRef(organ=organ, capability=capability, stage=stage_num),
+                tool_name=prompt_name,
+                tool_class="PUBLIC_PROMPT",
+                tool_desc=info.get("desc", ""),
+                organ=organ,
+                selection_reason=f"Capability '{cap_ref}' → prompt '{prompt_name}' (prompts/get, not a tool)",
+                kind="prompt",
+                required_arguments=tuple(prompt_required.get(prompt_name, ())),
+            )
+        )
+
+    for uri in resource_uris:
+        resolved.append(
+            ResolvedTool(
+                capability_ref=CapabilityRef(organ=organ, capability=capability, stage=stage_num),
+                tool_name=uri,
+                tool_class="RESOURCE",
+                tool_desc="",
+                organ=organ,
+                selection_reason=f"Capability '{cap_ref}' → resource '{uri}' (resources/read, not a tool)",
+                kind="resource",
+                resource_uri=uri,
+            )
+        )
 
     return resolved
 
@@ -746,6 +878,9 @@ def route(intent: str, spine_path: str | None = None) -> RouterResult:
         )
 
     all_callable = get_all_callable(spine)
+
+    # Type guard: a name declared as prompt/resource must never sit in tool_names.
+    warnings.extend(capability_map_violations())
 
     # Classify intent
     mission, confidence, triggers = classify_intent(intent)
@@ -864,6 +999,14 @@ def format_router_output(result: RouterResult) -> dict[str, Any]:
                 "organ": s.organ,
                 "capability": s.tools[0].capability_ref.capability if s.tools else "unknown",
                 "tools": [t.tool_name for t in s.tools],
+                "resolved": [
+                    {
+                        "name": t.tool_name,
+                        "kind": t.kind,
+                        "mcp_method": MCP_METHOD_BY_KIND.get(t.kind, "UNKNOWN"),
+                    }
+                    for t in s.tools
+                ],
                 "mode": "read_only" if not s.mutation else "mutation_gated",
                 "can_parallel": s.can_parallel,
                 "selection_reasons": [t.selection_reason for t in s.tools],
