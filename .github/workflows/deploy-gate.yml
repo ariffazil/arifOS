@@ -1,0 +1,37 @@
+name: Deploy main-only gate
+
+# Hermetic tests for scripts/deploy_main_gate.sh and its wiring into the deploy
+# scripts. No kernel, no network, no `|| true`, no `| tail`: a failure is red.
+on:
+  pull_request:
+    paths:
+      - "scripts/deploy_main_gate.sh"
+      - "scripts/deploy-release.sh"
+      - "scripts/deploy-to-runtime.sh"
+      - "tests/scripts/test_deploy_main_gate.py"
+      - ".github/workflows/deploy-gate.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-gate:
+    name: deploy-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Run deploy gate tests
+        env:
+          ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
+        run: |
+          set -euo pipefail
+          pip install --quiet pytest
+          python -m pytest tests/scripts/test_deploy_main_gate.py -q -p no:cacheprovider --noconftest

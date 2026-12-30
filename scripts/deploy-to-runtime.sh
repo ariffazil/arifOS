@@ -31,10 +31,22 @@ if [[ ! -x "$VENV_PY" ]]; then
     log "ERROR: runtime venv python not found at $VENV_PY"; exit 1
 fi
 
-# ── Optional git status warning ─────────────────────────────────────────────
-if git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
-    if ! git -C "$SRC" diff --quiet; then
-        log "WARN: /root/arifOS has uncommitted changes; deploying current working tree"
+# ── Main-only gate (fail-closed, 2026-12-30) ────────────────────────────────
+# This script rsyncs the WORKING TREE into the live import path, so it is a
+# deploy path too. Same rule as deploy-release.sh: HEAD must be on origin/main,
+# and tracked files must be clean (a dirty tree is code that is on no branch).
+if ! git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1; then
+    log "ERROR: $SRC is not a git checkout — cannot prove what is being deployed"; exit 1
+fi
+if ! bash "$SRC/scripts/deploy_main_gate.sh" "$SRC" >/dev/null; then
+    exit 1
+fi
+if ! git -C "$SRC" diff --quiet HEAD; then
+    if [ "${DEPLOY_ALLOW_UNMERGED:-0}" = "1" ] && [ -n "${DEPLOY_UNMERGED_REASON:-}" ]; then
+        log "WARN: uncommitted changes deployed by F13 override: $DEPLOY_UNMERGED_REASON"
+    else
+        log "888_HOLD: $SRC has uncommitted tracked changes; they are on no branch. Commit, merge, then deploy."
+        exit 1
     fi
 fi
 
