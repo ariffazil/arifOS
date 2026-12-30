@@ -3,13 +3,10 @@ name: Deploy main-only gate
 # Hermetic tests for scripts/deploy_main_gate.sh and its wiring into the deploy
 # scripts. No kernel, no network, no `|| true`, no `| tail`: a failure is red.
 on:
+  # No paths filter: this is a REQUIRED check, so it must report on every PR
+  # (a path-filtered required check never starts and blocks unrelated PRs).
   pull_request:
-    paths:
-      - "scripts/deploy_main_gate.sh"
-      - "scripts/deploy-release.sh"
-      - "scripts/deploy-to-runtime.sh"
-      - "tests/scripts/test_deploy_main_gate.py"
-      - ".github/workflows/deploy-gate.yml"
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
