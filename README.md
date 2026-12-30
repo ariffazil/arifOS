@@ -1,12 +1,12 @@
 <a id="current-verified-state"></a>
 
 <!-- SOT-MANIFEST
-last_verified: 2026-12-28T19:11:40+00:00
-live_commit: 4b21b60bc (docs(readme): re-stamp reality block from live probes 2026-12-28 + add reading-a)
-source_commit: 4b21b60bc
-built_commit: c493045
-deployment_drift_status: repo_live_divergence (kernel self-report drift=false (built=c493045) — this says nothing about the repo tree above, which is 4b21b60 (deploy pending))
-tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-28T19:11:40+00:00)
+last_verified: 2026-12-30T15:42:29+00:00
+live_commit: b4d5a1e74 (Merge PR #1181 [PROVISIONAL · unwitnessed · W³ red] fix(vault): local witness DS)
+source_commit: b4d5a1e74
+built_commit: b4d5a1e74750
+deployment_drift_status: aligned (source = built = deployed (drift: false))
+tools_exposed_via_mcp: 9 (verified by live health registry on 2026-12-30T15:42:29+00:00)
 truth_rule: live :8088/health + tools/list beat any static count in prose — re-run before you quote this file
 generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit, built_commit, deployment_drift_status, tools_exposed_via_mcp and last_verified; every other machine value in this README lives in the generated block above
 -->
