@@ -567,17 +567,32 @@ class OriginValidationMiddleware(PureASGIHTTPMiddleware):
 
     @classmethod
     def _origin_allowed(cls, origin: str) -> bool:
-        """Support wildcard subdomains in allowed-origin list."""
+        """DNS-rebinding guard. Exact scheme+host match; '*.' entries match real subdomains.
+
+        HARDENED 2026-12-30: prefix match replaced. `startswith` let lookalike
+        origins through (chatgpt.com.evil.example, chatgpt.comX). Match exact
+        scheme+host; wildcard terms match a real dot-boundary subdomain only.
+        """
         if not origin:
             return True  # server-to-server calls often omit Origin
-        for prefix in cls.ALLOWED_ORIGIN_PREFIXES:
-            if prefix.startswith("https://*."):
-                scheme_and_wild = prefix.split("://", 1)[1]  # e.g. *.microsoft.com
-                domain = scheme_and_wild.lstrip("*.")  # e.g. microsoft.com
-                if origin.startswith("https://") and origin[8:].endswith("." + domain):
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(origin)
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").lower()
+        if not scheme or not host:
+            return False
+        for entry in cls.ALLOWED_ORIGIN_PREFIXES:
+            cand = entry.lower()
+            if "://*." in cand:
+                entry_scheme, wild = cand.split("://", 1)
+                domain = wild[2:]
+                if scheme == entry_scheme and (host == domain or host.endswith("." + domain)):
                     return True
-            elif origin.startswith(prefix):
-                return True
+            elif "://" in cand:
+                entry_scheme, entry_host = cand.split("://", 1)
+                if scheme == entry_scheme and host == entry_host:
+                    return True
         return False
 
     async def dispatch(self, request: Request, call_next):
