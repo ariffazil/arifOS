@@ -109,9 +109,27 @@ BUILD_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # ── Origin visibility (2026-09-29, audit item #16) ───────────────────
 # deploy-local guards HEAD == origin/main; this path did not, so a release
 # could be built from commits that exist only on this machine — making the
-# deployed artifact unreconstructable from the remote. Recorded, not blocked:
-# local-first deploy is legitimate practice here (the running ac054a5 build
-# was itself unpushed). Publishing is an F13 decision, not a deploy side effect.
+# deployed artifact unreconstructable from the remote.
+#
+# ── Step 0a: MAIN-ONLY GATE (fail-closed, 2026-12-30) ────────────────
+# "Recorded, not blocked" is how 77ce8f1 — a commit on an unmerged PR branch
+# (#1175) — became production while /health said deployment=aligned. Recording
+# is not a gate. HEAD must now be on a freshly fetched origin/main. Override is
+# F13-only, needs a reason, and lands in the manifest (scripts/deploy_main_gate.sh).
+if ! _GATE_OUT="$(bash "$REPO_DIR/scripts/deploy_main_gate.sh" "$REPO_DIR")"; then
+	exit 1
+fi
+DEPLOY_GATE_ON_MAIN=false DEPLOY_GATE_OVERRIDE=false _GATE_REASON=""
+while IFS= read -r _gl; do
+	case "$_gl" in
+	DEPLOY_GATE_ON_MAIN=*) DEPLOY_GATE_ON_MAIN="${_gl#*=}" ;;
+	DEPLOY_GATE_OVERRIDE=*) DEPLOY_GATE_OVERRIDE="${_gl#*=}" ;;
+	DEPLOY_GATE_OVERRIDE_REASON=*) _GATE_REASON="${_gl#*=}" ;;
+	esac
+done <<<"$_GATE_OUT"
+[ "$DEPLOY_GATE_ON_MAIN" = "true" ] || DEPLOY_GATE_ON_MAIN=false
+[ "$DEPLOY_GATE_OVERRIDE" = "true" ] || DEPLOY_GATE_OVERRIDE=false
+DEPLOY_GATE_OVERRIDE_REASON="$(_R="$_GATE_REASON" python3 -c 'import json,os; print(json.dumps(os.environ["_R"]))')"
 ORIGIN_COMMIT="$(cd "$REPO_DIR" && git rev-parse --short=7 origin/main 2>/dev/null || echo "unknown")"
 AHEAD_OF_ORIGIN="$(cd "$REPO_DIR" && git rev-list --count origin/main..HEAD 2>/dev/null || echo "-1")"
 
@@ -484,6 +502,9 @@ cat >"$MANIFEST_FILE" <<MANIFEST_EOF
   "dirty_files": $GIT_DIRTY_JSON,
   "origin_main_commit": "$ORIGIN_COMMIT",
   "ahead_of_origin": $AHEAD_OF_ORIGIN,
+  "on_origin_main": $DEPLOY_GATE_ON_MAIN,
+  "unmerged_override": $DEPLOY_GATE_OVERRIDE,
+  "unmerged_override_reason": $DEPLOY_GATE_OVERRIDE_REASON,
   "build_timestamp": "$BUILD_TS",
   "wheel_name": "$WHEEL_NAME",
   "wheel_sha256": "$WHEEL_HASH",
