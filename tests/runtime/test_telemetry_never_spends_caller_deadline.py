@@ -4,6 +4,9 @@ Failure this pins: ``LangfuseTrace`` was documented as fire-and-forget but await
 every POST. ``arif_judge`` makes three of them inside an 8 s budget, so a slow
 collector produced "LATENCY_TIMEOUT ... NO VERDICT RENDERED" for judgments whose
 own work takes milliseconds.
+
+The two synchronous senders made the same promise and froze the event loop for up
+to 5 s per trace.
 """
 
 from __future__ import annotations
@@ -110,3 +113,49 @@ async def test_judge_with_a_slow_collector_keeps_its_whole_budget(monkeypatch):
     assert time.monotonic() - started < 3.0
     assert result
     tracer._sender.cancel()
+
+
+@pytest.mark.parametrize("which", ["telemetry", "tools"])
+def test_synchronous_senders_do_not_wait_either(which, monkeypatch):
+    from arifosmcp.runtime import telemetry
+    from arifosmcp.runtime import tools as runtime_tools
+
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "http://collector.test")
+    monkeypatch.setattr(telemetry, "_lf_client", None)
+    monkeypatch.setattr(telemetry, "_OBSERVABILITY_BACKEND", "langfuse")
+    delivered: list[str] = []
+
+    def slow_post(_client, _url, *, json, auth):  # noqa: ARG001
+        time.sleep(0.4)
+        delivered.append(json["batch"][0]["body"]["name"])
+
+    monkeypatch.setattr(httpx.Client, "post", slow_post)
+    make = {
+        "telemetry": telemetry._get_langfuse,
+        "tools": runtime_tools._get_sync_langfuse_tracer,
+    }[which]
+    emit = make()
+    started = time.monotonic()
+    for name in ("a", "b", "c"):
+        emit(name, "SEAL-test", {"k": 1}, ["t"])
+    assert time.monotonic() - started < 0.3
+    deadline = time.monotonic() + 5
+    while len(delivered) < 3 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert delivered == ["a", "b", "c"]  # still sent, in order
+
+
+def test_a_full_trace_queue_drops_instead_of_waiting(monkeypatch):
+    import queue
+
+    from arifosmcp.runtime import telemetry
+
+    monkeypatch.setattr(telemetry, "_trace_queue", queue.Queue(maxsize=1))
+    monkeypatch.setattr(telemetry, "_send_traces", lambda: time.sleep(1))  # never drains
+    monkeypatch.setattr(telemetry, "_trace_thread", None)
+    assert telemetry.post_trace_later("http://x", {}, ("a", "b")) is True
+    started = time.monotonic()
+    assert telemetry.post_trace_later("http://x", {}, ("a", "b")) is False
+    assert time.monotonic() - started < 0.2

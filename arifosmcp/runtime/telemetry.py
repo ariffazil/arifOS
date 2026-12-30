@@ -13,6 +13,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import queue
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
@@ -27,6 +29,38 @@ _lf_client: Any = None
 _local_backend: Any = None
 _nats_conn: Any = None
 _nats_ready: bool = False
+
+# Traces leave on one daemon thread. Sending them inline froze the event loop,
+# and every caller on it, for up to 5 s per trace when the collector was slow.
+_trace_queue: queue.Queue[tuple[str, dict[str, Any], tuple[str, str]]] = queue.Queue(maxsize=256)
+_trace_thread: threading.Thread | None = None
+_trace_lock = threading.Lock()
+
+
+def _send_traces() -> None:
+    import httpx
+
+    while True:
+        url, payload, auth = _trace_queue.get()
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                client.post(url, json=payload, auth=auth)
+        except Exception as exc:  # noqa: BLE001 — tracing never affects the tool path
+            logger.debug("[Telemetry] trace not delivered: %s", exc)
+
+
+def post_trace_later(url: str, payload: dict[str, Any], auth: tuple[str, str]) -> bool:
+    """Queue one trace and return at once. False: the queue was full, trace dropped."""
+    global _trace_thread
+    with _trace_lock:
+        if _trace_thread is None or not _trace_thread.is_alive():
+            _trace_thread = threading.Thread(target=_send_traces, name="trace-sender", daemon=True)
+            _trace_thread.start()
+    try:
+        _trace_queue.put_nowait((url, payload, auth))
+        return True
+    except queue.Full:
+        return False
 
 
 def _get_langfuse():
@@ -45,7 +79,7 @@ def _get_langfuse():
         import uuid
         from datetime import datetime, timezone
 
-        import httpx
+        import httpx  # noqa: F401 — the sender needs it; no httpx, no tracer
 
         public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
         secret_key = os.getenv("LANGFUSE_SECRET_KEY")
@@ -85,14 +119,11 @@ def _get_langfuse():
                         }
                     ]
                 }
-                with httpx.Client(timeout=5.0) as client:
-                    client.post(
-                        f"{base_url}/api/public/ingestion",
-                        json=payload,
-                        auth=(public_key, secret_key),
-                    )
+                post_trace_later(
+                    f"{base_url}/api/public/ingestion", payload, (public_key, secret_key)
+                )
             except Exception:
-                pass  # never block the tool path
+                pass  # never break the tool path
 
         _lf_client = _emit
         logger.info(f"[Telemetry] Langfuse REST tracer initialized — host={base_url}")
