@@ -959,6 +959,28 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
         # property"). complete_envelope fills ONLY the absent contract keys —
         # it never alters a field the producer emitted and never changes a
         # verdict. Size stays inside the RSI F8 <= 2 KB budget.
+        # NONCE-ROOTCAUSE-20261231 (KVM8 lane finding, reproduced by 333-AGI):
+        # a successful challenge emits nonce/expires_in_seconds/signature_payload
+        # and meta.next_safe_action instructs the caller to "Sign
+        # signature_payload" — but this compact envelope dropped all three, so
+        # the documented two-step bind was impossible at default verbosity.
+        # Carry them when the producer emitted them; every other verb stays
+        # byte-identical. Falsifier: after this change a default-verbosity
+        # challenge MUST carry the nonce (see test_arif_init_zen_contract.py).
+        _chal = {
+            _k: _res_in[_k]
+            for _k in ("nonce", "expires_in_seconds", "signature_payload")
+            if _res_in.get(_k) is not None
+        }
+        if _chal:
+            _chal.update(
+                {
+                    _k: _compact[_k]
+                    for _k in ("status", "tool", "verdict", "session_id", "actor_id")
+                    if _compact.get(_k) is not None
+                }
+            )
+            _compact["result"] = _chal
         return complete_envelope(_compact, mode="arif_init.compact")
 
     return minimal
