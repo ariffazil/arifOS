@@ -10,11 +10,13 @@ DITEMPA BUKAN DIBERI — observability is a constitutional function, not a SaaS.
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import logging
 import os
 import queue
 import threading
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -32,35 +34,54 @@ _nats_ready: bool = False
 
 # Traces leave on one daemon thread. Sending them inline froze the event loop,
 # and every caller on it, for up to 5 s per trace when the collector was slow.
+# When the collector is down the queue fills and new traces are dropped and
+# counted; no caller ever waits.
 _trace_queue: queue.Queue[tuple[str, dict[str, Any], tuple[str, str]]] = queue.Queue(maxsize=256)
 _trace_thread: threading.Thread | None = None
 _trace_lock = threading.Lock()
+traces_dropped = 0
 
 
-def _send_traces() -> None:
+def _send_traces(waiting: queue.Queue[tuple[str, dict[str, Any], tuple[str, str]]]) -> None:
     import httpx
 
-    while True:
-        url, payload, auth = _trace_queue.get()
-        try:
-            with httpx.Client(timeout=5.0) as client:
+    with httpx.Client(timeout=5.0) as client:
+        while True:
+            url, payload, auth = waiting.get()
+            try:
                 client.post(url, json=payload, auth=auth)
-        except Exception as exc:  # noqa: BLE001 — tracing never affects the tool path
-            logger.debug("[Telemetry] trace not delivered: %s", exc)
+            except Exception as exc:  # noqa: BLE001 — tracing never affects the tool path
+                logger.debug("[Telemetry] trace not delivered: %s", exc)
+            finally:
+                waiting.task_done()
 
 
 def post_trace_later(url: str, payload: dict[str, Any], auth: tuple[str, str]) -> bool:
     """Queue one trace and return at once. False: the queue was full, trace dropped."""
-    global _trace_thread
+    global _trace_thread, traces_dropped
     with _trace_lock:
         if _trace_thread is None or not _trace_thread.is_alive():
-            _trace_thread = threading.Thread(target=_send_traces, name="trace-sender", daemon=True)
+            _trace_thread = threading.Thread(
+                target=_send_traces, args=(_trace_queue,), name="trace-sender", daemon=True
+            )
             _trace_thread.start()
     try:
         _trace_queue.put_nowait((url, payload, auth))
         return True
     except queue.Full:
+        traces_dropped += 1
+        logger.debug("[Telemetry] trace queue full, dropped (total %d)", traces_dropped)
         return False
+
+
+def flush_traces(timeout: float = 2.0) -> None:
+    """Let queued traces leave, but never wait longer than ``timeout`` seconds."""
+    deadline = time.monotonic() + timeout
+    while _trace_queue.unfinished_tasks and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+
+atexit.register(flush_traces)
 
 
 def _get_langfuse():

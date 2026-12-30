@@ -20,11 +20,8 @@ import asyncio
 import logging
 import os
 import uuid
-from collections import deque
 from datetime import UTC, datetime
 from typing import Any
-
-import httpx
 
 _tracer_logger = logging.getLogger("arifos.langfuse_tracer")
 
@@ -112,20 +109,15 @@ class LangfuseSpan:
         return LangfuseSpan(self.tracer, self.trace_id, span_id)
 
 
-# Bounds for the background sender. When the collector is down the queue fills
-# and new events are dropped and counted; the caller never waits for it.
-_MAX_QUEUED_BATCHES = 256
-_CLOSE_FLUSH_SECONDS = 2.0
-
-
 class LangfuseTrace:
     """Lightweight async Langfuse v4 REST ingester — fire-and-forget, non-blocking.
 
-    ``_ingest`` only queues. One background task posts the queue in order, so a
-    slow or dead collector cannot spend its caller's deadline. It used to await
+    ``_ingest`` hands each batch to the one sender thread in runtime.telemetry, so
+    a slow or dead collector cannot spend its caller's deadline. It used to await
     each POST (15 s client timeout): ``arif_judge`` makes three calls here inside
     an 8 s budget, and a slow collector turned finished judgments into
-    LATENCY_TIMEOUT.
+    LATENCY_TIMEOUT. A thread and not a task, because stdio runs every tool call
+    in an event loop of its own and cancels what is left when the call returns.
     """
 
     def __init__(self, base_url: str | None = None):
@@ -135,10 +127,6 @@ class LangfuseTrace:
         self.public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
         self.secret_key = os.getenv("LANGFUSE_SECRET_KEY")
         self.enabled = bool(self.public_key and self.secret_key)
-        self._http = httpx.AsyncClient(timeout=15.0)
-        self._queue: deque[list[dict[str, Any]]] = deque()
-        self._sender: asyncio.Task[None] | None = None
-        self.dropped = 0
         if self.enabled:
             _tracer_logger.info(
                 "LangfuseTrace enabled — host=%s key_prefix=%s...",
@@ -154,29 +142,14 @@ class LangfuseTrace:
         """Queue one batch and return at once; never waits on the network."""
         if not self.enabled:
             return
-        if len(self._queue) >= _MAX_QUEUED_BATCHES:
-            self.dropped += 1
-            _tracer_logger.debug("Langfuse queue full — dropped (total %d)", self.dropped)
-            return
-        self._queue.append(batch)
-        loop = asyncio.get_running_loop()
-        if self._sender is None or self._sender.done() or self._sender.get_loop() is not loop:
-            self._sender = loop.create_task(self._drain())
+        from arifosmcp.runtime.telemetry import post_trace_later
 
-    async def _drain(self) -> None:
-        while self._queue:
-            await self._post(self._queue.popleft())
-
-    async def _post(self, batch: list[dict[str, Any]]) -> None:
-        try:
-            # self.enabled guarantees public_key and secret_key are non-None
-            await self._http.post(
-                f"{self.base_url}/api/public/ingestion",
-                json={"batch": batch},
-                auth=(self.public_key, self.secret_key),  # type: ignore[arg-type]
-            )
-        except Exception as e:
-            _tracer_logger.debug("Langfuse ingestion failed (non-fatal): %s", e)
+        # self.enabled guarantees public_key and secret_key are non-None
+        post_trace_later(
+            f"{self.base_url}/api/public/ingestion",
+            {"batch": batch},
+            (self.public_key, self.secret_key),  # type: ignore[arg-type]
+        )
 
     async def trace(
         self,
@@ -218,10 +191,10 @@ class LangfuseTrace:
         return LangfuseSpan(self, trace_id)
 
     async def close(self) -> None:
-        """Give queued events a short, bounded chance to leave, then close."""
-        if self._sender is not None and not self._sender.done():
-            await asyncio.wait({self._sender}, timeout=_CLOSE_FLUSH_SECONDS)
-        await self._http.aclose()
+        """Give queued events a short, bounded chance to leave."""
+        from arifosmcp.runtime.telemetry import flush_traces
+
+        await asyncio.to_thread(flush_traces)
 
 
 _global_langfuse: LangfuseTrace | None = None
