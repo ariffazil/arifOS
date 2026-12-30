@@ -89,8 +89,7 @@ capabilities:
     mutation_class: SESSION_BOUNDARY
     authority: VERIFIED_ACTOR
     handler: arifosmcp/runtime/megaTools/tool_01_init_anchor.py
-    modes: [init, light, resume, validate, canary, preflight, triage,
-            epoch_open, epoch_seal, opt_out, opt_out_profiling]
+    modes: [init, resume, validate, epoch, challenge]
 
   arif_observe:
     stage: '111'

@@ -94,6 +94,22 @@ def test_ingress_rejection_of_any_tool_validates_against_its_schema():
     validate(envelope, _tool_output_schema("arif_observe"))
 
 
+def test_compact_arif_init_never_upgrades_the_signal():
+    """status=OK must not become a SAFE signal the kernel never gave (F2)."""
+    unmeasured = trim_for_verbosity(_arif_init_response(), "minimal")
+    assert unmeasured["nine_signal"]["overall"]["en"] == "UNMEASURED"
+
+    reading = {"overall": {"state": "SELAMAT_SEBATAS_PEMERHATIAN", "en": "SAFE_OBSERVE_ONLY"}}
+    measured = trim_for_verbosity({**_arif_init_response(), "nine_signal": reading}, "minimal")
+    assert measured["nine_signal"] == reading
+
+
+def test_compact_arif_init_survives_a_second_trim():
+    """The live path trims more than once; a later pass must not drop contract keys."""
+    once = trim_for_verbosity(_arif_init_response(), "minimal")
+    validate(trim_for_verbosity(once, "minimal"), _tool_output_schema("arif_init"))
+
+
 def test_compact_arif_init_stays_inside_rsi_f8_budget():
     compact = trim_for_verbosity(_arif_init_response(), "minimal")
     size = len(json.dumps(compact, default=str).encode())

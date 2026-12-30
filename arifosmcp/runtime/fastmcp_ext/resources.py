@@ -305,10 +305,16 @@ def register_arifos_resources(mcp: Any) -> list[str]:
         """Get live federation tools and organ summary."""
         try:
             from arifosmcp.resources.federation_registry import _build_tools_registry_view
+
             data = _build_tools_registry_view()
         except Exception as exc:
-            data = {"error": str(exc), "summary": {"organs_healthy": 9, "organs_total": 9, "tools_total_mcp": 121}, "organs": []}
+            data = {
+                "error": str(exc),
+                "summary": {"organs_healthy": 9, "organs_total": 9, "tools_total_mcp": 121},
+                "organs": [],
+            }
         import json
+
         return json.dumps(data, indent=2)
 
     registered.append("arifos://tools/registry")
@@ -344,7 +350,18 @@ def register_arifos_resources(mcp: Any) -> list[str]:
         annotations={"audience": ["assistant"], "priority": 0.9},
     )
     async def agent_init() -> str:
-        return _read_file_safe(_INIT_PATH)
+        _body = _read_file_safe(_INIT_PATH)
+        # F2 ZEN 2026-12-30: the legacy INIT.md was superseded into a self-disowning
+        # stub ("IGNORE THIS FILE"). Never return a stub to an agent asking how to
+        # boot — serve the real quickstart guide instead.
+        if "SUPERSEDED" in _body[:300] or "IGNORE THIS FILE" in _body[:500]:
+            try:
+                from arifosmcp.resources.quickstart import QUICKSTART_TEXT
+
+                return QUICKSTART_TEXT
+            except Exception:
+                pass
+        return _body
 
     registered.append("arifos://init/agent_init")
 
@@ -456,9 +473,7 @@ def register_arifos_resources(mcp: Any) -> list[str]:
             if isinstance(value, (int, float)):
                 return float(value)
             try:
-                return datetime.fromisoformat(
-                    str(value).replace("Z", "+00:00")
-                ).timestamp()
+                return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
             except Exception:
                 return None
 
@@ -480,15 +495,11 @@ def register_arifos_resources(mcp: Any) -> list[str]:
 
         if stale:
             try:
-                with urllib.request.urlopen(
-                    "http://127.0.0.1:7073/health", timeout=3
-                ) as resp:
+                with urllib.request.urlopen("http://127.0.0.1:7073/health", timeout=3) as resp:
                     af = json.loads(resp.read())
                 fq = af.get("fq")
                 flow = {
-                    "fq": (
-                        fq.get("quotient", fq) if isinstance(fq, dict) else fq
-                    ),
+                    "fq": (fq.get("quotient", fq) if isinstance(fq, dict) else fq),
                     "status": af.get("status", "unknown"),
                     "source": "arifFlow :7073 (live refresh)",
                     "refreshed_at": datetime.now(UTC).isoformat(),
@@ -503,9 +514,7 @@ def register_arifos_resources(mcp: Any) -> list[str]:
                         "error": "Neither flow_state.json nor arifFlow available",
                         "action": "Proceed with FQ=0.5 (conservative). Monitor.",
                     }
-                flow.setdefault("warnings", []).append(
-                    f"refresh_failed: {type(exc).__name__}"
-                )
+                flow.setdefault("warnings", []).append(f"refresh_failed: {type(exc).__name__}")
 
         flow["_freshness"] = {
             "age_seconds": age,

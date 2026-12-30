@@ -5145,7 +5145,11 @@ def _mask_sct_egress(resp: Any, tool_name: str, _depth: int = 0) -> Any:
             return out
         if isinstance(resp, list):
             return [_mask_sct_egress(v, tool_name, _depth + 1) for v in resp]
-        if isinstance(resp, str) and ("act_v1." in resp or "act_v2." in resp) and _SCT_FULL_SHAPE.search(resp):
+        if (
+            isinstance(resp, str)
+            and ("act_v1." in resp or "act_v2." in resp)
+            and _SCT_FULL_SHAPE.search(resp)
+        ):
             return _mask_sct_in_string(resp)
         return resp
     except Exception:  # masking must never break a response
@@ -9786,26 +9790,85 @@ def ensure_standard_mcp_output(
             return _stamped
 
         _identity = payload.get("identity", {}) if isinstance(payload, dict) else {}
-        _sid = payload.get("session_id", "unknown")
-        _mode = payload.get("init_mode") or payload.get("mode") or "init"
-        _is_canary = _mode == "canary" or _sid == "unknown"
+        _claims = payload.get("claims") if isinstance(payload.get("claims"), dict) else {}
+        _sid = (
+            payload.get("session_id")
+            or payload.get("_resolved_session_id")
+            or _claims.get("sid")
+            or "unknown"
+        )
+        _mode = str(
+            payload.get("init_mode")
+            or payload.get("mode")
+            or payload.get("_arif_init_mode")
+            or "init"
+        ).lower()
+        _status_hint = str(payload.get("status") or "").upper()
+        _is_blocked = (
+            payload.get("execution_state") == "BLOCKED"
+            or payload.get("can_claim_success") is False
+            or _status_hint in ("HOLD", "ERROR", "VOID")
+        )
+        _is_validate = (
+            payload.get("validation_path") in ("verify_act", "session_store")
+            or ("valid" in payload and ("session_valid" in payload or "claims" in payload))
+            or _mode == "validate"
+        )
+        _is_resume = "session" in payload and "binding" in payload and "governance" in payload
 
-        if _is_canary:
+        if _is_validate:
+            _valid = bool(payload.get("valid") or payload.get("session_valid"))
+            _err = payload.get("error")
+            if _valid:
+                _facts = [
+                    "Validation PASSED — token/session is valid.",
+                    "Claims returned describe the supplied token; no new token was minted.",
+                ]
+                _next_safe = "Validated. Proceed to arif_observe or arif_think with this session."
+            else:
+                _facts = [
+                    "Validation FAILED — the supplied token/session is not valid.",
+                    f"Reason: {_err or 'token invalid or session not found'}",
+                ]
+                _next_safe = (
+                    "Do not proceed on this handle. Call arif_init(mode='init', intent=...) to bind "
+                    "an authentic session, or supply a valid session_token."
+                )
+            _built_mode = "validate"
+        elif _is_blocked:
             _facts = [
-                "Canary probe only (unbound ephemeral session, no mutation/seal authority)",
-                "Session id is unknown; actor is unverified; read-only inspection allowed.",
+                "arif_init refused/held — no new session or authority was granted.",
+                "The handle/session was not bound or validated; do not proceed on it.",
             ]
-            _next_safe = "Session is unbound canary. Call arif_init(mode='init') to bind an authentic session."
-        else:
-            _facts = ["Session bound (deterministic identity bind)"]
+            _next_safe = (
+                "Do not proceed on this handle. Call arif_init(mode='init', intent=...) to bind an "
+                "authentic session, or supply a valid session_token for the handle."
+            )
+            _built_mode = "hold"
+        elif _is_resume:
+            _facts = ["Session resumed (existing session record returned)."]
             _next_safe = "Proceed to arif_observe or arif_think with this session."
+            _built_mode = "resume"
+        else:
+            _is_canary = _mode == "canary" or _sid == "unknown"
+            if _is_canary:
+                _facts = [
+                    "Canary probe only (unbound ephemeral session, no mutation/seal authority)",
+                    "Session id is unknown; actor is unverified; read-only inspection allowed.",
+                ]
+                _next_safe = "Session is unbound canary. Call arif_init(mode='init') to bind an authentic session."
+                _built_mode = "canary"
+            else:
+                _facts = ["Session bound (deterministic identity bind)"]
+                _next_safe = "Proceed to arif_observe or arif_think with this session."
+                _built_mode = "init"
 
         _built = build_standard_mcp_result(
             tool=tool,
             facts=_facts,
             inferences=[
                 {
-                    "type": "canary_probe" if _is_canary else "session_create",
+                    "type": _built_mode,
                     "actor": _identity.get("declared_actor_id", payload.get("actor", "unknown"))
                     if isinstance(_identity, dict)
                     else payload.get("actor", "unknown"),
@@ -9814,7 +9877,7 @@ def ensure_standard_mcp_output(
             confidence=1.0,  # placeholder — stamped over immediately
             next_safe_action=_next_safe,
             raw_result=payload,
-            mode="canary" if _is_canary else "init",
+            mode=_built_mode,
         )
         # A1 + G8 (2026-08-05): preserve engine truth then floor SEAL-over-drift.
         # build_standard_mcp_result invents verdict="SEAL" and drops substrate.
@@ -11171,12 +11234,61 @@ def _proof_spine_validate_summary() -> dict:
         }
 
 
+# ── arif_init canonical mode grammar (ZEN 2026-12-30) ────────────────────────
+INIT_CANONICAL_MODES = ("init", "resume", "validate", "epoch", "challenge")
+_INIT_MODE_ALIASES = {
+    "light": "init",
+    "full": "init",
+    "birth": "init",
+    "init_light": "init",
+    "preflight": "validate",
+    "triage": "validate",
+    "canary": "validate",
+    "status": "validate",
+    "handover": "resume",
+    "epoch_open": "epoch",
+    "epoch_seal": "epoch",
+}
+
+
+def canonicalize_init_mode(
+    mode: str | None, epoch_action: str | None = None
+) -> tuple[str, str | None]:
+    """Resolve an arif_init mode (canonical or legacy alias) to its dispatch verb.
+
+    Returns (dispatch_mode, epoch_action). Raises ValueError for a retired mode
+    (opt_out*) or an invalid epoch request.
+    """
+    _orig = str(mode or "init").strip().lower()
+    if _orig in ("opt_out", "opt_out_profiling"):
+        raise ValueError(
+            f"mode '{_orig}' is retired from arif_init — privacy controls live in arif_memory."
+        )
+    if epoch_action is None:
+        epoch_action = {"epoch_open": "open", "epoch_seal": "seal"}.get(_orig)
+    _m = _INIT_MODE_ALIASES.get(_orig, _orig)
+    if _m == "epoch":
+        _act = str(epoch_action or "").lower()
+        if _act not in ("open", "seal"):
+            raise ValueError(
+                "mode='epoch' requires epoch_action='open' or 'seal' "
+                "(or the legacy epoch_open/epoch_seal aliases)."
+            )
+        return ("epoch_open" if _act == "open" else "epoch_seal"), _act
+    if epoch_action is not None:
+        raise ValueError("epoch_action is only valid with mode='epoch' (or epoch_open/epoch_seal).")
+    return _m, epoch_action
+
+
 def _arif_session_init(
     mode: str = "init",
     actor_id: str | None = None,
     ack_irreversible: bool = False,
     session_id: str | None = None,
     epoch_id: str | None = None,
+    epoch_action: str | None = None,
+    #   ZEN 2026-12-30: canonical 'epoch' mode action — "open" | "seal".
+    #   Legacy modes epoch_open / epoch_seal map onto this.
     previous_session_hash: str | None = None,
     declared_model_key: str | None = None,
     actor_signature: str | None = None,
@@ -11319,6 +11431,80 @@ def _arif_session_init(
             "tool": "arif_init",
             "meta": {"reason": f"unknown parameter(s): {', '.join(sorted(kwargs.keys()))}"},
         }
+    # ── CANONICAL MODE COLLAPSE (ZEN 2026-12-30) ─────────────────────────
+    # 12 declared modes → 5 orthogonal verbs: init | resume | validate | epoch | challenge.
+    # Legacy names stay accepted as aliases (no silent loss) but resolve to the canonical verb.
+    try:
+        mode, epoch_action = canonicalize_init_mode(mode, epoch_action)
+    except ValueError as _mc_exc:
+        return _hold(
+            "arif_init",
+            str(_mc_exc),
+            extra_meta={"allowed_modes": ["init", "resume", "validate", "epoch", "challenge"]},
+        )
+
+    # ── HANDLE DISCIPLINE (SEP-2567 · A2A §7) ────────────────────────────
+    # A session_id is a NAME, not a capability. Modes that bind or reissue a
+    # credential must not accept a bare session handle from a different caller:
+    # reissue requires the matching kernel-signed session_token (same sid, same actor).
+    if (
+        session_id
+        and str(session_id).strip() not in ("", "unknown")
+        and mode in ("init", "challenge")
+    ):
+        _proof_ok = False
+        _proof_claims: dict[str, Any] = {}
+        _stok = session_token
+        if isinstance(_stok, str) and _stok.startswith(("act_v2.", "act_v1.", "sct_v1.")):
+            try:
+                from arifosmcp.runtime.act_token import verify_act as _verify_act_handle
+
+                _cl = _verify_act_handle(_stok)
+                if isinstance(_cl, dict) and str(_cl.get("sid")) == str(session_id):
+                    _proof_ok = True
+                    _proof_claims = _cl
+            except Exception:
+                _proof_ok = False
+        if not _proof_ok:
+            return _hold(
+                "arif_init",
+                "HANDLE_GATE: a bare session_id cannot bind or reissue a token. Present the "
+                "matching kernel-signed session_token (same sid) — or use mode='validate' "
+                "(read-only) / mode='resume'. A handle is a name, not authority.",
+                ["L11", "F11"],
+                extra_meta={
+                    "allowed_modes": ["init", "resume", "validate", "epoch", "challenge"],
+                    "gate": "handle_discipline",
+                },
+            )
+        if (
+            actor_id
+            and _proof_claims.get("actor")
+            and str(actor_id) != str(_proof_claims.get("actor"))
+        ):
+            return _hold(
+                "arif_init",
+                f"HANDLE_GATE: session_id belongs to actor '{_proof_claims.get('actor')}', not '{actor_id}'.",
+                ["L11", "F11"],
+                extra_meta={"gate": "handle_discipline"},
+            )
+    if mode in ("epoch_open", "epoch_seal") and session_id:
+        _sess_owner = None
+        _s = _SESSIONS.get(session_id)
+        if isinstance(_s, dict):
+            _sess_owner = _s.get("actor_id")
+            if not _sess_owner and isinstance(_s.get("actor"), dict):
+                _sess_owner = _s["actor"].get("actor_id")
+        if _sess_owner and actor_id and str(_sess_owner) != str(actor_id):
+            return _hold(
+                "arif_init",
+                f"HANDLE_GATE: session_id belongs to actor '{_sess_owner}', not '{actor_id}'. "
+                "Present the matching session_token.",
+                ["L11", "F11"],
+                extra_meta={"gate": "handle_discipline"},
+                session_id=session_id,
+            )
+
     # ── PRE-SESSION LANE DISPATCHER (Ω-PATCH 2026-06-13, F13 ratified) ─────
     import logging as _atl_logger
 
@@ -11629,7 +11815,9 @@ def _arif_session_init(
 
     # EUREKA EMBODIMENT FIX: explicit null handling before floor check
     # P0: null actor_id should produce clear error, not silent coercion
-    if actor_id is None:
+    # ZEN 2026-12-30: read-only/identity-resolving verbs (validate/resume) may resolve
+    # actor from the supplied token/session record; they need no separate actor_id.
+    if actor_id is None and mode not in ("validate", "resume", "discover", "ping", "audit"):
         return _hold(
             "arif_session_init",
             "actor_id required — null not coerced to anonymous. "
@@ -11638,26 +11826,11 @@ def _arif_session_init(
             session_id=session_id,
         )
 
-    allowed_modes = [
-        "init",
-        "light",
-        "resume",
-        "validate",
-        "preflight",
-        "triage",
-        "canary",
-        "epoch_open",
-        "epoch_seal",
-        # F13 crypto bind: issue single-use Ed25519 challenge nonce
-        "challenge",
-        # F14 — Right #10 (opt out) + Right #6 (refuse profiling).
-        # These modes reduce the session's capability set but
-        # preserve equal constitucional protection. The civilian
-        # is not punished for choosing less.
-        "opt_out",
-        "opt_out_profiling",
-    ]
+    # ZEN 2026-12-30: 5 canonical ignition verbs (legacy names fold onto these).
+    allowed_modes = ["init", "resume", "validate", "epoch", "challenge"]
     legacy_aliases = {
+        # kept as dormant compatibility shims (the top-level canonicalizer already
+        # resolves these before dispatch).
         "status": "validate",
         "handover": "resume",
         "preflight": "validate",
@@ -12811,10 +12984,29 @@ def _arif_session_init(
                 f"session_id not found: {session_id}",
                 extra_meta={"allowed_modes": allowed_modes},
             )
+        _sess_actor = sess.get("actor_id")
+        if not _sess_actor and isinstance(sess.get("actor"), dict):
+            _sess_actor = sess["actor"].get("actor_id")
+        if (
+            actor_id
+            and _sess_actor
+            and str(_sess_actor).strip().lower() != str(actor_id).strip().lower()
+        ):
+            return _hold(
+                "arif_session_init",
+                f"HANDLE_GATE: session_id belongs to actor '{_sess_actor}', not '{actor_id}'. "
+                "Present the matching session_token.",
+                ["L11", "F11"],
+                extra_meta={"gate": "handle_discipline"},
+            )
+        # Never echo the stored bearer token inside the session record.
+        _sess_public = {
+            _k: _v for _k, _v in sess.items() if _k not in ("session_token", "sct", "sct_token")
+        }
         return _ok(
             "arif_session_init",
             {
-                "session": sess,
+                "session": _sess_public,
                 "binding": binding,
                 "governance": governance,
                 "next_allowed_tools": next_allowed_tools,
@@ -12854,12 +13046,25 @@ def _arif_session_init(
 
         if not session_id:
             return {
+                "status": "HOLD",
                 "valid": False,
                 "claims": None,
                 "error": "session_id required for validate (pass ACT token or SEAL session id)",
                 "session_valid": False,
                 "verification": _proof_spine_validate_summary(),
             }
+
+        def _exp_iso_from_claims(_cl: dict[str, Any]) -> str | None:
+            _e = _cl.get("exp") if isinstance(_cl, dict) else None
+            if isinstance(_e, (int, float)):
+                import datetime as _vdt
+
+                return (
+                    _vdt.datetime.fromtimestamp(_e, _vdt.timezone.utc)
+                    .isoformat()
+                    .replace("+00:00", "Z")
+                )
+            return None
 
         _sid_str = str(session_id)
         _recv_prefix = _sid_str[:24]
@@ -12870,6 +13075,7 @@ def _arif_session_init(
             claims = verify_act(_sid_str, expected_actor=actor_id)
             if not claims:
                 return {
+                    "status": "HOLD",
                     "valid": False,
                     "claims": None,
                     "error": "ACT signature/expiry/actor verification failed",
@@ -12878,6 +13084,7 @@ def _arif_session_init(
                     "received_prefix": _recv_prefix,
                 }
             return {
+                "status": "OK",
                 "valid": True,
                 "claims": claims,
                 "error": None,
@@ -12886,6 +13093,7 @@ def _arif_session_init(
                 "validation_path": "verify_act",
                 "actor": claims.get("actor"),
                 "authority": claims.get("auth"),
+                "expires_at": _exp_iso_from_claims(claims),
                 "received_prefix": _recv_prefix,
                 # E2E Proof Spine v1 — bounded proof summary (2026-07-30)
                 "verification": _proof_spine_validate_summary(),
@@ -12893,7 +13101,29 @@ def _arif_session_init(
 
         # SEAL-* session store path (legacy session health)
         _in_store = session_id in _SESSIONS
+        _stored = (
+            _SESSIONS.get(session_id, {}) if isinstance(_SESSIONS.get(session_id), dict) else {}
+        )
+        if _in_store and actor_id:
+            _stored_actor = _stored.get("actor_id")
+            if not _stored_actor and isinstance(_stored.get("actor"), dict):
+                _stored_actor = _stored["actor"].get("actor_id")
+            if (
+                _stored_actor
+                and str(_stored_actor).strip().lower() != str(actor_id).strip().lower()
+            ):
+                return {
+                    "status": "HOLD",
+                    "valid": False,
+                    "claims": None,
+                    "error": "session_id belongs to a different actor — present the matching session_token",
+                    "session_id": session_id,
+                    "session_valid": False,
+                    "validation_path": "session_store",
+                    "received_prefix": _recv_prefix,
+                }
         return {
+            "status": "OK" if _in_store else "HOLD",
             "valid": _in_store,
             "claims": None,
             "error": None if _in_store else f"session_id not found or expired: {session_id}",
@@ -12903,6 +13133,8 @@ def _arif_session_init(
             "next_allowed_tools": next_allowed_tools if _in_store else [],
             "session_valid": _in_store,
             "validation_path": "session_store",
+            "authority": _stored.get("authority") if _in_store else None,
+            "expires_at": _stored.get("expires_at") if _in_store else None,
             "received_prefix": _recv_prefix,
             "counterparty_receipt": _SESSIONS.get(session_id, {}).get("counterparty_receipt"),
             "context_receipt": _SESSIONS.get(session_id, {}).get("context_receipt"),
@@ -13048,7 +13280,7 @@ def _arif_session_init(
     return _hold(
         "arif_session_init",
         f"Unknown mode: {mode}",
-        extra_meta={"allowed_modes": allowed_modes},
+        extra_meta={"error_code": "INVALID_MODE", "allowed_modes": allowed_modes},
     )
 
 
@@ -21611,11 +21843,7 @@ def _arif_judge_deliberate(
         (contract_c_kwargs or {}).get("approved_action_hash")
         if isinstance(contract_c_kwargs, dict)
         else None
-    ) or (
-        (proof or {}).get("approved_action_hash")
-        if isinstance(proof, dict)
-        else None
-    )
+    ) or ((proof or {}).get("approved_action_hash") if isinstance(proof, dict) else None)
     _candidate_hash = hashlib.sha256((candidate or "").encode("utf-8")).hexdigest()
     _state_hash = getattr(contract, "state_hash", None) or _candidate_hash
     seal_output.setdefault("seal_verdict_id", _seal_ref)
@@ -21694,12 +21922,7 @@ def _derive_action_and_resource_from_candidate(
             actions.append(act.strip())
         if isinstance(obj.get("allowed_actions"), list):
             actions.extend(str(a).strip() for a in obj["allowed_actions"] if str(a).strip())
-        res = (
-            obj.get("f6_resource")
-            or obj.get("resource")
-            or obj.get("path")
-            or obj.get("target")
-        )
+        res = obj.get("f6_resource") or obj.get("resource") or obj.get("path") or obj.get("target")
         if isinstance(res, str) and res.strip():
             resources.append(res.strip())
         if isinstance(obj.get("resource_patterns"), list):
@@ -21751,11 +21974,7 @@ def _mint_binding_for_final_seal(
             (contract_c_kwargs or {}).get("consent_scope_id")
             if isinstance(contract_c_kwargs, dict)
             else None
-        ) or (
-            (proof or {}).get("consent_scope_id")
-            if isinstance(proof, dict)
-            else None
-        )
+        ) or ((proof or {}).get("consent_scope_id") if isinstance(proof, dict) else None)
         _actions, _resources = _derive_action_and_resource_from_candidate(
             candidate, contract_c_kwargs, proof
         )
@@ -22133,7 +22352,8 @@ async def _arif_judge_deliberate_tool(
                 candidate=candidate,
                 actor_id=str(_capped.get("actor_id") or actor_id or ""),
                 session_id=session_id,
-                seal_ref=str(_capped.get("seal_verdict_id") or constitutional_chain_id or "") or None,
+                seal_ref=str(_capped.get("seal_verdict_id") or constitutional_chain_id or "")
+                or None,
                 explicit_action_hash=_exp_hash,
                 candidate_hash=_cand_hash,
                 judge_mode=mode,
@@ -23443,13 +23663,21 @@ def _arif_vault_seal(
 
             _vr = _vc_audit(scope="canonical")
             if _vr is not None:
-                _get = (lambda k, d=None: _vr.get(k, d)) if isinstance(_vr, dict) else (lambda k, d=None: getattr(_vr, k, d))
+                _get = (
+                    (lambda k, d=None: _vr.get(k, d))
+                    if isinstance(_vr, dict)
+                    else (lambda k, d=None: getattr(_vr, k, d))
+                )
                 _chain_valid = bool(_get("verified", False))
                 _gaps = _get("gaps", [])
                 _broken_links = len(_gaps) if isinstance(_gaps, list) else int(_gaps or 0)
                 if isinstance(_gaps, list) and _gaps:
                     _g0 = _gaps[0]
-                    _first_break_idx = (_g0.get("index") if isinstance(_g0, dict) else getattr(_g0, "line_no", getattr(_g0, "seq", 0)))
+                    _first_break_idx = (
+                        _g0.get("index")
+                        if isinstance(_g0, dict)
+                        else getattr(_g0, "line_no", getattr(_g0, "seq", 0))
+                    )
                 elif _broken_links > 0:
                     _first_break_idx = 0
                 _last_hash = _get("head_hash") or _get("last_hash") or _get("tail_hash")
@@ -23459,14 +23687,20 @@ def _arif_vault_seal(
         if _last_hash is None and _VAULT_LEDGER:
             _last_row = _VAULT_LEDGER[-1]
             if isinstance(_last_row, dict):
-                _last_hash = _last_row.get("hash") or _last_row.get("entry_hash") or _last_row.get("seal_hash")
+                _last_hash = (
+                    _last_row.get("hash")
+                    or _last_row.get("entry_hash")
+                    or _last_row.get("seal_hash")
+                )
         return _inject_nine_signal(
             SealOutput(
                 status="OK",
                 result={
                     "entries": _disk_entries if _disk_entries is not None else len(_VAULT_LEDGER),
                     "disk_entries": _disk_entries,
-                    "ephemeral_ram_entries": max(0, len(_VAULT_LEDGER) - _disk_entries) if _disk_entries is not None else 0,
+                    "ephemeral_ram_entries": max(0, len(_VAULT_LEDGER) - _disk_entries)
+                    if _disk_entries is not None
+                    else 0,
                     "vault_file": _audit_vault_path,
                     "canonical_entries": _canonical_entries,
                     "chain_valid": _chain_valid,
@@ -25161,12 +25395,14 @@ async def _arif_forge_execute_tool(
             result["f6_binding"] = _f6_binding
             result.setdefault("correlation", {})
             if isinstance(result["correlation"], dict):
-                result["correlation"].update({
-                    "binding_id": _f6_binding.get("binding_id") or "",
-                    "consent_scope_id": _f6_binding.get("consent_scope_id"),
-                    "seal_verdict_id": _f6_binding.get("seal_verdict_id") or seal_verdict_id,
-                    "session_id": _f6_binding.get("session_id") or session_id,
-                })
+                result["correlation"].update(
+                    {
+                        "binding_id": _f6_binding.get("binding_id") or "",
+                        "consent_scope_id": _f6_binding.get("consent_scope_id"),
+                        "seal_verdict_id": _f6_binding.get("seal_verdict_id") or seal_verdict_id,
+                        "session_id": _f6_binding.get("session_id") or session_id,
+                    }
+                )
         return result
     finally:
         if trace:

@@ -51,6 +51,7 @@ def is_act_token(value: Any) -> bool:
     """Return True if value looks like an ACT bearer token (v2, v1, or legacy)."""
     return isinstance(value, str) and value.startswith(ACT_TOKEN_PREFIXES)
 
+
 VALID_AUTH = frozenset(
     {
         "OBSERVE_ONLY",
@@ -884,6 +885,7 @@ def verify_act(
     def _fc(code: str) -> None:
         if failure_code is not None:
             failure_code.append(code)
+
     if not token or not isinstance(token, str):
         return None
 
@@ -1536,8 +1538,12 @@ def echo_canonical_session(
                         or sess.get("actor_band")
                         or resolved_band
                     )
-                if not resolved_token:
-                    resolved_token = sess.get("session_token")
+                # HANDLE DISCIPLINE (ZEN 2026-12-30): a session_id is a NAME, not
+                # authority. NEVER adopt the stored bearer token from the session
+                # record for a bare handle — that turned validate/resume/refusals
+                # into an owner-token echo for any caller who knew the id.
+                # resolved_token comes only from the response itself (a fresh mint)
+                # or a token the caller already presented.
                 if sess.get("actor_verified") is not None:
                     actor_verified = bool(sess.get("actor_verified"))
                 if sess.get("signature_verified") is not None:
@@ -1750,9 +1756,7 @@ def mint_child_act(
         raise DelegationDenied("redelegation not permitted by parent token")
     depth = parent_depth + 1
     if depth > MAX_DELEGATION_DEPTH:
-        raise DelegationDenied(
-            f"delegation depth {depth} exceeds max {MAX_DELEGATION_DEPTH}"
-        )
+        raise DelegationDenied(f"delegation depth {depth} exceeds max {MAX_DELEGATION_DEPTH}")
 
     child_ttl = max(1, min(int(ttl), parent_exp - now))
 

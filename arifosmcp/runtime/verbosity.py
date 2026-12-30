@@ -188,19 +188,37 @@ def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str,
             meta_copy["actor_id"] = canon_actor
         out["meta"] = meta_copy
 
-    # If no action was evaluated at init, verdict MUST be NOT_EVALUATED (not HOLD/DENY/PROCEED/DEGRADED).
+    # ZEN 2026-12-30: a HOLD refusal is a decision, not "nothing evaluated".
+    # Laundering HOLD -> NOT_EVALUATED made the compact status line read OK.
+    _cur_v = str(out.get("verdict") or "").upper()
+    _status_now = str(out.get("status") or "").upper()
+    _res_block = out.get("result") if isinstance(out.get("result"), dict) else {}
+    _is_refusal = (
+        _status_now in ("HOLD", "ERROR", "VOID")
+        or _cur_v in ("HOLD", "DENY", "VOID", "SABAR")
+        or _res_block.get("execution_state") == "BLOCKED"
+    )
     verdicts_blk = out.get("verdicts")
     action_state = (
         str(verdicts_blk.get("action", {}).get("state") or "").upper()
         if isinstance(verdicts_blk, dict) and isinstance(verdicts_blk.get("action"), dict)
         else ""
     )
-    if action_state == "NOT_EVALUATED" or (
-        not action_state and str(out.get("verdict") or "").upper() in ("OBSERVE_ONLY", "HOLD", "DENY", "PROCEED", "DEGRADED", "")
+    if not _is_refusal and (
+        action_state == "NOT_EVALUATED"
+        or (not action_state and _cur_v in ("OBSERVE_ONLY", "PROCEED", "DEGRADED", ""))
     ):
         out["verdict"] = "NOT_EVALUATED"
         if "effective_verdict" in out:
             out["effective_verdict"] = "NOT_EVALUATED"
+    if (_status_now == "HOLD" or _res_block.get("execution_state") == "BLOCKED") and _cur_v in (
+        "",
+        "OBSERVE_ONLY",
+        "NOT_EVALUATED",
+    ):
+        out["verdict"] = "HOLD"
+        if "effective_verdict" in out:
+            out["effective_verdict"] = "HOLD"
 
     # Never contradict OBSERVE_ONLY with claimed EXECUTIVE authority for anonymous callers.
     _auth_now = str(out.get("authority") or out.get("authority_scope") or "").upper()
@@ -209,6 +227,30 @@ def _reconcile_arif_init_identity_and_verdict(resp: dict[str, Any]) -> dict[str,
             out["authority_claim"] = "OBSERVE_ONLY"
 
     return out
+
+
+def _iso_from_jwt_exp(token: Any) -> str | None:
+    """Surface a token's ``exp`` claim as an ISO-8601 UTC string (handle expiry on the wire)."""
+    if not isinstance(token, str) or not token.startswith(("act_v2.", "act_v1.", "sct_v1.")):
+        return None
+    try:
+        import base64 as _b64
+        import datetime as _dt
+        import json as _json
+
+        _p = token.split(".")[1]
+        _p += "=" * (4 - len(_p) % 4)
+        _claims = _json.loads(_b64.urlsafe_b64decode(_p))
+        _exp = _claims.get("exp")
+        if isinstance(_exp, (int, float)):
+            return (
+                _dt.datetime.fromtimestamp(_exp, _dt.timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z")
+            )
+    except Exception:
+        return None
+    return None
 
 
 def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
@@ -245,28 +287,87 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
         if isinstance(_auth, dict):
             _auth = _auth.get("level") or _auth.get("scope") or "OBSERVE_ONLY"
         _exp = _rec.get("expires_at") or _rec.get("session_expires_at") or _res_in.get("expires_at")
+        _tok_out = _rec.get("session_token") or _res_in.get("session_token")
+        if not _exp:
+            _exp = _iso_from_jwt_exp(_tok_out)
+        _status_out = str(_rec.get("status") or "OK")
+        _res_block_c = _res_in if isinstance(_res_in, dict) else {}
+        _blocked_compact = (
+            _status_out.upper() in ("HOLD", "ERROR", "VOID")
+            or _res_block_c.get("execution_state") == "BLOCKED"
+        )
+        _verdict_out = (
+            "HOLD"
+            if _blocked_compact
+            else (_rec.get("effective_verdict") or _rec.get("verdict") or "NOT_EVALUATED")
+        )
         _init_out: dict[str, Any] = {
-            "status": "OK" if _rec.get("verdict") == "NOT_EVALUATED" and str(_rec.get("status") or "").upper() not in ("ERROR", "VOID") else _rec.get("status", "OK"),
+            "status": _status_out,
             "tool": "arif_init",
-            "verdict": _rec.get("verdict", "NOT_EVALUATED"),
+            "verdict": _verdict_out,
             "actor_id": _rec.get("actor_id", "anonymous"),
             "actor_verified": bool(_rec.get("actor_verified", False)),
             "authority": str(_auth),
             "session_id": _rec.get("session_id") or _res_in.get("session_id"),
             "expires_at": _exp,
-            "session_token": _rec.get("session_token") or _res_in.get("session_token"),
-            "mutation_allowed": False if str(_auth) == "OBSERVE_ONLY" else bool(_rec.get("mutation_allowed", False)),
-            "seal_allowed": False if str(_auth) == "OBSERVE_ONLY" else bool(_rec.get("seal_allowed", False)),
+            "session_token": _tok_out,
+            "mutation_allowed": False
+            if str(_auth) == "OBSERVE_ONLY"
+            else bool(_rec.get("mutation_allowed", False)),
+            "seal_allowed": False
+            if str(_auth) == "OBSERVE_ONLY"
+            else bool(_rec.get("seal_allowed", False)),
             "call_hash": _rec.get("call_hash"),
             "trace_id": _rec.get("trace_id"),
             "signature": _rec.get("signature"),
             "delta_S": _rec.get("delta_S"),
             "next_safe_action": _rec.get("next_safe_action") or _res_in.get("next_safe_action"),
-            "full_attestation_resource": "arifos://init/agent_init",
+            "full_attestation_resource": "arifos://quickstart",
         }
+        # ZEN 2026-12-30: carry the semantic result for non-init verbs (validate
+        # returns valid/claims/error; without this the compact contract erased
+        # the whole validate answer and left only a canary line).
+        _is_validate_res = _res_in.get("validation_path") in ("verify_act", "session_store") or (
+            "valid" in _res_in and ("session_valid" in _res_in or "claims" in _res_in)
+        )
+        if _is_validate_res:
+            _vc = {
+                k: _res_in.get(k)
+                for k in (
+                    "valid",
+                    "claims",
+                    "error",
+                    "session_valid",
+                    "validation_path",
+                    "authority",
+                    "expires_at",
+                    "actor",
+                    "received_prefix",
+                )
+                if k in _res_in
+            }
+            _vc.setdefault("session_id", _rec.get("session_id"))
+            _init_out["result"] = _vc
+        elif _status_out.upper() in ("HOLD", "ERROR", "VOID"):
+            _init_out["result"] = {
+                "status": _status_out,
+                "tool": "arif_init",
+                "execution_state": _rec.get("execution_state") or "BLOCKED",
+                "can_mutate": False,
+            }
         if isinstance(_rec.get("meta"), dict):
             _init_out["meta"] = _rec["meta"]
-        return _init_out
+        # The published outputSchema also requires result, timestamp, nine_signal and
+        # reasons. Returning without them makes every schema-strict client reject the
+        # default reply (-32602). Carry the kernel's own readings; never let the completer
+        # infer a SAFE signal from status=OK on a session whose identity is unverified.
+        _init_out["nine_signal"] = _rec.get("nine_signal") or {
+            "overall": {"state": "TIDAK_PASTI", "en": "UNMEASURED"}
+        }
+        for _key in ("timestamp", "reasons"):
+            if _rec.get(_key):
+                _init_out[_key] = _rec[_key]
+        return complete_envelope(_init_out)
     if verbosity is None or verbosity == "standard":
         return response  # default behavior unchanged
     if verbosity == "full":
@@ -779,13 +880,17 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
         # Pipe irfan_review to witness ledger if present, then replace with concise recommendation
         _ir = meta_dict.pop("irfan_review", None)
         if _ir and isinstance(_ir, dict):
-            _pipe_governance_telemetry("irfan_review", _ir, minimal.get("session_id"), minimal.get("tool"))
+            _pipe_governance_telemetry(
+                "irfan_review", _ir, minimal.get("session_id"), minimal.get("tool")
+            )
             meta_dict["irfan_recommendation"] = _ir.get("recommendation", "CONCERN")
 
         # Compact sesat_event to id & code, full event is already recorded by emit_sesat
         _se = meta_dict.pop("sesat_event", None)
         if _se and isinstance(_se, dict):
-            _pipe_governance_telemetry("sesat_event", _se, minimal.get("session_id"), minimal.get("tool"))
+            _pipe_governance_telemetry(
+                "sesat_event", _se, minimal.get("session_id"), minimal.get("tool")
+            )
             if _se.get("id"):
                 meta_dict["sesat_id"] = _se["id"]
             if _se.get("failure_code"):
@@ -798,11 +903,23 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
     # arifos://init/agent_init.
     if minimal.get("tool") == "arif_init":
         _res_in = minimal.get("result") if isinstance(minimal.get("result"), dict) else {}
-        _sr_in = _res_in.get("software_release") if isinstance(_res_in.get("software_release"), dict) else (
-            response.get("software_release") if isinstance(response.get("software_release"), dict) else {}
+        _sr_in = (
+            _res_in.get("software_release")
+            if isinstance(_res_in.get("software_release"), dict)
+            else (
+                response.get("software_release")
+                if isinstance(response.get("software_release"), dict)
+                else {}
+            )
         )
-        _vs_in = _res_in.get("vps_snapshot") if isinstance(_res_in.get("vps_snapshot"), dict) else (
-            response.get("vps_snapshot") if isinstance(response.get("vps_snapshot"), dict) else {}
+        _vs_in = (
+            _res_in.get("vps_snapshot")
+            if isinstance(_res_in.get("vps_snapshot"), dict)
+            else (
+                response.get("vps_snapshot")
+                if isinstance(response.get("vps_snapshot"), dict)
+                else {}
+            )
         )
         _sub_in = minimal.get("substrate") if isinstance(minimal.get("substrate"), dict) else {}
         _compact = {
@@ -817,7 +934,8 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
             "actor_verified": minimal.get("actor_verified"),
             "autonomy_band": minimal.get("autonomy_band"),
             "authority": minimal.get("authority"),
-            "allowed_next_verbs": minimal.get("allowed_next_verbs") or _res_in.get("allowed_next_verbs"),
+            "allowed_next_verbs": minimal.get("allowed_next_verbs")
+            or _res_in.get("allowed_next_verbs"),
             "mutation_allowed": minimal.get("mutation_allowed", False),
             "seal_allowed": minimal.get("seal_allowed", False),
             "substrate_state": _sub_in.get("state") or _res_in.get("substrate_state") or "UNKNOWN",
@@ -832,7 +950,7 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
             "trace_id": minimal.get("trace_id"),
             "signature": minimal.get("signature"),
             "next_safe_action": minimal.get("next_safe_action"),
-            "full_attestation_resource": "arifos://init/agent_init",
+            "full_attestation_resource": "arifos://quickstart",
         }
         # P0 (2026-12-07): the published outputSchema for arif_init REQUIRES
         # result/meta/timestamp/nine_signal/reasons on top of status/tool.
@@ -846,10 +964,13 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
     return minimal
 
 
-def _pipe_governance_telemetry(kind: str, payload: dict[str, Any], session_id: Any, tool: Any) -> None:
+def _pipe_governance_telemetry(
+    kind: str, payload: dict[str, Any], session_id: Any, tool: Any
+) -> None:
     """Pipe heavy governance diagnostics to witness ledger instead of wire output."""
     try:
         import json as _json, os as _os, time as _time
+
         witness_dir = "/var/lib/arifos/witness"
         if not _os.path.exists(witness_dir):
             _os.makedirs(witness_dir, exist_ok=True)

@@ -96,7 +96,6 @@ def _linked_prompt(
     }
 
 
-
 def register_arifos_prompts(mcp: Any) -> list[str]:
     """Register the 13 governed hooks.
 
@@ -138,11 +137,12 @@ def register_arifos_prompts(mcp: Any) -> list[str]:
             "legacy_name": "000 🌱 IGNITE",
         },
     )
-    def hook_000_ignite(actor_id: str, intent: str) -> str:
+    def hook_000_ignite(intent: str, actor_id: str | None = None) -> str:
         """s000_ignite — Position Zero (/000) Sovereign Anchor. Identity before action. REALITY > EVERYTHING."""
+        _actor_display = actor_id or "<optional>"
         return f"""s000_ignite — Identity ignition hook
 
-actor_id: {actor_id}
+actor_id: {_actor_display}
 intent: {intent}
 
 ## Invariant

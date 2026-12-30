@@ -178,10 +178,28 @@ async def read_resource_content(uri: str) -> str:
         try:
             doc = json.loads(raw)
         except ValueError:
-            return json.dumps({"error": "contract_mismatch", "uri": uri, "expected": "arifos.carry_forward.v3", "found": "invalid-json"})
+            return json.dumps(
+                {
+                    "error": "contract_mismatch",
+                    "uri": uri,
+                    "expected": "arifos.carry_forward.v3",
+                    "found": "invalid-json",
+                }
+            )
         if not isinstance(doc, dict) or doc.get("schema") != "arifos.carry_forward.v3":
-            found = type(doc).__name__ if not isinstance(doc, dict) else doc.get("schema", "schema-less dict")
-            return json.dumps({"error": "contract_mismatch", "uri": uri, "expected": "arifos.carry_forward.v3", "found": found})
+            found = (
+                type(doc).__name__
+                if not isinstance(doc, dict)
+                else doc.get("schema", "schema-less dict")
+            )
+            return json.dumps(
+                {
+                    "error": "contract_mismatch",
+                    "uri": uri,
+                    "expected": "arifos.carry_forward.v3",
+                    "found": found,
+                }
+            )
         # F13 2026-10-20: sovereign memory is not served to unverified callers.
         try:
             from arifosmcp.runtime.fastmcp_ext.resources import (
@@ -231,8 +249,21 @@ async def read_resource_content(uri: str) -> str:
             Path("/root/AAA/prompts/SALAM_AAA_INIT.md"),
         ):
             if p.is_file():
-                return p.read_text(encoding="utf-8")
-        return "ERROR: INIT.md not found"
+                _txt = p.read_text(encoding="utf-8")
+                if "SUPERSEDED" in _txt[:300] or "IGNORE THIS FILE" in _txt[:500]:
+                    try:
+                        from arifosmcp.resources.quickstart import QUICKSTART_TEXT
+
+                        return QUICKSTART_TEXT
+                    except Exception:
+                        pass
+                return _txt
+        try:
+            from arifosmcp.resources.quickstart import QUICKSTART_TEXT
+
+            return QUICKSTART_TEXT
+        except Exception:
+            return "ERROR: INIT.md not found"
 
     # ── TREE777 + generic handlers ──
     from arifosmcp.resources.tree777 import handle_resource

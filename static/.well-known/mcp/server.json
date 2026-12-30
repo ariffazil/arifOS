@@ -95,6 +95,17 @@
             "default": null,
             "description": "JSON object of background facts to bind into the session, e.g. {\"repo\": \"arifOS\", \"task\": \"fix-tests\"}."
           },
+          "epoch_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "evidence": {
             "anyOf": [
               {
@@ -124,19 +135,12 @@
           },
           "mode": {
             "default": "init",
-            "description": "What to do: 'init' (default) starts a new governed session; 'preflight' checks an existing session's state without creating one; 'resume' re-attaches to the session in session_id; 'validate' re-checks credentials; 'canary' is a transport probe; 'triage' (session health preflight — inspects active session state, holds, and next safe kernel verb; distinct from arif_route's task intent ranking); 'epoch_open'/'epoch_seal' bracket a long working window; 'light' is a minimal session; 'opt_out' records a privacy opt-out.",
+            "description": "What to do (5 canonical verbs): 'init' (default) binds a new governed session and mints a token; 'resume' returns an existing session record; 'validate' checks the supplied token/session and returns {valid, claims, error, authority, expires_at} without minting; 'epoch' brackets a long working window with epoch_action='open'|'seal'; 'challenge' issues a single-use Ed25519 nonce. Legacy aliases still accepted: light/full→init, preflight/triage/canary/status→validate, handover→resume, epoch_open/epoch_seal→epoch. Privacy opt-out lives in arif_memory.",
             "enum": [
               "init",
-              "light",
               "resume",
               "validate",
-              "canary",
-              "preflight",
-              "triage",
-              "epoch_open",
-              "epoch_seal",
-              "opt_out",
-              "opt_out_profiling",
+              "epoch",
               "challenge"
             ],
             "type": "string"
@@ -168,7 +172,7 @@
               }
             ],
             "default": null,
-            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+            "description": "Session id returned by arif_init (looks like 'SEAL-<hex16>'). Pass it on every call after init so the action is attributed to your governed session."
           },
           "tenant_id": {
             "anyOf": [
@@ -535,7 +539,7 @@
               }
             ],
             "default": null,
-            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+            "description": "Session id returned by arif_init (looks like 'SEAL-<hex16>'). Pass it on every call after init so the action is attributed to your governed session."
           },
           "session_token": {
             "anyOf": [
@@ -950,7 +954,7 @@
               }
             ],
             "default": null,
-            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+            "description": "Session id returned by arif_init (looks like 'SEAL-<hex16>'). Pass it on every call after init so the action is attributed to your governed session."
           },
           "session_token": {
             "anyOf": [
@@ -1335,7 +1339,7 @@
               }
             ],
             "default": null,
-            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+            "description": "Session id returned by arif_init (looks like 'SEAL-<hex16>'). Pass it on every call after init so the action is attributed to your governed session."
           },
           "session_token": {
             "anyOf": [
@@ -2146,7 +2150,7 @@
               }
             ],
             "default": null,
-            "description": "Session id returned by arif_init (looks like 'sess-…'). Pass it on every call after init so the action is attributed to your governed session."
+            "description": "Session id returned by arif_init (looks like 'SEAL-<hex16>'). Pass it on every call after init so the action is attributed to your governed session."
           }
         },
         "required": [

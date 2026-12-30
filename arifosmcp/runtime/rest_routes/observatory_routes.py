@@ -3438,9 +3438,11 @@ def _findings_block(
         try:
             import subprocess as _sp
 
+            # Same workspace the probe reads; another checkout is not evidence about it.
+            source_repo = os.getenv("ARIFOS_SOURCE_REPO", "/root/arifOS")
             source_c = source_c or (
                 _sp.run(
-                    ["git", "-C", "/root/arifOS", "rev-parse", "--short", "HEAD"],
+                    ["git", "-C", source_repo, "rev-parse", "--short", "HEAD"],
                     capture_output=True,
                     text=True,
                     timeout=5,
@@ -3469,7 +3471,17 @@ def _findings_block(
             "OPEN",
             f"source={source_c} deployed={deploy_c} workspace_dirty={source_dirty}",
         )
-        f008_desc = "Deployed commit not aligned with source HEAD"
+        # The deploy probe reports "unknown" when it cannot read a commit.
+        if not source_c or not deploy_c or deploy_c == "unknown":
+            f008_desc = "Deployed commit or source HEAD not measured"
+        elif not commits_match:
+            f008_desc = "Deployed commit not aligned with source HEAD"
+        elif source_dirty is True:
+            f008_desc = (
+                "Deployed commit matches source HEAD; source workspace has uncommitted changes"
+            )
+        else:
+            f008_desc = "Deployed commit matches source HEAD; workspace state not measured"
 
     findings: list[dict[str, Any]] = [
         {

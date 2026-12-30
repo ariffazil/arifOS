@@ -190,16 +190,9 @@
       "requires_auth": false,
       "modes": [
         "init",
-        "light",
         "resume",
         "validate",
-        "canary",
-        "preflight",
-        "triage",
-        "epoch_open",
-        "epoch_seal",
-        "opt_out",
-        "opt_out_profiling",
+        "epoch",
         "challenge"
       ],
       "eureka_insight": "F1: ∃ undo(a) — irreversibility requires explicit human ack.",

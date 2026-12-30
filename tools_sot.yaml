@@ -25,16 +25,9 @@ tools:
       - L12_INJECTION
     modes:
       - init
-      - light
       - resume
       - validate
-      - canary
-      - preflight
-      - triage
-      - epoch_open
-      - epoch_seal
-      - opt_out
-      - opt_out_profiling
+      - epoch
       - challenge
 
   - id: arif_observe

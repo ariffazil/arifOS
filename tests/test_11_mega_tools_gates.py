@@ -38,13 +38,10 @@ def test_unknown_init_mode_holds_with_allowed_modes() -> None:
     assert "Unknown mode" in result["meta"]["reason"]
     assert result["meta"]["allowed_modes"] == [
         "init",
-        "light",
         "resume",
         "validate",
-        "epoch_open",
-        "epoch_seal",
-        "opt_out",
-        "opt_out_profiling",
+        "epoch",
+        "challenge",
     ]
 
 

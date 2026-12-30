@@ -288,7 +288,7 @@ _TOOL_DESCRIPTIONS: dict[str, str] = {
 
 _COMMON_PARAM_DOCS: dict[str, str] = {
     "session_id": (
-        "Session id returned by arif_init (looks like 'sess-…'). Pass it on every "
+        "Session id returned by arif_init (looks like 'SEAL-<hex16>'). Pass it on every "
         "call after init so the action is attributed to your governed session."
     ),
     "session_token": (
@@ -332,14 +332,14 @@ _COMMON_PARAM_DOCS: dict[str, str] = {
 _PARAM_DOCS: dict[str, dict[str, str]] = {
     "arif_init": {
         "mode": (
-            "What to do: 'init' (default) starts a new governed session; "
-            "'preflight' checks an existing session's state without creating one; "
-            "'resume' re-attaches to the session in session_id; 'validate' "
-            "re-checks credentials; 'canary' is a transport probe; 'triage' "
-            "(session health preflight — inspects active session state, holds, "
-            "and next safe kernel verb; distinct from arif_route's task intent ranking); "
-            "'epoch_open'/'epoch_seal' bracket a long working window; 'light' is a minimal "
-            "session; 'opt_out' records a privacy opt-out."
+            "What to do (5 canonical verbs): 'init' (default) binds a new governed "
+            "session and mints a token; 'resume' returns an existing session record; "
+            "'validate' checks the supplied token/session and returns {valid, claims, "
+            "error, authority, expires_at} without minting; 'epoch' brackets a long "
+            "working window with epoch_action='open'|'seal'; 'challenge' issues a "
+            "single-use Ed25519 nonce. Legacy aliases still accepted: light/full→init, "
+            "preflight/triage/canary/status→validate, handover→resume, epoch_open/"
+            "epoch_seal→epoch. Privacy opt-out lives in arif_memory."
         ),
         "ack_irreversible": (
             "Set true to acknowledge that session records are permanent audit "
@@ -635,9 +635,7 @@ _PARAM_DOCS: dict[str, dict[str, str]] = {
             "include pointers to evidence (paths, URLs, receipt ids), not bare "
             "assertions."
         ),
-        "sender": (
-            "Filing agent identity, e.g. 'kimi-code/FI-008'. Defaults to actor_id."
-        ),
+        "sender": ("Filing agent identity, e.g. 'kimi-code/FI-008'. Defaults to actor_id."),
         "platform": ("Originating surface tag, e.g. 'mcp' (default), 'telegram'."),
         "thread_id": (
             "Thread to file into, read, or ack — groups related reports so a "
@@ -657,10 +655,7 @@ _PARAM_DOCS: dict[str, dict[str, str]] = {
         "limit": ("Maximum reports to return (mode=inbox). Default 20."),
         "mark_read": ("Mark the returned inbox reports as read."),
         "force": ("Bypass coalescing guards when flushing. Use sparingly."),
-        "dry_run": (
-            "Validate and preview the report without storing it — no lane write "
-            "happens."
-        ),
+        "dry_run": ("Validate and preview the report without storing it — no lane write happens."),
     },
 }
 
@@ -1074,8 +1069,7 @@ def _runtime_contracts() -> dict[str, dict[str, Any]]:
                 _props.pop(param, None)
             if input_schema.get("required"):
                 input_schema["required"] = [
-                    r for r in input_schema["required"]
-                    if r != "_envelope" and r not in _to_strip
+                    r for r in input_schema["required"] if r != "_envelope" and r not in _to_strip
                 ]
         # INPUT-CONTRACT FACADES (2026-10-15 hardening): advertise required
         # minimums for arif_init / arif_seal (forge has its own facade in

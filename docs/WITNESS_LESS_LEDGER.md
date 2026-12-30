@@ -1,0 +1,11 @@
+# Witness-less Ledger
+
+Merges that proceeded with the **External Witness Check (W³)** red. Each is
+**PROVISIONAL (unwitnessed)**: not a verified merge. Required by the W³ gate
+message in `.github/workflows/external-witness.yml`. Append-only; history is
+never erased. A later valid attestation is recorded as a retroactive review on
+the same row, it does not delete the row.
+
+| # | Date (+08) | PR | Code head merged | Authorised by | Reason witness absent | Compensating evidence | Retro review |
+|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-30 | #1175 | `e2d9804a6a106412cfc58ffd9c9f65dc4e83ae30` (fix `55ffe1f` + test) | Arif (F13), "path 3" 2026-12-30 11:08 | Invited witness (github:azwafazil) had not attested; fleet has no other non-author identity | Live session_id bearer-token leak in production (`77ce8f1`) and on `main`; regression guard `tests/runtime/test_session_id_token_leak_guard.py` passes on `55ffe1f`, fails on `main@6508fcc` and `77ce8f1`; required check Test Suite (3.13) green | Pending: github:azwafazil |
