@@ -16,13 +16,12 @@ tracer for arifOS tool observability.
 DITEMPA BUKAN DIBERI -- Forged, Not Given
 """
 
+import asyncio
 import logging
 import os
 import uuid
 from datetime import UTC, datetime
 from typing import Any
-
-import httpx
 
 _tracer_logger = logging.getLogger("arifos.langfuse_tracer")
 
@@ -111,7 +110,15 @@ class LangfuseSpan:
 
 
 class LangfuseTrace:
-    """Lightweight async Langfuse v4 REST ingester — fire-and-forget, non-blocking."""
+    """Lightweight async Langfuse v4 REST ingester — fire-and-forget, non-blocking.
+
+    ``_ingest`` hands each batch to the one sender thread in runtime.telemetry, so
+    a slow or dead collector cannot spend its caller's deadline. It used to await
+    each POST (15 s client timeout): ``arif_judge`` makes three calls here inside
+    an 8 s budget, and a slow collector turned finished judgments into
+    LATENCY_TIMEOUT. A thread and not a task, because stdio runs every tool call
+    in an event loop of its own and cancels what is left when the call returns.
+    """
 
     def __init__(self, base_url: str | None = None):
         self.base_url = (
@@ -120,7 +127,6 @@ class LangfuseTrace:
         self.public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
         self.secret_key = os.getenv("LANGFUSE_SECRET_KEY")
         self.enabled = bool(self.public_key and self.secret_key)
-        self._http = httpx.AsyncClient(timeout=15.0)
         if self.enabled:
             _tracer_logger.info(
                 "LangfuseTrace enabled — host=%s key_prefix=%s...",
@@ -133,17 +139,17 @@ class LangfuseTrace:
             )
 
     async def _ingest(self, batch: list[dict[str, Any]]) -> None:
+        """Queue one batch and return at once; never waits on the network."""
         if not self.enabled:
             return
-        try:
-            # self.enabled guarantees public_key and secret_key are non-None
-            await self._http.post(
-                f"{self.base_url}/api/public/ingestion",
-                json={"batch": batch},
-                auth=(self.public_key, self.secret_key),  # type: ignore[arg-type]
-            )
-        except Exception as e:
-            _tracer_logger.debug("Langfuse ingestion failed (non-fatal): %s", e)
+        from arifosmcp.runtime.telemetry import post_trace_later
+
+        # self.enabled guarantees public_key and secret_key are non-None
+        post_trace_later(
+            f"{self.base_url}/api/public/ingestion",
+            {"batch": batch},
+            (self.public_key, self.secret_key),  # type: ignore[arg-type]
+        )
 
     async def trace(
         self,
@@ -185,7 +191,10 @@ class LangfuseTrace:
         return LangfuseSpan(self, trace_id)
 
     async def close(self) -> None:
-        await self._http.aclose()
+        """Give queued events a short, bounded chance to leave."""
+        from arifosmcp.runtime.telemetry import flush_traces
+
+        await asyncio.to_thread(flush_traces)
 
 
 _global_langfuse: LangfuseTrace | None = None

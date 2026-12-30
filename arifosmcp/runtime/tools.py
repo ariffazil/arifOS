@@ -4060,7 +4060,7 @@ def _ensure_langfuse_tracer() -> Any:
 # ── Sync Langfuse tracer for use in non-async tool functions ──────────────────
 def _get_sync_langfuse_tracer() -> Any:
     """
-    Fire-and-forget Langfuse trace via synchronous httpx.
+    Fire-and-forget Langfuse trace, sent by telemetry's background thread.
     Does NOT block the tool response path. Errors are silently swallowed.
     """
     try:
@@ -4068,7 +4068,7 @@ def _get_sync_langfuse_tracer() -> Any:
         import uuid
         from datetime import datetime
 
-        import httpx
+        from arifosmcp.runtime.telemetry import post_trace_later
 
         public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
         secret_key = os.getenv("LANGFUSE_SECRET_KEY")
@@ -4106,16 +4106,9 @@ def _get_sync_langfuse_tracer() -> Any:
                         }
                     ]
                 }
-                # Fire-and-forget — no .close() needed for sync httpx in this pattern
-                client = httpx.Client(timeout=5.0)
-                try:
-                    client.post(
-                        f"{base_url}/api/public/ingestion",
-                        json=payload,
-                        auth=(public_key, secret_key),
-                    )
-                finally:
-                    client.close()
+                post_trace_later(
+                    f"{base_url}/api/public/ingestion", payload, (public_key, secret_key)
+                )
             except Exception:
                 pass  # Non-fatal — never block the tool path
 
@@ -6075,6 +6068,14 @@ def _enforce_nine_signal(
                     else "UNKNOWN"
                 )
                 _failed_floors: list[str] = []
+                # A floor prints its line whether it passed or failed, so the scan
+                # below lists all of them. When the evaluator named the ones that
+                # failed, use that and leave its text alone.
+                _inner = envelope.get("result")
+                _named = _inner.get("violated_laws") if isinstance(_inner, dict) else None
+                if isinstance(_named, list):
+                    _failed_floors = [str(_f) for _f in _named]
+                    _outer_reasons = []
                 for _r in _outer_reasons if isinstance(_outer_reasons, list) else []:
                     _rs = str(_r)
                     if "L0" in _rs or "L1" in _rs or "F0" in _rs or "F1" in _rs:
