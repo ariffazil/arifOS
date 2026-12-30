@@ -4194,12 +4194,17 @@ async def arif_judge(
 
     # ── Attach operator gate + somatic state + maruah gate to result ──
     # The operator's readings are the judge's input, not the caller's business:
-    # the reply says that Arif's confirmation is advised, never what was read.
+    # a verified agent is told that Arif's confirmation is advised, never what was
+    # read. Anybody else is told nothing: that hint alone says how the operator is.
     # The readings go to the sealed payload below (predicted_state).
     well_sub = _evidence.get("well_substrate", {})
     if isinstance(result, dict):
         result.setdefault("meta", {})
-        if well_sub.get("coupled_verdict") == "HOLD" and well_sub.get("has_telemetry"):
+        if (
+            _standing_actor_verified
+            and well_sub.get("coupled_verdict") == "HOLD"
+            and well_sub.get("has_telemetry")
+        ):
             result["meta"]["well_gate"] = "ARIF confirmation advised. Verdict stands."
 
         # ── Somatic state attachment (Gap 2) ──
