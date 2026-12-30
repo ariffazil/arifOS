@@ -2780,8 +2780,11 @@ async def arif_judge(
         # Hardened for sustained-load stability: the override is wrapped in a
         # try/except that forces a deterministic HOLD on ANY exception,
         # preventing worker-loop crashes from unhandled state-fallback faults.
+        # No verdict was rendered, so there is nothing for a keyword classifier
+        # to upgrade: an unfinished judgment stays at its HOLD.
+        _unfinished = (getattr(out, "meta", None) or {}).get("judgment_completed") is False
         try:
-            if _cls_verdict_for_override is not None:
+            if _cls_verdict_for_override is not None and not _unfinished:
                 from arifosmcp.runtime.__advisory__.arif_action_classifier import (
                     Gate as ClsGateOV,
                 )
@@ -2886,6 +2889,9 @@ async def arif_judge(
                     action_tier=action_tier,
                     current_verdict=_out_v,
                 )
+                if _unfinished:
+                    # Evidence was attached but never weighed.
+                    _epi = "INSUFFICIENT"
                 _epi, _auth_s, _disp, _const_v = _align_four_plane_to_verdict(
                     _epi, _auth_s, _disp, _const_v, _out_v
                 )
@@ -4033,6 +4039,9 @@ async def arif_judge(
                 f"judgment was reached, so no verdict may be cited from this call."
             ],
             "next_safe_action": "Re-run with narrower scope or escalate to sovereign (C4 unbounded).",
+            # A technical failure, not a ruling. _echo_standing reads this so
+            # nothing downstream can dress it up as SEAL or SABAR.
+            "meta": {"judgment_completed": False, "hold_cause": "TIMEOUT", "retryable": True},
         }
 
     if "meta" not in result:
