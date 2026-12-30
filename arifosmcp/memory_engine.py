@@ -16,9 +16,11 @@ tracer for arifOS tool observability.
 DITEMPA BUKAN DIBERI -- Forged, Not Given
 """
 
+import asyncio
 import logging
 import os
 import uuid
+from collections import deque
 from datetime import UTC, datetime
 from typing import Any
 
@@ -110,8 +112,21 @@ class LangfuseSpan:
         return LangfuseSpan(self.tracer, self.trace_id, span_id)
 
 
+# Bounds for the background sender. When the collector is down the queue fills
+# and new events are dropped and counted; the caller never waits for it.
+_MAX_QUEUED_BATCHES = 256
+_CLOSE_FLUSH_SECONDS = 2.0
+
+
 class LangfuseTrace:
-    """Lightweight async Langfuse v4 REST ingester — fire-and-forget, non-blocking."""
+    """Lightweight async Langfuse v4 REST ingester — fire-and-forget, non-blocking.
+
+    ``_ingest`` only queues. One background task posts the queue in order, so a
+    slow or dead collector cannot spend its caller's deadline. It used to await
+    each POST (15 s client timeout): ``arif_judge`` makes three calls here inside
+    an 8 s budget, and a slow collector turned finished judgments into
+    LATENCY_TIMEOUT.
+    """
 
     def __init__(self, base_url: str | None = None):
         self.base_url = (
@@ -121,6 +136,9 @@ class LangfuseTrace:
         self.secret_key = os.getenv("LANGFUSE_SECRET_KEY")
         self.enabled = bool(self.public_key and self.secret_key)
         self._http = httpx.AsyncClient(timeout=15.0)
+        self._queue: deque[list[dict[str, Any]]] = deque()
+        self._sender: asyncio.Task[None] | None = None
+        self.dropped = 0
         if self.enabled:
             _tracer_logger.info(
                 "LangfuseTrace enabled — host=%s key_prefix=%s...",
@@ -133,8 +151,23 @@ class LangfuseTrace:
             )
 
     async def _ingest(self, batch: list[dict[str, Any]]) -> None:
+        """Queue one batch and return at once; never waits on the network."""
         if not self.enabled:
             return
+        if len(self._queue) >= _MAX_QUEUED_BATCHES:
+            self.dropped += 1
+            _tracer_logger.debug("Langfuse queue full — dropped (total %d)", self.dropped)
+            return
+        self._queue.append(batch)
+        loop = asyncio.get_running_loop()
+        if self._sender is None or self._sender.done() or self._sender.get_loop() is not loop:
+            self._sender = loop.create_task(self._drain())
+
+    async def _drain(self) -> None:
+        while self._queue:
+            await self._post(self._queue.popleft())
+
+    async def _post(self, batch: list[dict[str, Any]]) -> None:
         try:
             # self.enabled guarantees public_key and secret_key are non-None
             await self._http.post(
@@ -185,6 +218,9 @@ class LangfuseTrace:
         return LangfuseSpan(self, trace_id)
 
     async def close(self) -> None:
+        """Give queued events a short, bounded chance to leave, then close."""
+        if self._sender is not None and not self._sender.done():
+            await asyncio.wait({self._sender}, timeout=_CLOSE_FLUSH_SECONDS)
         await self._http.aclose()
 
 
