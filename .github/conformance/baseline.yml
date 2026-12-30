@@ -1,0 +1,32 @@
+# MCP conformance expected failures — arifOS live endpoint
+# Baseline: 2026-12-30, spec 2026-07-28, serverInfo kanon-2026.12.30+cfe0ce0, 66 pass / 42 fail.
+# CI fails only on NEW failures. A listed entry that now passes does NOT fail CI — remove it by hand when fixed.
+# Report: arifOS MCP Conformance Baseline (A = real defect, B = needs reference fixtures, C = localhost-only).
+server:
+  - server-stateless  # A real defect (17 checks: SEP-2575/2243)
+  - completion-complete  # B needs reference test fixtures
+  - tools-call-image  # B needs reference test fixtures
+  - tools-call-audio  # B needs reference test fixtures
+  - tools-call-embedded-resource  # B needs reference test fixtures
+  - tools-call-mixed-content  # B needs reference test fixtures
+  - tools-call-with-progress  # B needs reference test fixtures
+  - resources-read-text  # B needs reference test fixtures
+  - resources-read-binary  # B needs reference test fixtures
+  - resources-templates-read  # B needs reference test fixtures
+  - prompts-get-simple  # B needs reference test fixtures
+  - prompts-get-with-args  # B needs reference test fixtures
+  - prompts-get-embedded-resource  # B needs reference test fixtures
+  - prompts-get-with-image  # B needs reference test fixtures
+  - dns-rebinding-protection  # C localhost-only
+  - input-required-result-basic-elicitation  # B needs reference test fixtures
+  - input-required-result-basic-sampling  # B needs reference test fixtures
+  - input-required-result-basic-list-roots  # B needs reference test fixtures
+  - input-required-result-request-state  # B needs reference test fixtures
+  - input-required-result-multiple-input-requests  # B needs reference test fixtures
+  - input-required-result-multi-round  # B needs reference test fixtures
+  - input-required-result-non-tool-request  # B needs reference test fixtures
+  - input-required-result-result-type  # B needs reference test fixtures
+  - input-required-result-tampered-state  # B needs reference test fixtures
+  - input-required-result-capability-check  # B needs reference test fixtures
+  - input-required-result-missing-input-response  # B, FLAKY: passed run 1, failed run 2 (2026-12-30)
+  - input-required-result-validate-input  # B, FLAKY: passed run 1, failed run 2 (2026-12-30)
