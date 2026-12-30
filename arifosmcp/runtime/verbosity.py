@@ -348,7 +348,12 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
             }
             _vc.setdefault("session_id", _rec.get("session_id"))
             _init_out["result"] = _vc
-        elif not _blocked_compact and _res_in.get("nonce") and _res_in.get("signature_payload"):
+        elif (
+            str(_rec.get("mode") or "") == "challenge"
+            and not _blocked_compact
+            and _res_in.get("nonce")
+            and _res_in.get("signature_payload")
+        ):
             # mode=challenge: the nonce IS the answer. Without it the caller cannot
             # sign and the Ed25519 bind can never complete (meta.next_safe_action
             # still says "Sign signature_payload"). Carry only the three fields

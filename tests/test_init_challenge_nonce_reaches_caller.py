@@ -55,6 +55,21 @@ def test_blocked_challenge_never_leaks_a_nonce() -> None:
         assert out["verdict"] == "HOLD", status
 
 
+def test_non_challenge_mode_is_not_rewritten_by_the_nonce_branch() -> None:
+    """Only mode=challenge may hand out a nonce. An init/resume reply that
+    happens to echo nonce + signature_payload must not be reduced to them."""
+    for mode in ("init", "resume", "validate", "epoch", None):
+        response = _challenge_response()
+        if mode is None:
+            response.pop("mode")
+        else:
+            response["mode"] = mode
+        out = trim_for_verbosity(response, None)
+        result = out.get("result") or {}
+        assert "nonce" not in result, mode
+        assert "signature_payload" not in result, mode
+
+
 def test_live_challenge_path_end_to_end() -> None:
     """Real _arif_session_init → compact contract, for a registered actor if one resolves."""
     import pytest
