@@ -139,6 +139,23 @@ async def test_finished_judgment(readings, session, hours_old):
     markers = readings(hours_old=hours_old)
     data = _assert_clean(await _judge(session), *markers)
     assert data["meta"]["llm_consulted"] is False  # it ran to the end, not to an early gate
+    assert "well_gate" not in data["meta"]  # the hint alone says how the operator is
+
+
+@pytest.mark.asyncio
+async def test_only_a_verified_agent_is_told_to_ask_arif(readings, session, monkeypatch):
+    import arifosmcp.runtime.act_token as act_token
+
+    resolve = act_token.resolve_standing
+
+    def verified(**kwargs):
+        standing = resolve(**kwargs)
+        standing.actor_verified = True
+        return standing
+
+    markers = readings()
+    monkeypatch.setattr(act_token, "resolve_standing", verified)
+    data = _assert_clean(await _judge(session), *markers)
     assert data["meta"]["well_gate"] == "ARIF confirmation advised. Verdict stands."
 
 
@@ -164,7 +181,7 @@ async def test_a_receipt_still_passes_the_gate_but_does_not_reveal_the_reading(r
         session, _elevated(), action_tier="sovereign", sovereign_receipt="test receipt"
     )
     data = _assert_clean(reply, *markers)
-    assert data["meta"]["well_gate"] != "SOVEREIGN_BLOCKED"
+    assert data["meta"].get("well_gate") != "SOVEREIGN_BLOCKED"
     assert data["meta"]["f13_operator_gate_waiver"]["override"] == "F13_SOVEREIGN_CONFIRMED"
 
 

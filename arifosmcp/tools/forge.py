@@ -525,16 +525,13 @@ async def arif_forge(
                     manifest=ForgeManifest(status=ManifestStatus.HOLD),
                     meta={
                         "error_code": ForgeErrorCode.E_SIDE_EFFECTS_BLOCKED,
+                        # The caller learns that the gate is closed, not what was read.
                         "reason": (
-                            f"W5_COGNITIVE_ENTROPY: clarity={_forge_clarity}/10 below "
-                            "SOVEREIGN threshold (4/10). FORGE blocked. "
-                            "Rest. Reassess when clarity >= 6."
+                            "OPERATOR_GATE: elevated-tier actions are paused. FORGE blocked. "
+                            "The operator can see why in WELL."
                         ),
                         "well_gate": "SOVEREIGN_BLOCKED",
-                        "w_floor": "W5 -> F2",
                         "action_tier": action_tier,
-                        "clarity": _forge_clarity,
-                        "well_substrate": _forge_sub,
                     },
                     timestamp=datetime.now(UTC).isoformat(),
                 )

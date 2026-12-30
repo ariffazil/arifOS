@@ -21,7 +21,7 @@ F-binding:
   F6 MARUAH:   biological layer respects dignity boundaries
   F7 HUMILITY: Ω₀ declared for every uncertain value
   F9 ANTIHANTU: quantum = UNKNOWN. Never fabricate what isn't sensed.
-  F13 SOVEREIGN: human layer requires session auth
+  F13 SOVEREIGN: the human layer shows labels only; the readings stay in WELL
 
 DITEMPA BUKAN DIBERI — Forged, Not Given.
 """
@@ -275,6 +275,26 @@ def _probe_biological(candidates: list[str] | None = None) -> dict[str, Any]:
     return result
 
 
+# Anyone can read this record without a login. It may say how far to trust the WELL
+# file, never what the file holds about the operator. Whatever is not named here is
+# withheld, so a field that WELL adds later stays private.
+_SHOWN_LABELS = ("epistemic", "source", "note", "mock_warning", "data_freshness")
+_SHOWN_CLAIMS = ("environment", "freshness")
+
+
+def _without_readings(layer: dict[str, Any]) -> dict[str, Any]:
+    """The human layer as a caller may see it: honest labels, no readings (F6, F13)."""
+    state = layer.get("well_state")
+    if not isinstance(state, dict):
+        return layer
+    shown = {k: state[k] for k in _SHOWN_LABELS if k in state}
+    data = state.get("data")
+    if isinstance(data, dict):
+        shown["data"] = {k: data[k] for k in _SHOWN_CLAIMS if isinstance(data.get(k), str)}
+        shown["readings"] = "WITHHELD: the operator can see them in WELL"
+    return {**layer, "well_state": shown}
+
+
 def _probe_uncertainty_substrate() -> dict[str, Any]:
     """Probe uncertainty substrate — the quantum-physics-inspired decision substrate.
 
@@ -337,7 +357,7 @@ def register_reality_state(mcp: FastMCP) -> list[str]:
         layer_order = [
             ("physical", _probe_physical),
             ("digital", _probe_digital),
-            ("biological", _probe_biological),
+            ("biological", lambda: _without_readings(_probe_biological())),
             ("uncertainty_substrate", _probe_uncertainty_substrate),
         ]
         for name, probe_fn in layer_order:
