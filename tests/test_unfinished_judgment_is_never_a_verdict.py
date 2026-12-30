@@ -37,6 +37,20 @@ def _find(obj, key):
     return None
 
 
+@pytest.fixture(autouse=True)
+def full_path(monkeypatch):
+    """Report the substrate and operator gates healthy, as in production.
+
+    Without this the judge stops at those gates on any machine that has no
+    federation next to it, and the test never reaches the floors.
+    """
+    import arifosmcp.core.constitution_kernel as constitution_kernel
+    import arifosmcp.runtime.substrate_health as substrate_health
+
+    monkeypatch.setattr(substrate_health, "degraded_dominance_gate", lambda: (False, "", {}))
+    monkeypatch.setattr(constitution_kernel, "_well_os1_covered", lambda _state: (True, []))
+
+
 @pytest.fixture
 def session():
     opened = arif_init(mode="light", actor_id="regression-probe", intent="isolated regression")

@@ -64,10 +64,6 @@ from arifosmcp.constitution.derita_payload import (
     resolve_derita_stakes,
     inject_derita_context,
 )
-from arifosmcp.core.conflict_resolver import (
-    resolve_conflict,
-)
-from arifosmcp.core.decision_contract import ConflictEnvelope
 from arifosmcp.core.enforcement.maruah_critic import (
     MaruahVerdict,
     maruah_critic_check,
@@ -94,8 +90,8 @@ from core.shared.atlas import Φ
 # ═══════════════════════════════════════════════════════════════════════════════
 # G-10 · JUDGE LATENCY CLASS — tier → budget binding
 # ═══════════════════════════════════════════════════════════════════════════════
-# 888 does not run a rule engine. It consults an LLM (`llm_consulted: true`) and
-# walks the full floor ladder L01–L10. Measured on the live kernel 2026-09-21
+# 888 walks the full floor ladder L01–L10. It calls no model: `llm_consulted: true`
+# was a hard-coded stamp until 2026-12-30. Measured on the live kernel 2026-09-21
 # (session SEAL-11ecd272a1a44684): a COMPLETED deliberation took 207.35 ms.
 #
 # The binding was an inline local dict at the call site, and it mapped the
@@ -119,6 +115,10 @@ from core.shared.atlas import Φ
 #   (C0_AUTO / C1_FAST / C2_STANDARD), and every non-sovereign budget must be
 #   able to contain the measured deliberation.
 # Register: AAA/reports/ACT-LANE-DEFECT-REGISTER-2026-09-21.md
+# SUPPORTED means "the caller attached something", nothing more. Said out loud
+# so a reader does not take it for a check of the claim.
+EPISTEMIC_BASIS = "CALLER_SUPPLIED_NOT_COMPARED_WITH_CLAIM"
+
 JUDGE_DEFAULT_LATENCY_CLASS: LatencyDecisionClass = LatencyDecisionClass.C3_DEEP
 
 JUDGE_TIER_TO_LATENCY_CLASS: dict[str, LatencyDecisionClass] = {
@@ -2375,6 +2375,7 @@ async def arif_judge(
                 )
                 _intercept_meta["four_plane"] = {
                     "epistemic_state": _fp_epi,
+                    "epistemic_basis": EPISTEMIC_BASIS,
                     "authority_state": _fp_auth,
                     "action_disposition": _fp_disp,
                     "constitutional_verdict": _fp_const,
@@ -2902,6 +2903,7 @@ async def arif_judge(
                 _fp_meta = dict(getattr(out, "meta", {}) or {})
                 _fp_meta["four_plane"] = {
                     "epistemic_state": _epi,
+                    "epistemic_basis": EPISTEMIC_BASIS,
                     "authority_state": _auth_s,
                     "action_disposition": _disp,
                     "constitutional_verdict": _const_v,
@@ -4484,36 +4486,13 @@ async def arif_judge(
         except Exception:
             result.setdefault("meta", {})["quote_resolution_status"] = "UNAVAILABLE"
 
-    # ── Conflict Resolution (P0 wiring — I1 bridge) ──────────────────────
-    # After verdict is rendered, run conflict resolution to determine if this
-    # organ's verdict conflicts with others. Resolution result flows to vault receipt.
-    # Single-envelope case (one organ): resolve_conflict handles it.
-    # Multi-organ case (future): resolve_multi_organ does pairwise iteration.
+    # ── Conflict Resolution ──────────────────────────────────────────────
+    # Only this organ has spoken, so there is no conflict to resolve. This used
+    # to pit every verdict against an invented human "888_HOLD", report the human
+    # as the winner, and count that as a witness in the sealed receipt.
+    # core/conflict_resolver.py is for when a second organ really answers.
     _conflict_result: dict[str, Any] = {"conflict_resolved": False, "conflict_resolution": "none"}
-    try:
-        _verdict = str(result.get("verdict", ""))
-        _organ = (_evidence.get("organ_id") if isinstance(_evidence, dict) else None) or "arifOS"
-        _envelope = ConflictEnvelope(
-            conflict_id=f"{session_id or 'sess'}:{_organ}:{_verdict[:8]}",
-            organ_a=_organ,
-            verdict_a=_verdict,
-            organ_b="human",
-            verdict_b="888_HOLD",
-            conflict_domain="constitutional_judgment",
-            is_irreversible=("SEAL" in _verdict),
-        )
-        _res = resolve_conflict(_envelope)
-        _conflict_result = {
-            "conflict_resolved": True,
-            "conflict_resolution": _res.resolution_method,
-            "winner_organ": _res.winner_organ,
-            "winner_verdict": _res.winner_verdict,
-            "reason": _res.reason,
-        }
-        result.setdefault("meta", {})["conflict_resolution"] = _conflict_result
-    except Exception:
-        # Conflict resolution is advisory for now — never block vault sealing on error
-        result.setdefault("meta", {})["conflict_resolution"] = _conflict_result
+    result.setdefault("meta", {})["conflict_resolution"] = _conflict_result
 
     if vault_entry_id and is_seal:
         try:
@@ -4624,7 +4603,7 @@ async def arif_judge(
                     decision_class=decision_class_latency.value,
                     latency_ms=result.get("meta", {}).get("latency_ms", 0),
                     within_budget=result.get("meta", {}).get("within_budget", True),
-                    witness_count=1 if _conflict_result.get("conflict_resolved") else 0,
+                    witness_count=0,  # the judge is the author, not a witness
                 )
                 result["meta"]["receipt_id"] = _receipt.receipt_id
                 result["meta"]["receipt_hash"] = _receipt.receipt_hash
@@ -4719,11 +4698,12 @@ async def arif_judge(
         result.setdefault("precedent", {"queried": True, "matched": False})
 
     if isinstance(result, dict):
-        result.setdefault("llm_consulted", True)
+        # No model is called on this path; code that adds one sets this itself.
+        result.setdefault("llm_consulted", False)
         if "meta" in result and isinstance(result["meta"], dict):
-            result["meta"].setdefault("llm_consulted", True)
+            result["meta"].setdefault("llm_consulted", False)
         else:
-            result["meta"] = {"llm_consulted": True}
+            result["meta"] = {"llm_consulted": False}
 
     try:
         return _echo_standing(VerdictOutput(**result))

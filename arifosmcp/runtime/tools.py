@@ -6075,6 +6075,14 @@ def _enforce_nine_signal(
                     else "UNKNOWN"
                 )
                 _failed_floors: list[str] = []
+                # A floor prints its line whether it passed or failed, so the scan
+                # below lists all of them. When the evaluator named the ones that
+                # failed, use that and leave its text alone.
+                _inner = envelope.get("result")
+                _named = _inner.get("violated_laws") if isinstance(_inner, dict) else None
+                if isinstance(_named, list):
+                    _failed_floors = [str(_f) for _f in _named]
+                    _outer_reasons = []
                 for _r in _outer_reasons if isinstance(_outer_reasons, list) else []:
                     _rs = str(_r)
                     if "L0" in _rs or "L1" in _rs or "F0" in _rs or "F1" in _rs:
