@@ -96,7 +96,7 @@ jobs:
           # lane could witness a PR it authored itself.
           AUTHOR_LANE=$(gh api "repos/${{ github.repository }}/pulls/$PR/commits" --jq '.[].commit.message' 2>/dev/null \
             | grep -iE '^(Co-Authored-By|Commit-by):[[:space:]]*(kimi-code/FI-008|claude-code/FI-002|333-AGI|FI-003|antigravity|hermes/555-asi|grok-build/FI-007|irfanclaw|openclaw/FI-017)' \
-            | head -1 | sed -E 's/.*:[[:space:]]*//; s/[^A-Za-z0-9._/-].*$//')
+            | head -1 | sed -E 's/.*:[[:space:]]*//; s/[^A-Za-z0-9._/-].*$//' || true)
           if [ -z "$AUTHOR_LANE" ]; then
             echo "author lane unknown -> lane witness not accepted (fail closed)"; exit 0
           fi
