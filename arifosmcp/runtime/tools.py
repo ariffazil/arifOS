@@ -8205,6 +8205,44 @@ def _get_vault_file_path() -> str:
     return raw
 
 
+def _vault_events_from_witness(limit: int = 5000) -> list[dict]:
+    """Read the local witness (vault_events) into the ledger shape consumers expect.
+
+    Shape map (witness row -> ledger entry):
+      event_id -> id    event_type -> type    sealed_at -> timestamp
+      session_id -> session_id    actor_id -> actor_id    payload -> payload (JSON text)
+    Any failure (no DSN, no PG, missing table, bad creds) returns [] so the
+    caller falls through to the legacy JSONL file.
+    """
+    dsn = os.getenv("ARIFOS_WITNESS_PG_URL") or os.getenv("POSTGRES_URL")
+    if not dsn:
+        return []
+    try:
+        import psycopg2
+
+        with psycopg2.connect(dsn, connect_timeout=3) as cx, cx.cursor() as cur:
+            cur.execute(
+                "SELECT event_id, event_type, sealed_at, session_id, actor_id, payload "
+                "FROM vault_events ORDER BY sealed_at DESC LIMIT %s",
+                (limit,),
+            )
+            rows = cur.fetchall()
+    except Exception as exc:
+        logger.warning("_ensure_vault_loaded: witness read failed: %s", exc)
+        return []
+    return [
+        {
+            "id": str(r[0]),
+            "type": r[1],
+            "timestamp": r[2].isoformat() if r[2] else None,
+            "session_id": r[3],
+            "actor_id": r[4],
+            "payload": r[5] if isinstance(r[5], str) else json.dumps(r[5], default=str),
+        }
+        for r in rows
+    ]
+
+
 def _ensure_vault_loaded() -> None:
     """
     P0-FIX-1: Load vault entries from the JSONL file on first read.
@@ -8221,6 +8259,15 @@ def _ensure_vault_loaded() -> None:
     """
     global _VAULT_LEDGER, _VAULT_LOADED
     if _VAULT_LOADED:
+        return
+
+    # Witness first: the live ledger is Postgres; the JSONL below is the
+    # 2026-08-05 legacy file and is only a last resort.
+    witness = _vault_events_from_witness()
+    if witness:
+        _VAULT_LEDGER.extend(witness)
+        logger.info("_ensure_vault_loaded: loaded %d entries from witness", len(witness))
+        _VAULT_LOADED = True
         return
 
     vault_path = _get_vault_file_path()

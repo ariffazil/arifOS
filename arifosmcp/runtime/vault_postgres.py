@@ -130,7 +130,14 @@ class PostgresVaultStore:
     """Local PostgreSQL witness mirror."""
 
     def __init__(self, dsn: str | None = None):
-        self.dsn = dsn or os.environ.get("DATABASE_URL")
+        # Dual-write: the witness half must live on this box, not in the same cloud DB.
+        # ARIFOS_WITNESS_PG_URL wins; DATABASE_URL stays the cloud fallback so a host
+        # without a local PG still mirrors somewhere.
+        self.dsn = (
+            dsn
+            or os.environ.get("ARIFOS_WITNESS_PG_URL")
+            or os.environ.get("DATABASE_URL")
+        )
         self._pool: asyncpg.Pool | None = None
 
     async def _get_pool(self):
