@@ -1494,12 +1494,12 @@ async def arif_judge(
         _out_verdict = _const_v
         # T3 (F2 TRUTH 2026-11-13): surface WELL staleness even on the
         # session-gate path — a stale human-readiness reading must not be
-        # silently masked by the L11 AUTH reason.
+        # silently masked by the L11 AUTH reason. Say that it is stale, never
+        # how old it is: this caller has no session.
         _well_stale_reason: list[str] = []
         try:
-            _ws_pkt = _read_well_substrate()
-            if _ws_pkt.get("status") == "stale":
-                _well_stale_reason = [_ws_pkt.get("stale_reason", "stale WELL data")]
+            if _read_well_substrate().get("status") == "stale":
+                _well_stale_reason = ["WELL: the operator-readiness reading is out of date."]
         except Exception:
             pass
         return {
@@ -3383,40 +3383,26 @@ async def arif_judge(
                 and _w2_sub.get("has_telemetry")
                 and not _has_receipt
             ):
+                # The caller learns that the gate is closed, not what was read.
                 return VerdictOutput(
                     verdict=VerdictCode.HOLD,
                     reasons=[
-                        (
-                            f"W5_COGNITIVE_ENTROPY: clarity={_w2_clarity}/10"
-                            " below SOVEREIGN threshold (4/10)."
-                        ),
-                        (
-                            "Operator cognitive substrate does not meet"
-                            " constitutional requirements for elevated-tier action."
-                        ),
-                        "Rest. Reassess when clarity ≥ 6/10, or provide sovereign_receipt for F13 override.",
+                        "OPERATOR_GATE: elevated-tier actions are paused.",
+                        "The operator can see why in WELL, or continue with a"
+                        " sovereign_receipt (F13).",
                     ],
-                    next_safe_action=(
-                        "Rest. Return when clarity ≥ 6/10."
-                        " Then re-run with action_tier='sovereign'."
-                    ),
+                    next_safe_action="Wait for the operator, then re-run.",
                     meta={
                         "well_gate": "SOVEREIGN_BLOCKED",
-                        "w_floor": "W5 → F2",
                         "action_tier": action_tier,
-                        "clarity": _w2_clarity,
-                        "threshold": 4.0,
-                        "human_ready": _w2_sub.get("human_ready"),
-                        "active_violations": _w2_sub.get("active_violations", []),
-                        "well_substrate": _w2_sub,
                         "f13_sovereign_receipt_available": False,
                     },
                 )
             elif _has_receipt and _w2_clarity is not None and float(_w2_clarity) < 4.0:
-                # F13 SOVEREIGN OVERRIDE: receipt present, clarity waived
+                # F13 SOVEREIGN OVERRIDE: receipt present, gate waived. The reading
+                # itself stays in the sealed payload (predicted_state), not in the reply.
                 _evidence["f13_sovereign_receipt"] = {
                     "receipt_hash": f"sha256:{hashlib.sha256(sovereign_receipt.encode()).hexdigest()[:16]}",
-                    "clarity_at_receipt": _w2_clarity,
                     "override": "F13_SOVEREIGN_CONFIRMED",
                 }
 
@@ -3611,7 +3597,6 @@ async def arif_judge(
                         "cost_burn_per_min": _telemetry_sample.cost_burn_per_min,
                         "queue_depth": _telemetry_sample.queue_depth,
                     },
-                    "well_substrate": _evidence.get("well_substrate", {}),
                 },
             )
 
@@ -4207,19 +4192,15 @@ async def arif_judge(
     except Exception:
         pass  # fail-soft: simulative detection never blocks deliberation
 
-    # ── Attach WELL substrate + somatic state + maruah gate to result ──
-    # Every judge verdict now carries biological readiness evidence + machine
-    # somatic state + maruah critic verdict. This closes the loop for all three
-    # civilizational intelligence gates.
+    # ── Attach operator gate + somatic state + maruah gate to result ──
+    # The operator's readings are the judge's input, not the caller's business:
+    # the reply says that Arif's confirmation is advised, never what was read.
+    # The readings go to the sealed payload below (predicted_state).
     well_sub = _evidence.get("well_substrate", {})
     if isinstance(result, dict):
-        result.setdefault("meta", {})["well_substrate"] = well_sub
+        result.setdefault("meta", {})
         if well_sub.get("coupled_verdict") == "HOLD" and well_sub.get("has_telemetry"):
-            result["meta"]["well_gate"] = (
-                f"WELL HOLD: human_ready={well_sub.get('human_ready')} "
-                f"floors_violated={well_sub.get('active_violations')} — "
-                "biological substrate flags active. Verdict stands; ARIF confirmation advised."
-            )
+            result["meta"]["well_gate"] = "ARIF confirmation advised. Verdict stands."
 
         # ── Somatic state attachment (Gap 2) ──
         _somatic_val = _evidence.get("somatic_state")
@@ -4425,7 +4406,9 @@ async def arif_judge(
                 result.setdefault("meta", {})["judge_state_hash"] = _jsh
                 result.setdefault("meta", {})["f13_deliberation_promoted_to_seal"] = False
         if "f13_sovereign_receipt" in _evidence:
-            result.setdefault("meta", {})["f13_clarity_waiver"] = _evidence["f13_sovereign_receipt"]
+            result.setdefault("meta", {})["f13_operator_gate_waiver"] = _evidence[
+                "f13_sovereign_receipt"
+            ]
 
     verdict_str = str(result.get("verdict", ""))
     is_seal = "SEAL" in verdict_str
