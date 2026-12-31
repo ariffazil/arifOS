@@ -1,7 +1,7 @@
 {
   "name": "@arifos/mcp",
   "version": "2026.05.22",
-  "description": "arifOS MCP Client v2026.05.01 — TypeScript adapter for 13 Canonical Tools (arif_verb_noun), 13 Constitutional Laws (F1-F13), ConstitutionKernel dynamic enforcement, Protocol Trinity (MCP + A2A + WebMCP), VAULT999 immutable ledger.",
+  "description": "arifOS MCP Client v2026.05.01 \u2014 TypeScript adapter for 13 Canonical Tools (arif_verb_noun), 13 Constitutional Laws (F1-F13), ConstitutionKernel dynamic enforcement, Protocol Trinity (MCP + A2A + WebMCP), VAULT999 immutable ledger.",
   "keywords": [
     "mcp",
     "arifos",
@@ -78,6 +78,9 @@
   },
   "_updated": "2026.03.12",
   "overrides": {
-    "proxy-addr": "2.0.8"
+    "proxy-addr": "2.0.8",
+    "cross-spawn": "^7.1.1",
+    "fast-uri": "^3.1.9",
+    "hono": "^4.13.26"
   }
 }
