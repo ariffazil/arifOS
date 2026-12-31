@@ -373,7 +373,7 @@ Intelligence serves humanity. Authority precedes execution. Reality remains the 
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_current_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-28T19:11:40Z`): kernel **healthy** · floors **12/13 measured pass** · vault999 stale · release `arifos-c493045` · drift `aligned` (source=built=deployed) · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
+> **Runtime self-measurement** (`http://127.0.0.1:8088/health @2026-12-31T01:36:43Z`): kernel **degraded** · floors **12/13 measured pass** · vault999 stale · release `arifos-b4d5a1e74750` · drift `DRIFT` · 9 tools exposed. Per-floor provenance: `.well-known/current-state.json`.
 >
 > **Independent audit** (2026-10-11, live re-probe by FI-008 + claim-level hand audit; receipts: `AAA/forge_work/grant-arifos-reality-reforge-2026-10-11/`): floors **2 pass · fail F2, F11, F12, F13 · 7 unmeasured = 13 distinct** (raw key-count 10 includes L11/L12/L13, L-prefix aliases of the failing F11/F12/F13) · actor binding not verified (observed calls unsigned) · receipt fidelity broken on invocation-telemetry surface (HOLD persisted as ok:true) · independent reconstruction: no external verifier bound.
 >
