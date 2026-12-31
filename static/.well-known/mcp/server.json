@@ -44,7 +44,7 @@
               }
             ],
             "default": null,
-            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+            "description": "Your agent identity, e.g. 'kimi-code' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
           },
           "actor_signature": {
             "anyOf": [
@@ -478,7 +478,7 @@
               }
             ],
             "default": null,
-            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+            "description": "Your agent identity, e.g. 'kimi-code' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
           },
           "layers": {
             "anyOf": [
@@ -861,7 +861,7 @@
               }
             ],
             "default": null,
-            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+            "description": "Your agent identity, e.g. 'kimi-code' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
           },
           "concise": {
             "default": true,
@@ -1238,7 +1238,7 @@
               }
             ],
             "default": null,
-            "description": "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
+            "description": "Your agent identity, e.g. 'kimi-code' or 'claude/sonnet'. Recorded in the audit log so this action is attributed to you."
           },
           "arguments": {
             "anyOf": [
@@ -1587,7 +1587,7 @@
               }
             ],
             "default": null,
-            "description": "Your agent identity, e.g. 'kimi-code/FI-008' — recorded in the audit log."
+            "description": "Your agent identity, e.g. 'kimi-code' — recorded in the audit log."
           },
           "content": {
             "anyOf": [
