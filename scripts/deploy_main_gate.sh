@@ -56,7 +56,17 @@ override_or_hold() {
 }
 
 if ! git -C "$REPO" fetch --quiet origin main 2>/dev/null; then
-	override_or_hold "cannot fetch origin/main — on-main status unverifiable (fail closed)" ""
+	# Immutable-tree fallback (2027-01-02): on a chattr +i tree plain git cannot
+	# write .git/FETCH_HEAD, so this gate refused EVERY deploy from /root/arifOS
+	# while arifos-deploy-reconciler looped "drift detected — deploying" → exit 1
+	# → "Deactivated successfully" (11 silent refusals in 3h, 2027-01-02). git-lane
+	# is the sanctioned .git writer (same remote, same refspec) — not an override:
+	# on-main is still verified against a freshly fetched origin/main.
+	if command -v git-lane >/dev/null 2>&1 && git-lane "${DEPLOY_GATE_LANE:-hermes}" -C "$REPO" fetch --quiet origin main 2>/dev/null; then
+		echo "ℹ deploy gate: fetched origin/main via git-lane (immutable .git tree)" >&2
+	else
+		override_or_hold "cannot fetch origin/main — on-main status unverifiable (fail closed)" ""
+	fi
 fi
 
 HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)"
