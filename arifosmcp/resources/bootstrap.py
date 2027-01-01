@@ -11,7 +11,6 @@ v2026.06.14 — DITEMPA BUKAN DIBERI
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
 
 BOOTSTRAP_TEXT = """\
 ---arifos_meta
@@ -247,21 +246,66 @@ DITEMPA BUKAN DIBERI — 999 SEAL ALIVE
 """
 
 
-def register_bootstrap(mcp: FastMCP) -> list[str]:
-    """Register the arifos://bootstrap resource — full federation KG context."""
+_BOOTSTRAP_REQUIRED = (
+    '{"error":"verified_actor_required","uri":"arifos://bootstrap",'
+    '"note":"This resource requires a cryptographically verified actor. '
+    'Present a signed capability token in the Authorization header, or obtain '
+    'one through the governed session bind."}'
+)
 
-    resource = TextResource(
-        uri="arifos://bootstrap",
-        name="Federation Bootstrap Context",
-        description=(
-            "Complete arifOS federation knowledge-graph bootstrap context. "
-            "Delivers the full world model: organ identities, agent roster, "
-            "current runtime state, constitutional law (F1-F13), ROOTKEY/EUREKA "
-            "modules, known open loops, safe defaults, tasking template, and "
-            "epistemic style guide. Fetch this when you need the complete "
-            "federation map in one call. v2026.06.14."
-        ),
-        text=BOOTSTRAP_TEXT,
+
+def _caller_is_verified_actor() -> bool:
+    """True only when the caller presents a cryptographically verified ACT.
+
+    Same proof class as runtime.fastmcp_ext.resources._caller_is_verified_actor
+    and runtime.tools._caller_verified: signed token, av=true. No payload or
+    session field participates.
+    """
+    try:
+        from fastmcp.server.dependencies import get_http_headers
+
+        headers = get_http_headers() or {}
+    except Exception:
+        return False
+    auth = headers.get("authorization") or headers.get("Authorization") or ""
+    if not str(auth).lower().startswith("bearer "):
+        return False
+    token = str(auth).split(" ", 1)[1].strip()
+    if not token:
+        return False
+    try:
+        from arifosmcp.runtime.act_token import verify_act
+
+        claims = verify_act(token, expected_actor=None)
+    except Exception:
+        return False
+    return bool(isinstance(claims, dict) and claims.get("av") is True)
+
+
+def register_bootstrap(mcp: FastMCP) -> list[str]:
+    """Register the arifos://bootstrap resource — full federation KG context.
+
+    The resource declares requires_actor_verified: true in its own metadata.
+    It is served by a function so that declaration is enforced per request:
+    the full world model is returned only to a verified actor.
+    """
+    description = (
+        "Complete arifOS federation knowledge-graph bootstrap context. "
+        "Delivers the full world model: organ identities, agent roster, "
+        "current runtime state, constitutional law (F1-F13), ROOTKEY/EUREKA "
+        "modules, known open loops, safe defaults, tasking template, and "
+        "epistemic style guide. Requires a verified actor. v2026.06.14."
     )
-    mcp.add_resource(resource)
+
+    @mcp.resource(
+        "arifos://bootstrap",
+        name="Federation Bootstrap Context",
+        description=description,
+        mime_type="text/plain",
+    )
+    async def get_bootstrap() -> str:
+        if not _caller_is_verified_actor():
+            return _BOOTSTRAP_REQUIRED
+        return BOOTSTRAP_TEXT
+
     return ["arifos://bootstrap"]

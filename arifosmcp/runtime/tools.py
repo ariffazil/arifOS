@@ -26870,6 +26870,33 @@ def _caller_verified() -> bool:
     return bool(isinstance(claims, dict) and claims.get("av") is True)
 
 
+# arif_memory modes that return stored content to the caller. They require
+# _caller_verified(). Sourced from the v5 dispatch set (tool_13) plus the
+# legacy function's read modes. Write modes are gated elsewhere and not listed.
+_MEMORY_CONTENT_READ_MODES: frozenset[str] = frozenset(
+    {
+        # v5 dispatcher
+        "recall",
+        "inspect",
+        "attest",
+        "federation_query",
+        # legacy function — direct reads
+        "search",
+        "get",
+        "list",
+        "context",
+        "context_restore",
+        "replay",
+        # legacy aliases that resolve to a read
+        "graph_query",
+        "graph_get",
+        "cognitive_recall",
+        "cognitive_cross_session",
+        "init_recall",
+    }
+)
+
+
 def _caller_actor() -> str:
     """Server-stamped caller identity (AgentsRoom pattern — F13 2026-10-21).
 
@@ -26939,6 +26966,25 @@ async def _arif_report(
         _sess_obj, _hold_resp = _require_session("arif_report", session_id)
         if _hold_resp is not None:
             return _hold_resp
+        # A session that merely exists is not identity. Reading peer reports
+        # requires a cryptographically verified actor, same proof class as
+        # arif_memory content reads. Filing (mode=report) is unaffected.
+        if not _caller_verified():
+            return _hold(
+                "arif_report",
+                "verified_actor_required: this read returns stored reports and "
+                "requires a cryptographically verified actor.",
+                ["L11"],
+                extra_meta={
+                    "reason_code": "verified_actor_required",
+                    "mode": m,
+                    "next_safe_action": (
+                        "Present a signed capability token in the Authorization header, "
+                        "or obtain one through the governed session bind."
+                    ),
+                },
+                session_id=session_id,
+            )
     elif session_id:
         _sess_obj = _SESSIONS.get(session_id)
 
@@ -27098,6 +27144,30 @@ async def _arif_memory_v5_router(
       - arif_memory         (canonical, new)
       - arif_memory_recall  (deprecated alias, also routed here for back-compat)
     """
+    # ── Content-read identity gate ──────────────────────────────────────────
+    # Modes that return stored memory content require a cryptographically
+    # verified actor: a signed ACT (av=true) in the Authorization header.
+    # A session_id that merely exists, or an actor_id string in the payload,
+    # is not verification — either can be supplied by any caller.
+    # This sits on the router because every arif_memory call passes through it,
+    # to both the v5 dispatcher and the legacy function.
+    _mode_str = str(mode or "").strip().lower()
+    if _mode_str in _MEMORY_CONTENT_READ_MODES and not _caller_verified():
+        return _hold(
+            "arif_memory",
+            "verified_actor_required: this read returns stored content and requires "
+            "a cryptographically verified actor.",
+            ["L11"],
+            extra_meta={
+                "reason_code": "verified_actor_required",
+                "mode": _mode_str,
+                "next_safe_action": (
+                    "Present a signed capability token in the Authorization header, "
+                    "or obtain one through the governed session bind."
+                ),
+            },
+        )
+
     # ═══════════════════════════════════════════════════════════════════════════
     # F1/F2/F11 — Pre-execution constitutional gate
     # ═══════════════════════════════════════════════════════════════════════════
