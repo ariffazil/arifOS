@@ -27071,12 +27071,87 @@ async def _arif_report(
 # arif_memory v5 router — exposes federated dispatcher via MCP (FORGE 000Ω, 2026-06-21)
 # ═══════════════════════════════════════════════════════════════════════════
 
-# OBSERVE-class read modes of arif_memory that serve sovereign institutional
-# record. They share one failure class (unverified caller reads institutional
-# memory) → one gate (LAW 8). Verified-actor required (L11/F11).
+# Read modes of arif_memory that serve sovereign institutional record (memory
+# substrate, audit trail, repo/wiki index, KernelState graph). They share one
+# failure class — an unverified caller reads institutional memory — so they
+# share one gate (LAW 8). Verified-actor required (L11/F11).
+#
+# 2027-01-02 (kimi-code/judge-access-sandbox-20270102): the first cut of this
+# set omitted the legacy back-compat reads. `search` is an alias of `recall`
+# inside `_arif_memory_recall`, so mode="search" reached the same substrate
+# while being in `_OBSERVE_CLASS_MODES` at the constitutional gate — it slipped
+# through unmetered (reproduced live). `get`/`list`/`context`/`repo_search`/
+# `manage` were likewise ungated and merely happened to HOLD on an unrelated
+# L13 substrate check — on a healthy substrate they would have served the body.
+# The set below is derived from the mode branches in `_arif_memory_recall`, not
+# re-typed. Mutations (store/forget/update/seal/prune/quarantine, and
+# remember/promote/revise) are deliberately NOT here: they already carry the
+# F1 MUTATE gate plus the constitutional gate.
 _MEMORY_READ_MODES = frozenset(
-    {"recall", "inspect", "attest", "audit", "score_prediction", "reconcile", "federation_query"}
+    {
+        # v5 native reads
+        "recall",
+        "inspect",
+        "attest",
+        "audit",
+        "score_prediction",
+        "reconcile",
+        "federation_query",
+        # legacy back-compat reads (search == recall; get/list/context read the substrate)
+        "search",
+        "get",
+        "list",
+        "context",
+        "context_restore",
+        "recall_constitutional",
+        "stats",
+        # repo/wiki index reads (PHOENIX-72 absorbed modes)
+        "repo_search",
+        "repo_ingest",
+        # multi-loop / analysis reads over the substrate
+        "agentic",
+        "deepnshadow",
+        "shadow",
+        "instruction_scan",
+        "meaning_boundary",
+    }
 )
+
+# `manage` is read-or-mutate depending on its sub-verb. The read sub-verbs
+# serve the persistent world-state graph; `forget` is irreversible and keeps
+# its own mutation handling. Reads here; forget is not gated as a read.
+_MANAGE_READ_SUBVERBS = frozenset({"snapshot", "consolidate", "replay", "restore"})
+
+
+def _manage_is_read(metadata: dict | None) -> bool:
+    """True when mode='manage' would perform a read sub-verb."""
+    sub = (metadata or {}).get("sub_mode") or (metadata or {}).get("verb") or "snapshot"
+    return sub in _MANAGE_READ_SUBVERBS
+
+
+def _memory_read_gate_applies(mode: str, metadata: dict | None = None) -> bool:
+    """True when this arif_memory mode reads institutional record."""
+    if mode in _MEMORY_READ_MODES:
+        return True
+    return mode == "manage" and _manage_is_read(metadata)
+
+
+def _memory_read_verified(session_id: str | None) -> bool:
+    """Verified = server-issued ACT (av=true) OR a server-bound session whose
+    authority_state.actor.verified is true. A name in actor_id is not proof."""
+    if _caller_verified():
+        return True
+    if not session_id:
+        return False
+    sess = _SESSIONS.get(session_id)
+    if sess is None:
+        return False
+    try:
+        from arifosmcp.runtime.authority import read_authority_state as _read_auth
+
+        return bool(_read_auth(sess).actor.verified)
+    except Exception:
+        return bool(sess.get("actor_verified") or sess.get("identity_verified"))
 
 
 async def _arif_memory_v5_router(
@@ -27160,22 +27235,11 @@ async def _arif_memory_v5_router(
     # not authentication: a name typed into actor_id is a claim, not a proof.
     # Verified = a server-issued ACT (`av` is true) OR a server-bound session
     # whose authority_state.actor.verified is true. One failure class → one gate
-    # (LAW 8). Legacy-only modes (stats/search/store/get/…) are NOT touched.
+    # (LAW 8). Reaches the legacy back-compat reads too (search/get/list/context/
+    # repo_search/repo_ingest/manage-read); mutations keep their own gates.
     # ═══════════════════════════════════════════════════════════════════════════
-    if mode in _MEMORY_READ_MODES:
-        _read_verified = _caller_verified()
-        if not _read_verified and session_id:
-            _read_sess = _SESSIONS.get(session_id)
-            if _read_sess is not None:
-                try:
-                    from arifosmcp.runtime.authority import read_authority_state as _read_auth
-
-                    _read_verified = bool(_read_auth(_read_sess).actor.verified)
-                except Exception:
-                    _read_verified = bool(
-                        _read_sess.get("actor_verified") or _read_sess.get("identity_verified")
-                    )
-        if not _read_verified:
+    if _memory_read_gate_applies(mode, metadata):
+        if not _memory_read_verified(session_id):
             return _verified_actor_required_hold("arif_memory", session_id, mode)
 
     # ═══════════════════════════════════════════════════════════════════════════

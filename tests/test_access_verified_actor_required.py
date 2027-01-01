@@ -11,8 +11,18 @@ serving real payloads to an unverified caller:
 
   * resources declaring ``requires_actor_verified: true`` in their own header
     (only arifos://bootstrap is named in the mission; the class is the point)
-  * arif_memory read modes (recall/inspect/audit/attest) — OBSERVE-class reads
-    that return the sovereign memory substrate
+  * ``arifos://vault/head`` — served the live VAULT999 chain tail (up to 4 KB of
+    raw outcome/seal records) from plain ``@mcp.resource`` with no credential
+    check at all. gated 2027-01-02 with the same verified-actor contract.
+  * ``arifos://vault/{vault_type}`` and ``arifos://atlas333/scar/{id}`` — the
+    VAULT999 entry reader and the sealed-scar file reader; same class: internal
+    ledger files behind a plain ``@mcp.resource``. gated 2027-01-02.
+  * arif_memory read modes — OBSERVE-class reads that return the sovereign
+    memory substrate. Measured 2027-01-02: the first gate covered only
+    recall/inspect/audit/attest, so ``search`` (an alias of ``recall`` inside
+    the handler) reached the same substrate unmetered, while get/list/context/
+    repo_search/manage were ungated and merely HOLD'd on an unrelated L13
+    substrate check that a healthy host would not raise.
   * arif_report(mode="inbox") — the peer report lane
 
 Contract locked here: without a cryptographically verified ACT
@@ -153,9 +163,146 @@ def test_bootstrap_with_verified_token_serves_body(monkeypatch):
     assert len(body) > 1000, "verified caller received a suspiciously thin body"
 
 
+# ── arifos://vault/head (live VAULT999 chain tail) ──────────────────────────
+
+
+def _read_vault_head():
+    from fastmcp import FastMCP
+
+    from arifosmcp.resources.alignment_gap import register_alignment_gap_resources
+
+    mcp = FastMCP("vault-head-access-probe")
+    register_alignment_gap_resources(mcp)
+    return mcp
+
+
+def test_vault_head_without_credential_is_redacted(monkeypatch):
+    """No Authorization header → typed refusal, not the live chain tail."""
+    _inject_bearer(monkeypatch, None)
+    mcp = _read_vault_head()
+    out = _run(mcp.read_resource("arifos://vault/head"))
+    parsed = json.loads(out.contents[0].content)
+    assert parsed.get("reason") == "verified_actor_required", (
+        f"unverified caller received vault head: {out.contents[0].content[:300]}"
+    )
+    assert parsed.get("redacted") is True
+
+
+def test_vault_head_with_unverified_token_is_redacted(monkeypatch):
+    """A token with av=false must not be treated as identity."""
+    _inject_bearer(monkeypatch, _mint_unverified())
+    mcp = _read_vault_head()
+    out = _run(mcp.read_resource("arifos://vault/head"))
+    parsed = json.loads(out.contents[0].content)
+    assert parsed.get("reason") == "verified_actor_required"
+
+
+def test_vault_head_with_verified_token_passes_gate(monkeypatch):
+    """A verified ACT (av=true, non-OBSERVE) is served the chain head body."""
+    _inject_bearer(monkeypatch, _mint_verified())
+    mcp = _read_vault_head()
+    out = _run(mcp.read_resource("arifos://vault/head"))
+    body = out.contents[0].content
+    assert "verified_actor_required" not in body, f"gate denied a verified actor: {body[:200]}"
+
+
+# ── arifos://vault/{vault_type} (audit ledger entries) ──────────────────────
+
+
+def _read_vault_template():
+    from fastmcp import FastMCP
+
+    from arifosmcp.resources.vault999_template import register_vault999_template
+
+    mcp = FastMCP("vault-template-access-probe")
+    register_vault999_template(mcp)
+    return mcp
+
+
+def test_vault_template_without_credential_is_redacted(monkeypatch):
+    """No Authorization header → typed refusal, not ledger entries."""
+    _inject_bearer(monkeypatch, None)
+    mcp = _read_vault_template()
+    out = _run(mcp.read_resource("arifos://vault/judge?limit=1"))
+    parsed = json.loads(out.contents[0].content)
+    assert parsed.get("reason") == "verified_actor_required", (
+        f"unverified caller received vault entries: {out.contents[0].content[:300]}"
+    )
+    assert parsed.get("redacted") is True
+
+
+def test_vault_template_with_verified_token_passes_gate(monkeypatch):
+    """A verified ACT (av=true, non-OBSERVE) is not refused by this gate."""
+    _inject_bearer(monkeypatch, _mint_verified())
+    mcp = _read_vault_template()
+    out = _run(mcp.read_resource("arifos://vault/judge?limit=1"))
+    body = out.contents[0].content
+    assert "verified_actor_required" not in body, f"gate denied a verified actor: {body[:200]}"
+
+
+# ── arifos://atlas333/scar/{id} (sealed scar files) ─────────────────────────
+
+
+def _read_atlas333_scar():
+    from fastmcp import FastMCP
+
+    from arifosmcp.resources.atlas333 import attach_to_mcp_resource
+
+    mcp = FastMCP("atlas333-scar-access-probe")
+    attach_to_mcp_resource(mcp)
+    return mcp
+
+
+def test_atlas333_scar_without_credential_is_redacted(monkeypatch):
+    """No Authorization header → typed refusal, not a sealed scar record."""
+    _inject_bearer(monkeypatch, None)
+    mcp = _read_atlas333_scar()
+    out = _run(mcp.read_resource("arifos://atlas333/scar/SCAR-PROBE-0001"))
+    parsed = json.loads(out.contents[0].content)
+    assert parsed.get("reason") == "verified_actor_required", (
+        f"unverified caller received scar record: {out.contents[0].content[:300]}"
+    )
+    assert parsed.get("redacted") is True
+
+
+def test_atlas333_scar_with_verified_token_passes_gate(monkeypatch):
+    """A verified ACT (av=true, non-OBSERVE) is not refused by this gate."""
+    _inject_bearer(monkeypatch, _mint_verified())
+    mcp = _read_atlas333_scar()
+    out = _run(mcp.read_resource("arifos://atlas333/scar/SCAR-PROBE-0001"))
+    body = out.contents[0].content
+    assert "verified_actor_required" not in body, f"gate denied a verified actor: {body[:200]}"
+
+
 # ── arif_memory read modes (sovereign memory substrate) ─────────────────────
 
-GATED_READ_MODES = ["recall", "inspect", "audit", "attest"]
+GATED_READ_MODES = [
+    # v5 native reads
+    "recall",
+    "inspect",
+    "audit",
+    "attest",
+    "score_prediction",
+    "reconcile",
+    "federation_query",
+    # legacy back-compat reads — these were the 2027-01-02 bypass
+    "search",
+    "get",
+    "list",
+    "context",
+    "context_restore",
+    "recall_constitutional",
+    "stats",
+    # absorbed repo/wiki index reads
+    "repo_search",
+    "repo_ingest",
+    # multi-loop analysis reads over the substrate
+    "agentic",
+    "deepnshadow",
+    "shadow",
+    "instruction_scan",
+    "meaning_boundary",
+]
 
 
 @pytest.mark.parametrize("mode", GATED_READ_MODES)
@@ -180,6 +327,53 @@ def test_memory_read_mode_verified_act_passes_gate(monkeypatch, mode):
     out = _run(T._arif_memory_v5_router(mode=mode, query="probe", session_id=sid))
     assert _reason_of(out) != "verified_actor_required", (
         f"mode={mode} was refused despite a verified ACT"
+    )
+
+
+def test_memory_search_alias_is_gated(monkeypatch):
+    """Regression (2027-01-02): `search` is an alias of `recall` inside the
+    legacy handler and reached the same substrate *past* the router gate, so an
+    unverified caller could search sovereign memory through mode="search" while
+    mode="recall" was refused. One substrate → one gate.
+
+    Falsifier: drop `search` from _MEMORY_READ_MODES → this test serves a body.
+    """
+    sid = f"sess-{uuid.uuid4().hex[:12]}"
+    _seed_session(monkeypatch, sid, verified=False)
+    _inject_bearer(monkeypatch, None)
+    out = _run(T._arif_memory_v5_router(mode="search", query="probe", session_id=sid))
+    assert out.get("verdict") == "HOLD", "search served an unverified caller"
+    assert _reason_of(out) == "verified_actor_required", _reason_of(out)
+
+
+def test_memory_manage_read_subverb_is_gated(monkeypatch):
+    """mode='manage' with a read sub-verb reads the KernelState graph."""
+    sid = f"sess-{uuid.uuid4().hex[:12]}"
+    _seed_session(monkeypatch, sid, verified=False)
+    _inject_bearer(monkeypatch, None)
+    out = _run(
+        T._arif_memory_v5_router(
+            mode="manage", session_id=sid, metadata={"sub_mode": "snapshot"}
+        )
+    )
+    assert _reason_of(out) == "verified_actor_required", (
+        f"manage(snapshot) read ungated: verdict={out.get('verdict')} reason={_reason_of(out)}"
+    )
+
+
+def test_memory_manage_forget_keeps_mutation_path(monkeypatch):
+    """'forget' is irreversible and must not be silently treated as a read —
+    it keeps its own mutation handling, not the verified-actor read gate."""
+    sid = f"sess-{uuid.uuid4().hex[:12]}"
+    _seed_session(monkeypatch, sid, verified=False)
+    _inject_bearer(monkeypatch, None)
+    out = _run(
+        T._arif_memory_v5_router(
+            mode="manage", session_id=sid, metadata={"sub_mode": "forget"}
+        )
+    )
+    assert _reason_of(out) != "verified_actor_required", (
+        "forget must not be downgraded to a read gate"
     )
 
 

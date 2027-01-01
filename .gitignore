@@ -320,3 +320,6 @@ Thumbs.db
 *.orig
 *.rej
 *.bak
+
+# local verification evidence (kimi-code/judge-access-sandbox-20270102)
+.judge-evidence/

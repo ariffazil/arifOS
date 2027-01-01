@@ -404,6 +404,20 @@ def attach_to_mcp_resource(mcp: FastMCP) -> list[str]:
     @mcp.resource("arifos://atlas333/scar/{id}")
     async def scar_by_id(id: str) -> str:
         """Single sealed scar by ID (read-only, with witness chain)."""
+        from arifosmcp.resources._gate import REDACTION_NOTE, _caller_is_verified_actor
+
+        if not _caller_is_verified_actor():
+            return json.dumps(
+                {
+                    "uri": f"arifos://atlas333/scar/{id}",
+                    "redacted": True,
+                    "reason": "verified_actor_required",
+                    "requires_actor_verified": True,
+                    "note": REDACTION_NOTE,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
         try:
             import pathlib
 

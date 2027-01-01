@@ -222,7 +222,21 @@ def register_alignment_gap_resources(mcp: FastMCP) -> list[str]:
 
     @mcp.resource("arifos://vault/head")
     def vault_head_resource() -> str:
-        """VAULT999 chain head — live from filesystem."""
+        """VAULT999 chain head — live from filesystem, verified actor only."""
+        from arifosmcp.resources._gate import REDACTION_NOTE, _caller_is_verified_actor
+
+        if not _caller_is_verified_actor():
+            return json.dumps(
+                {
+                    "uri": "arifos://vault/head",
+                    "redacted": True,
+                    "reason": "verified_actor_required",
+                    "requires_actor_verified": True,
+                    "note": REDACTION_NOTE,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
         return _get_vault_head_text()
 
     return [

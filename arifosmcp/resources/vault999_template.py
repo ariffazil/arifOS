@@ -103,6 +103,16 @@ def register_vault999_template(mcp: FastMCP) -> list[str]:
         tags={"resource", "vault", "audit", "sealed", "template"},
     )
     def vault_resource(vault_type: str, limit: int = DEFAULT_LIMIT) -> dict:
+        from arifosmcp.resources._gate import REDACTION_NOTE, _caller_is_verified_actor
+
+        if not _caller_is_verified_actor():
+            return {
+                "uri": f"arifos://vault/{vault_type}",
+                "redacted": True,
+                "reason": "verified_actor_required",
+                "requires_actor_verified": True,
+                "note": REDACTION_NOTE,
+            }
         return _read_vault_entries(vault_type, limit)
 
     return ["arifos://vault/{vault_type}"]

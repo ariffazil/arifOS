@@ -1,4 +1,0 @@
-=== origin/main (9b57108c1fb2459f5f22b208d16bf4d267252ae6) ===
-judge-file-set: 3 failed, 62 passed
-=== patched tree ===
-judge-file-set + golden: 3 failed, 68 passed (same 3 pre-existing; +6 golden passes)
