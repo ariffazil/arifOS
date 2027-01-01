@@ -19,10 +19,20 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 ### Intelligence proposes. Authority decides. Reality verifies.
 
+**A permit-to-work system for AI agents.**
+
+An AI agent wants to deploy a change. It has the tools, it understands the task, and
+every check is green. Who gave it permission?
+
+arifOS evaluates a proposed action against thirteen constitutional rules before a
+connected executor may act. A human keeps the final veto.
+
+[See it run](#see-it-run) · [Connect an agent](#the-governed-agent-lifecycle) · [Inspect the evidence](CURRENT_VERIFIED_STATE.md) · [Source](https://github.com/ariffazil/arifOS)
+
 <details>
 <summary><strong>Contents</strong></summary>
 
-- [In 30 seconds](#in-30-seconds)
+- [See it run](#see-it-run) · [In 30 seconds](#in-30-seconds)
 - [Why arifOS exists](#why-arifos-exists)
 - [What arifOS is](#what-arifos-is) · [Where it runs](#where-it-runs)
 - [Who maintains this](#who-maintains-this) · [The human remains sovereign](#the-human-remains-sovereign)
@@ -53,10 +63,33 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 | Connect in 60 seconds | Read next |
 |---|---|
-| **Try it.** Point any MCP client at `https://mcp.arif-fazil.com/mcp`. Connecting is not authorization; a governed session begins at `arif_init`. Config: `{"mcpServers":{"arifos":{"url":"https://mcp.arif-fazil.com/mcp"}}}` | **[In 30 seconds](#in-30-seconds)** — the problem and the one-line answer |
+| **Try it.** Point any MCP client at `https://mcp.arif-fazil.com/mcp`. Connecting is not authorization; a governed session begins at `arif_init`. Config: `{"mcpServers":{"arifos":{"url":"https://mcp.arif-fazil.com/mcp"}}}` | **[See it run](#see-it-run)** — one `curl`, no install |
 | **Agent?** Read [AGENTS.md](AGENTS.md), then [FEDERATION_CONTRACT.md](FEDERATION_CONTRACT.md), then [What is not yet proven](#what-is-not-yet-proven). | **[What arifOS is](#what-arifos-is)** · **[The constitution](#the-constitution)** — thirteen floors |
 | **Human?** The one question this answers: *may this action proceed?* Verdicts: SEAL · SABAR · HOLD · VOID. | **[Constitutional verdicts](#constitutional-verdicts)** · **[Where it runs](#where-it-runs)** |
 | **Skeptic?** Start at [What is not yet proven](#what-is-not-yet-proven) and [CURRENT_VERIFIED_STATE.md](CURRENT_VERIFIED_STATE.md). Unmeasured is not pass. | **[Repository guide](#repository-guide)** · **[Federation Identity](#-federation-identity)** |
+
+## See it run
+
+One command, no install, no login:
+
+```bash
+curl -fsS https://mcp.arif-fazil.com/health
+```
+
+On **2027-01-01** that endpoint returned these values *together*:
+
+| Constitutional checks | Service | Execution readiness |
+|---|---|---|
+| `partial` — 12 of 13 floors pass, F6 unmeasured | `green` | `held` |
+
+A component can be healthy inside a system that is still not ready to act — and a
+governed system can withhold authority even when every check reads green. That gap
+between *measured* and *permitted* is the whole point: passing a check and holding
+the right to act are not the same thing.
+
+This shows the distinction is real and live. It does not yet prove that a *specific*
+action was blocked — that needs a decision receipt and an independent executor
+witness, which is not yet published (see [What is not yet proven](#what-is-not-yet-proven)).
 
 ## In 30 seconds
 
