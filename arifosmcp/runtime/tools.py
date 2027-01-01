@@ -26900,6 +26900,45 @@ def _caller_actor() -> str:
     return str(claims.get("sub") or claims.get("actor_id") or "verified-actor")[:120]
 
 
+def _verified_actor_required_hold(
+    tool: str, session_id: str | None, mode: str | None = None
+) -> dict[str, Any]:
+    """L11/F11 HOLD — sovereign read surfaces serve only a cryptographically
+    verified actor.
+
+    Typing a name into `actor_id` is a claim, not a proof (AgentsRoom pattern,
+    F13 2026-10-21): verification means a server-issued ACT whose `av` claim is
+    true, or a server-bound session whose authority_state.actor.verified is
+    true. `result` is populated with the same structured failure shape the
+    memory gate emits so the hollow_success_gate never rewrites it to
+    UNMEASURED.
+    """
+    _h = _hold(
+        tool,
+        "verified_actor_required: read modes serve sovereign data only to a "
+        "cryptographically verified actor.",
+        ["F11", "L11"],
+        session_id=session_id,
+        extra_meta={
+            "reason": "verified_actor_required",
+            "required": "cryptographic_act",
+            "failure_type": "verified_actor_required",
+        },
+    )
+    _h["result"] = {
+        "mode": mode,
+        "blocked": True,
+        "reason": "verified_actor_required",
+        "violated_laws": ["F11", "L11"],
+        "failure_type": "verified_actor_required",
+        "next_safe_action": (
+            "Bind identity via arif_init(actor_signature=Ed25519) then re-request "
+            "with Authorization: Bearer <session_token>."
+        ),
+    }
+    return _h
+
+
 async def _arif_report(
     mode: str = "report",
     kind: str = "fyi",
@@ -26952,6 +26991,15 @@ async def _arif_report(
             _sess_obj.get("actor_verified") or _sess_obj.get("identity_verified")
         ):
             _resolved_verified = True
+
+    # L11/F11 (2026-01-02, kimi-code/judge-access-sandbox-20270102): the inbox
+    # carries peers' self-reported claims and is a sovereign read surface. A
+    # session that merely EXISTS is not enough — a name typed into actor_id is
+    # a claim, not a proof. Reading requires a cryptographically verified actor
+    # (ACT `av` claim, or a server-bound session whose authority_state.actor
+    # .verified is true). Filing (mode=report) stays open for peer emitters.
+    if m == "inbox" and not _resolved_verified:
+        return _verified_actor_required_hold("arif_report", session_id, "inbox")
 
     if m == "report":
         # producer-context v1 (2026-10-31): mint server-side from kernel state;
@@ -27022,6 +27070,13 @@ async def _arif_report(
 # ═══════════════════════════════════════════════════════════════════════════
 # arif_memory v5 router — exposes federated dispatcher via MCP (FORGE 000Ω, 2026-06-21)
 # ═══════════════════════════════════════════════════════════════════════════
+
+# OBSERVE-class read modes of arif_memory that serve sovereign institutional
+# record. They share one failure class (unverified caller reads institutional
+# memory) → one gate (LAW 8). Verified-actor required (L11/F11).
+_MEMORY_READ_MODES = frozenset(
+    {"recall", "inspect", "attest", "audit", "score_prediction", "reconcile", "federation_query"}
+)
 
 
 async def _arif_memory_v5_router(
@@ -27098,6 +27153,31 @@ async def _arif_memory_v5_router(
       - arif_memory         (canonical, new)
       - arif_memory_recall  (deprecated alias, also routed here for back-compat)
     """
+    # ═══════════════════════════════════════════════════════════════════════════
+    # L11/F11 (2026-01-02, kimi-code/judge-access-sandbox-20270102)
+    # OBSERVE-class read modes serve sovereign institutional record (institutional
+    # knowledge, audit trail, federation state). A session that merely EXISTS is
+    # not authentication: a name typed into actor_id is a claim, not a proof.
+    # Verified = a server-issued ACT (`av` is true) OR a server-bound session
+    # whose authority_state.actor.verified is true. One failure class → one gate
+    # (LAW 8). Legacy-only modes (stats/search/store/get/…) are NOT touched.
+    # ═══════════════════════════════════════════════════════════════════════════
+    if mode in _MEMORY_READ_MODES:
+        _read_verified = _caller_verified()
+        if not _read_verified and session_id:
+            _read_sess = _SESSIONS.get(session_id)
+            if _read_sess is not None:
+                try:
+                    from arifosmcp.runtime.authority import read_authority_state as _read_auth
+
+                    _read_verified = bool(_read_auth(_read_sess).actor.verified)
+                except Exception:
+                    _read_verified = bool(
+                        _read_sess.get("actor_verified") or _read_sess.get("identity_verified")
+                    )
+        if not _read_verified:
+            return _verified_actor_required_hold("arif_memory", session_id, mode)
+
     # ═══════════════════════════════════════════════════════════════════════════
     # F1/F2/F11 — Pre-execution constitutional gate
     # ═══════════════════════════════════════════════════════════════════════════

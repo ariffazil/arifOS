@@ -8,7 +8,7 @@ Ditempa Bukan Diberi.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 from arifosmcp.constitutional_canon import doctrine_block
 
@@ -52,7 +52,7 @@ DOCTRINE_TEXT = DOCTRINE_TEXT.replace("{{FLOORS}}", doctrine_block())
 
 def register_doctrine(mcp: FastMCP) -> list[str]:
     """Register arifos://doctrine — Immutable Law (Ψ)."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://doctrine",
         name="Constitutional Doctrine",
         description=(

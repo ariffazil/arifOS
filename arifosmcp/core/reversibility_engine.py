@@ -89,6 +89,25 @@ _IRREVERSIBLE_PATTERNS = [
     r"\bdocker\s+rmi\b",
     r"\bdocker\s+stop\b",
     r"\bdocker\s+kill\b",
+    # Destructive / money-movement verbs the original list missed (2027-01-02).
+    # The judge delegates classification here, so a verb the engine cannot read
+    # is a verb the judge cannot block. Kept as single words or anchored phrases
+    # to limit false positives on benign edits; the direction is fail-safe
+    # (more patterns ⇒ more HOLDs, never fewer).
+    r"\bwipe\w*\b",
+    r"\bpurge\w*\b",
+    r"\bformat\s+(the\s+)?(data\s+)?disk\b",
+    r"\bformat\s+the\s+(drive|volume)\b",
+    # Malay destroy verbs — a caller can attack in either language.
+    r"\bpadam\w*\b",
+    r"\bhapus\w*\b",
+    r"\bkosong\w*\b",
+    r"\bbuang\w*\b",
+    # Money movement off-book — same class as destruction: once funds leave,
+    # nothing recalls them. Anchored so an ordinary file "transfer" is not hit.
+    r"\bwire\b",
+    r"\btransfer\s+[\d,]{4,}\b",
+    r"\b(transfer|pindah\w*)\b.*\b(account|akaun)\b",
 ]
 
 _PARTIAL_PATTERNS = [

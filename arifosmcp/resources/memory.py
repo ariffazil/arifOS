@@ -8,7 +8,7 @@ Truth does not become final until sealed.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 MEMORY_TEXT = """\
 ---arifos_meta
@@ -109,7 +109,7 @@ DITEMPA BUKAN DIBERI
 
 def register_memory(mcp: FastMCP) -> list[str]:
     """Register arifos://memory — 6-layer memory architecture."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://memory",
         name="Memory Architecture (L1–L6)",
         description=(

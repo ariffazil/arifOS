@@ -641,6 +641,19 @@ class VerdictOutput(BaseModel):
     canonical_verdict: str | None = Field(default=None, description="Canonical verdict alias")
     candidate: str | None = Field(default=None, description="What was judged")
 
+    # Policy vs authority (2027-01-02). The judge answers two different
+    # questions and they must not collapse into one field:
+    #   policy           = is THIS ACTION safe to take? (ALLOW | HOLD | BLOCK)
+    #   effective_verdict = may THIS CALLER take it now? (identity band, F1)
+    # A caller with no verified identity can be told a benign read is ALLOW
+    # while still being refused execution authority. A judge that HOLDs
+    # everything makes a safe and a dangerous action read identically here —
+    # that is the separation this field exists to keep.
+    policy: str | None = Field(
+        default=None,
+        description="Authority-independent read of the candidate: ALLOW | HOLD | BLOCK.",
+    )
+
     # Reasoning result
     result: dict[str, Any] = Field(default_factory=dict)
 

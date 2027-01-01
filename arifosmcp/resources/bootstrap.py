@@ -11,7 +11,7 @@ v2026.06.14 — DITEMPA BUKAN DIBERI
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 BOOTSTRAP_TEXT = """\
 ---arifos_meta
@@ -250,7 +250,7 @@ DITEMPA BUKAN DIBERI — 999 SEAL ALIVE
 def register_bootstrap(mcp: FastMCP) -> list[str]:
     """Register the arifos://bootstrap resource — full federation KG context."""
 
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://bootstrap",
         name="Federation Bootstrap Context",
         description=(

@@ -1,14 +1,15 @@
 {
-  "recorded": "2026-12-13 from CI run 49088366610 (first run where the core tests actually executed), version test fixed in this PR",
+  "recorded": "2026-12-13 from CI run 49088366610 (first run where the core tests actually executed), version test fixed in this PR; 2027-01-02 added tests/test_judge_golden_test.py (6 tests, 0 failures, no kernel on :8088 required — runs in-process)",
   "files": [
     "tests/test_phase0_standalone.py",
     "tests/test_mcp_inspector.py",
     "tests/test_surface_lock.py",
     "tests/test_unified_memory.py",
     "tests/test_registry.py",
-    "tests/test_psi_shadow.py"
+    "tests/test_psi_shadow.py",
+    "tests/test_judge_golden_test.py"
   ],
-  "total": 26,
+  "total": 32,
   "max_skips": 1,
   "known_failures": {
     "tests/test_surface_lock.py::test_meta_skills_registered": "ModuleNotFoundError: fastmcp.tools.tool does not exist in fastmcp 4.x (uv.lock 4.0.3, prod 4.1.3); arifosmcp/providers/constitutional.py imports it. Needs an owner decision: port the import or retire the module."

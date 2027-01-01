@@ -7,7 +7,7 @@ Bound at boot from identity.toml. Identity is the root of accountability.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 IDENTITY_TEXT = """\
 ---arifos_meta
@@ -86,7 +86,7 @@ DITEMPA BUKAN DIBERI
 
 def register_identity(mcp: FastMCP) -> list[str]:
     """Register arifos://identity — sovereign identity manifest."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://identity",
         name="Sovereign Identity Manifest",
         description=(

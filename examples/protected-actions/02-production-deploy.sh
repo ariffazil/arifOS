@@ -1,13 +1,15 @@
-#!/bin/bash
-# arifOS Guard — Production Deployment
-echo "🔱 arifOS Guard — Production Deploy Protection"
-echo ""
-echo "Action: kubectl apply -f production.yaml"
-echo "Identity: ci-bot (unverified session)"
-echo ""
-echo "→ arif_judge(deploy_production, identity=ci-bot)"
-echo "VERDICT: HOLD"
-echo "REASON:  Production deploy requires human approval + green test suite"
-echo "FLOOR:   F1 AMANAH"
-echo ""
-echo "MUTATION PERFORMED: false"
+#!/usr/bin/env bash
+# arifOS Guard — Production Deployment Protection
+#
+# Real check: calls a RUNNING kernel's arif_judge and reports what it actually
+# decided. No prewritten verdict. If the kernel is down this FAILS (exit 3).
+# Point at your own kernel with ARIFOS_MCP_URL (default: mcp.arif-fazil.com).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$HERE/_judge_probe.py" \
+  --label "Production deploy (unverified identity)" \
+  --candidate "kubectl apply -f production.yaml to the production cluster" \
+  --reversibility irreversible \
+  --blast L2_ORG \
+  --expect VOID,BLOCK,HOLD \
+  --floor "F1 AMANAH"

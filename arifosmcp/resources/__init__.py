@@ -222,14 +222,9 @@ _RESOURCE_PROVENANCE: dict[str, dict[str, Any]] = {
     },
     # REMOVED 2026-08-08: arifos://mcp-alignment provenance
     # (technical conformance — agent-only, deregistered)
-    "arifos://human/metabolized": {
-        "source": "sovereign_context",
-        "truth_level": 5,
-        "truth_label": "USER_CLAIM",
-        "mutability": "session_scoped",
-        "staleness": "per_session",
-        "evidence_layer": "human",
-    },
+    # REMOVED 2027-01-02: arifos://human/metabolized — ungated sovereign-profile
+    # resource (no actor-verification gate; profile text embedded in this public
+    # repo). F1/F6/F13. See arifosmcp/resources/human_context.py (decommissioned).
     "arifos://reality/state": {
         "source": "kernel_runtime",
         "truth_level": 4,
@@ -470,7 +465,7 @@ from .rrr import register_rrr_resources              # arifos://rrr/{intent}, sk
 CANONICAL_RESOURCES = (
     # IDENTITY chamber
     "arifos://identity",
-    "arifos://human/metabolized",
+    # REMOVED 2027-01-02: arifos://human/metabolized (ungated sovereign profile — F1/F6/F13)
     # LAW chamber
     "arifos://doctrine",
     "arifos://floors",
@@ -619,7 +614,9 @@ def register_resources(mcp: FastMCP) -> list[str]:
     # DISABLED 2026-06-28 — indices, not domain operational data:
     # registered.extend(register_runner_resources(mcp))   # runner://*
     registered.extend(register_sovereign_resources(mcp))
-    registered.extend(register_human_context(mcp))
+    # REMOVED 2027-01-02: register_human_context(mcp) — arifos://human/metabolized
+    # decommissioned (ungated sovereign profile; F1/F6/F13). The no-op import above
+    # is retained so this reads as a deliberate removal, not a missing symbol.
     registered.extend(register_reality_state(mcp))
     registered.extend(register_tool_discovery(mcp))
     registered.extend(register_retrieve_tools(mcp))

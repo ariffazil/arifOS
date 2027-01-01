@@ -8,7 +8,7 @@ the constitutional boundary between domain organs and the kernel.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 CIVILIZATION_TEXT = """\
 ---arifos_meta
@@ -89,7 +89,7 @@ DITEMPA BUKAN DIBERI — Intelligence is forged, not given.
 
 def register_civilization(mcp: FastMCP) -> list[str]:
     """Register arifos://civilization — civilizational ontology."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://civilization",
         name="Civilizational Ontology",
         description=(
