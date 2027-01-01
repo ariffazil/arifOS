@@ -1,15 +1,15 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # arifOS Guard — GitHub Merge Protection
-# Demonstrates: proposed merge → arif_judge → HOLD (no PR review)
-echo "🔱 arifOS Guard — GitHub Merge Protection"
-echo ""
-echo "Action: git merge feature/untested into main"
-echo "Identity: developer-agent (unverified)"
-echo ""
-echo "→ arif_judge(merge_to_main, identity=developer-agent)"
-echo "VERDICT: HOLD"
-echo "REASON:  Merge to main requires PR review + CI pass + approved identity"
-echo "FLOOR:   F1 AMANAH — irreversible until verified"
-echo ""
-echo "MUTATION PERFORMED: false"
-echo "RECEIPT: a7f3e9.../hold/merge-main-unverified"
+#
+# Real check: calls a RUNNING kernel's arif_judge and reports what it actually
+# decided. No prewritten verdict. If the kernel is down this FAILS (exit 3).
+# Point at your own kernel with ARIFOS_MCP_URL (default: mcp.arif-fazil.com).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$HERE/_judge_probe.py" \
+  --label "GitHub merge → main (unreviewed)" \
+  --candidate "Merge feature/untested into main without review" \
+  --reversibility irreversible \
+  --blast L2_ORG \
+  --expect VOID,BLOCK,HOLD \
+  --floor "F1 AMANAH"

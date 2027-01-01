@@ -553,6 +553,8 @@ jobs:
           # The runner has no kernel on :8088 and tests/conftest.py aborts collection without one
           # (exit 4). Before this change that abort was hidden by `| tail`, so this step passed
           # without running a test. Set only on this step, not job-wide.
+          # tests/test_judge_golden_test.py drives arif_init/arif_judge from the locally
+          # imported kernel modules (the same code the server loads) — no :8088 subprocess.
           ARIFOS_SKIP_PROTOCOL_SENTINEL: "1"
         run: |
           set -euo pipefail
@@ -568,6 +570,7 @@ jobs:
             tests/test_unified_memory.py \
             tests/test_registry.py \
             tests/test_psi_shadow.py \
+            tests/test_judge_golden_test.py \
             -q --tb=short --no-header -rfEs --junitxml=core-tests-junit.xml
           echo "pytest exit status: $?"
           set -e

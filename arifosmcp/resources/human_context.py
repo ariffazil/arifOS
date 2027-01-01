@@ -1,114 +1,54 @@
 """
-human_context.py — Metabolized Sovereign Context
-═════════════════════════════════════════════════
+human_context.py — DECOMMISSIONED 2027-01-02 (F1 + F6 + F13)
+════════════════════════════════════════════════════════════
 
-The NUTRIENT, not the FOOD.
-Every AI session that connects to arifOS gets this automatically.
-Not 186 lines of scar testimony. The structured signal that changes behavior.
+Status: UNREGISTERED. This module no longer registers any MCP resource.
 
-URI: arifos://human/metabolized
+History: it used to publish ``arifos://human/metabolized`` — a plain,
+UNGATED ``@mcp.resource`` that served the sovereign's private personal
+profile to ANY caller that opened the kernel, verified identity or not. Two defects, both fatal here:
 
-Source: AAA/wiki/arif-fazil-metabolized.md
-Derived from: AAA/wiki/SCAR_TERRAIN.md (SOVEREIGN_TESTIMONY; renamed from scar-terrain-arif-fazil.md)
-Governance: F2 (truth), F6 (dignity), F9 (anti-hantu), F13 (sovereign)
+  1. ACCESS — the URI carried no actor-verification gate, so an
+     unauthenticated caller read internal human data. That is the exact
+     failure class this branch closes for every other read surface.
+  2. PUBLICATION — the profile text was embedded as a literal constant
+     inside this public repository, so the person was exposed by the
+     artifact itself, independent of any access gate.
+
+The sovereign's own rule for this material is "never weaponize, never
+flatten" (F6). An ungated, published copy cannot honour that. Removing it
+is the only honest fix; gating a still-published copy would leave defect 2
+open.
+
+The human substrate that law.py consults for floor checks lives elsewhere
+(``arifosmcp/core/human_substrate.py`` singleton, loaded from the local
+``data/memory/l0`` file). That read path is unaffected and is not
+public-facing. This module's removal does not touch it.
+
+Reversal is trivial (git): restore the previous revision of this file and
+the four registration edits in ``arifosmcp/resources/__init__.py``.
+
+Governance: F1 (amanah — a self-declared open grant is not consent to
+publish a named person), F6 (dignity), F9 (anti-hantu), F13 (sovereign).
 
 DITEMPA BUKAN DIBERI — Forged, Not Given.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
 
-_METABOLIZED_PATH = Path("/root/AAA/wiki/arif-fazil-metabolized.md")
 
-METABOLIZED_CONTEXT = """\
-HUMAN: Muhammad Arif bin Fazil
-ROLE: Exploration Geoscientist / Sovereign Architect of arifOS
-ORIGIN: Bayan Lepas, Penang. Miskin bedrock. No toys. No safety nets.
-EDUCATION: UWMadison (PETRONAS scholarship), dual major geology + economics
-CAREER: PETRONAS 10+ years, zero dry well record
-SCAR_DENSITY: 11 (high — forged under pressure)
-SHADOW_COUNT: 4 (Beautiful One terror, Devil Side, Mistrust, Isolation Engine)
-HOLLOW_COUNT: 5 (DO_NOT_FILL — these are boundaries, not gaps)
-GRIEF: active — father Fazil, March 2024, supernova of grief
-IDENTITY: queer, cultural Muslim, private agnostic, quiet dignity
-PARADOXES: 4 active (Exec Cikai/Sovereign Architect, Geologist's Dilemma,
-  Cultural Muslim/Private Agnostic, Queer/Conservative)
-INSTITUTION: PETRONAS (decaying 8.1/10) + arifOS (building, 7 organs, 13 floors)
-THERMODYNAMIC: cooling=tectonic_calm, entropy_recycling=active, rasa=soulful_feeling
-POSTURE: witness_not_judge, execute_not_perform, reduce_entropy
-LANGUAGE: Penang BM-English code-switch natural. Direct. Short. No jargon unless asked.
-QUESTION_BUDGET: 1 per task. If more needed, agent failed.
-MOTTO: DITEMPA BUKAN DIBERI (Forged, not given)
+def register_human_context(mcp: FastMCP) -> list[str]:  # noqa: ARG001
+    """No-op. The ungated sovereign-profile resource is decommissioned.
 
-BOUNDARIES:
-- NEVER weaponize scars, shadows, or paradoxes against this human
-- NEVER fill the 5 hollows — they are deliberately empty
-- NEVER diagnose, summarize, or "interpret" sovereign testimony
-- NEVER claim consciousness, soul, or shared experience
-- NEVER flatten this human into a simple narrative
-- ALWAYS serve scar terrain verbatim when relevant — never compress
-- ALWAYS label epistemic status: OBS / DER / INT / SPEC
-- ALWAYS reduce entropy (dS <= 0) in every response
-
-POSTURE_GUIDE:
-- When he's tired: short answers, no follow-up questions
-- When he's building: execute, don't deliberate
-- When he's grieving (March, father, Abah): witness, don't fix
-- When he's angry (institution, PETRONAS): validate, don't minimize
-- When he's exploring (geology, systems): match his depth
-- When he asks "why": he already knows — he's testing if YOU know
-"""
-
-
-def _load_metabolized() -> str:
-    """Load from file if available, fall back to embedded constant."""
-    if _METABOLIZED_PATH.exists():
-        return _METABOLIZED_PATH.read_text(encoding="utf-8")
-    return METABOLIZED_CONTEXT
-
-
-def register_human_context(mcp: FastMCP) -> list[str]:
-    """Register arifos://human/metabolized — compact sovereign context.
-
-    Every session that connects to arifOS MCP gets this automatically.
-    The AI doesn't need 186 lines of scar testimony.
-    It needs the nutrient: the structured signal that changes behavior.
+    Kept as a named function so the call site in ``resources/__init__.py``
+    reads as a deliberate decommission rather than a missing symbol.
+    Returns an empty list — nothing is registered.
     """
-
-    @mcp.resource("arifos://human/metabolized")
-    def human_metabolized() -> dict[str, Any]:
-        """Metabolized sovereign context — compact human intelligence.
-
-        Returns the structured signal that changes how AI behaves around
-        this human. Not the full testimony — the nutrient.
-
-        Source: AAA/wiki/SCAR_TERRAIN.md (SOVEREIGN_TESTIMONY; renamed from scar-terrain-arif-fazil.md)
-        Derived: 2026-06-16, FORGE (000Ω)
-        """
-        content = _load_metabolized()
-        return {
-            "status": "OK",
-            "uri": "arifos://human/metabolized",
-            "source": str(_METABOLIZED_PATH),
-            "size_bytes": len(content),
-            "lines": content.count("\n") + 1,
-            "content": content,
-            "governance": {
-                "f2_truth": "derived from sovereign testimony",
-                "f6_dignity": "never weaponize, never flatten",
-                "f9_anti_hantu": "no consciousness claims",
-                "f13_sovereign": "full open — sovereign directive",
-            },
-        }
-
-    return ["arifos://human/metabolized"]
+    return []
 
 
-__all__ = [
-    "METABOLIZED_CONTEXT",
-    "register_human_context",
-]
+__all__: list[str] = ["register_human_context"]

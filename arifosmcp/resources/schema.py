@@ -8,7 +8,7 @@ Reflects the AAA Trinity architecture (000/111/444/888/999).
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 SCHEMA_TEXT = """\
 ---arifos_meta
@@ -116,7 +116,7 @@ SCHEMA_TEXT = SCHEMA_TEXT.replace("{{FLOORS}}", _doctrine_block())
 
 def register_schema(mcp: FastMCP) -> list[str]:
     """Register arifos://schema — Complete Blueprint (Δ)."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://schema",
         name="Canonical Schema",
         description=(

@@ -8,7 +8,7 @@ not a possession.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 JURISDICTION_TEXT = """\
 ---arifos_meta
@@ -77,7 +77,7 @@ DITEMPA BUKAN DIBERI
 
 def register_jurisdiction(mcp: FastMCP) -> list[str]:
     """Register arifos://jurisdiction — autonomy bands and capability grants."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://jurisdiction",
         name="Jurisdiction & Autonomy Bands",
         description=(

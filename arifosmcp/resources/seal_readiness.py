@@ -8,7 +8,7 @@ Does NOT contain secret values — this is a diagnostic resource.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 SEAL_TEXT = """\
 ---arifos_meta
@@ -66,7 +66,7 @@ DITEMPA BUKAN DIBERI
 
 def register_seal_readiness(mcp: FastMCP) -> list[str]:
     """Register arifos://seal-readiness — vault integrity and seal gate."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://seal-readiness",
         name="Seal Readiness & Vault Integrity",
         description=(

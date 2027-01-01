@@ -45,10 +45,16 @@ class _StubSessionStore(dict):
         self.pop(key, None)
 
 
-def _seed_session(monkeypatch, session_id: str, age_hours: float = 0.0) -> None:
+def _seed_session(
+    monkeypatch, session_id: str, age_hours: float = 0.0, verified: bool = False
+) -> None:
     created = (datetime.now(timezone.utc) - timedelta(hours=age_hours)).isoformat()
+    record = {"created_at": created}
+    if verified:
+        record["actor_verified"] = True
+        record["identity_verified"] = True
     monkeypatch.setattr(
-        _tools, "_SESSIONS", _StubSessionStore({session_id: {"created_at": created}})
+        _tools, "_SESSIONS", _StubSessionStore({session_id: record})
     )
 
 
@@ -71,7 +77,11 @@ def test_read_modes_refuse_anonymous_caller(mode):
 @pytest.mark.parametrize("mode", GATED_MODES)
 def test_read_modes_accept_bound_session(monkeypatch, mode):
     sid = f"sess-{uuid.uuid4().hex[:12]}"
-    _seed_session(monkeypatch, sid)
+    # inbox carries peers' self-reported claims (a sovereign read surface), so
+    # its contract is stricter: the bound session must also be VERIFIED. The
+    # unverified-bound-session refusal is pinned by
+    # tests/test_access_verified_actor_required.py::test_report_inbox_unverified_session_is_refused.
+    _seed_session(monkeypatch, sid, verified=(mode == "inbox"))
     kwargs: dict = {"mode": mode, "session_id": sid}
     if mode == "ack":
         kwargs["report_id"] = "r-probe-nonexistent"  # lane-level miss, NOT an auth hold

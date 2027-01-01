@@ -8,7 +8,7 @@ This resource defines what the metrics MEAN, not what they currently ARE.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 VITALS_TEXT = """\
 ---arifos_meta
@@ -78,7 +78,7 @@ DITEMPA BUKAN DIBERI
 
 def register_vitals(mcp: FastMCP) -> list[str]:
     """Register arifos://vitals — static metric thresholds reference."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://vitals",
         name="Constitutional Vitals Reference",
         description=(

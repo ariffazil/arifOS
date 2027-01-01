@@ -8,7 +8,7 @@ Separation of powers is architectural, not aspirational.
 from __future__ import annotations
 
 from fastmcp import FastMCP
-from fastmcp.resources.types import TextResource
+from arifosmcp.resources._gate import VerifiedTextResource
 
 TRINITY_TEXT = """\
 ---arifos_meta
@@ -75,7 +75,7 @@ DITEMPA BUKAN DIBERI
 
 def register_trinity(mcp: FastMCP) -> list[str]:
     """Register arifos://trinity — AAA Trinity lane definitions."""
-    resource = TextResource(
+    resource = VerifiedTextResource(
         uri="arifos://trinity",
         name="AAA Trinity Lanes",
         description=(

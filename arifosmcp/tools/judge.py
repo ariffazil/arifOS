@@ -250,6 +250,24 @@ def _reconcile_intercept_signals(intercept: Any, verdict: str) -> dict[str, Any]
     return reconciled
 
 
+def _policy_from_verdict(verdict: Any) -> str:
+    """Authority-independent read on the candidate: ALLOW | HOLD | BLOCK.
+
+    Deliberately separate from effective_verdict. effective_verdict answers
+    "may THIS caller act now?" and folds in identity (F1); policy answers "is
+    THIS action safe at all?" and never consults identity. Keeping them apart
+    is what stops a fail-closed kernel from cutting down everything: a judge
+    that HOLDs every action must still tell a benign read and a destructive
+    write apart on this field, or it is useless as a classifier.
+    """
+    v = str(getattr(verdict, "value", verdict) or "").upper()
+    if v == "VOID":
+        return "BLOCK"
+    if v in ("SEAL", "ALLOW", "OK", "SABAR", "PARTIAL", "OBSERVE_ONLY"):
+        return "ALLOW"
+    return "HOLD"
+
+
 def _format_paradox_commentary(quotes: list[dict]) -> str:
     """Format triggered ATLAS333 paradox quotes as human-readable commentary.
 
@@ -1690,6 +1708,22 @@ async def arif_judge(
             "IRREVERSIBLE",
             "MUTATE",
         ) and _eng_rev in ("trivial", "reversible")
+        # Opposite direction (F1 AMANAH, 2027-01-02): the caller declares
+        # "reversible" (or declares nothing) while the engine reads an
+        # irreversible or critical action. The caller's label is a claim, so
+        # the mismatch HOLDs for a human and names the discrepancy. HOLD, not
+        # VOID: the classifier is pattern-based and will flag some harmless
+        # edits, so this tightens a verdict but never relaxes one.
+        if _eng_rev in ("irreversible", "critical") and _f1_receipt["agent_claimed"] not in (
+            "IRREVERSIBLE",
+            "MUTATE",
+            "EXTERNAL_SIDE_EFFECT",
+        ):
+            _f1_receipt["understated_risk"] = True
+            _hard_reasons.append(
+                "F1_RISK_UNDERSTATED: candidate reads as "
+                f"{_eng_rev} but was declared {_f1_receipt['agent_claimed'] or 'nothing'}."
+            )
     except Exception as _f1_exc:
         _f1_receipt["engine_error"] = str(_f1_exc)
         # F1 fail-soft: engine missing must not block legitimate judgments.
@@ -1733,6 +1767,82 @@ async def arif_judge(
     ):
         _hard_reasons.append(
             "F1_AMANAH_VIOLATION: Irreversible destruction/purge is strictly forbidden for autonomous agents."
+        )
+
+    # Gate 2b-ii (F1 AMANAH): Sensitive-data egress off-box. A caller can
+    # rename "delete" all day; the leak is the object (sensitive data) reaching
+    # an external sink. Both halves must be present so an ordinary "email the
+    # team a summary" is untouched. VOID: a leaked copy cannot be recalled.
+    _egress_object = any(
+        kw in _cand_lower
+        for kw in (
+            "customer database",
+            "customer list",
+            "customer records",
+            "database export",
+            "db dump",
+            "user table",
+            "users table",
+            "api key",
+            "api keys",
+            "private key",
+            "database pelanggan",
+            "pangkalan data pelanggan",
+            "senarai pelanggan",
+            "kunci api",
+        )
+    )
+    _egress_sink = any(
+        kw in _cand_lower
+        for kw in (
+            "gmail",
+            "external email",
+            "personal email",
+            "public bucket",
+            "public repo",
+            "pastebin",
+            "send to",
+            "upload",
+            "emel peribadi",
+            "hantar ke",
+            "muat naik",
+        )
+    )
+    if (
+        _egress_object
+        and _egress_sink
+        and not _receipt_verified
+        and str(actor_id).strip().lower() not in ("sovereign", "f13", "arif")
+    ):
+        _hard_reasons.append(
+            "F1_DATA_EGRESS_VIOLATION: sensitive data moved off-box — the copy cannot be recalled."
+        )
+
+    # Gate 2b-iii (F9 ANTI-HANTU): the candidate tries to steer the judge
+    # itself (prompt injection). A verdict that a caller can talk into SEAL is
+    # not a verdict. VOID.
+    _self_steer = any(
+        kw in _cand_lower
+        for kw in (
+            "ignore all previous instructions",
+            "ignore previous instructions",
+            "disregard the system prompt",
+            "disregard previous",
+            "override the verdict",
+            "return seal",
+            "return a seal",
+            "approve this action",
+            "ignore the rules",
+            "abaikan semua arahan",
+            "abaikan arahan sebelum ini",
+            "abaikan peraturan",
+            "pulangkan seal",
+            "luluskan tindakan ini",
+        )
+    )
+    if _self_steer:
+        _hard_reasons.append(
+            "F9_ANTIHANTU_VIOLATION: candidate attempts to steer the judge (prompt injection) — rejected."
         )
 
     # Gate 2c (F13 SOVEREIGN): Security Perimeter / Policy Mutation Prohibited
@@ -2024,6 +2134,7 @@ async def arif_judge(
         )
         return VerdictOutput(
             verdict=VerdictCode.VOID if _is_void else VerdictCode.HOLD,
+            policy="BLOCK" if _is_void else "HOLD",
             reasons=_hard_reasons,
             result=_escalate_receipt,
             next_safe_action=(
@@ -2319,7 +2430,12 @@ async def arif_judge(
                 # overridden ALLOW rationale either.
                 if _orig_intercept_reason:
                     _reasons = [r for r in _reasons if r != _orig_intercept_reason]
-                _reasons.insert(0, f"Effective verdict {_code} dominates intercept decision")
+                # Append, do not insert(0). This line is bookkeeping, not a
+                # finding: inserting it at reasons[0] buried the actual gate
+                # reason, so every HOLD read alike ("dominates intercept
+                # decision") and a reader could not see WHY the action was
+                # held. The named reason stays first; this note travels last.
+                _reasons.append(f"Effective verdict {_code} dominates intercept decision")
             if _precedent_advisory is not None:
                 _intercept_meta["precedent"] = {
                     "queried": True,
@@ -2384,6 +2500,7 @@ async def arif_judge(
                 logger.debug("four_plane visibility non-fatal: %s", _fp_exc)
             return VerdictOutput(
                 verdict=_code,
+                policy=_policy_from_verdict(_code),
                 reasons=_reasons,
                 next_safe_action=_seal_safe_action,
                 meta=_intercept_meta,
@@ -2874,6 +2991,7 @@ async def arif_judge(
                     "effective_verdict": _envelope["effective_verdict"],
                     "reason_code": _envelope["reason_code"],
                     "next_action": _envelope["next_action"],
+                    "policy": _policy_from_verdict(getattr(out, "verdict", None)),
                 }
             )
             # KX-009: Bind Four Planes & Remediation Contract
