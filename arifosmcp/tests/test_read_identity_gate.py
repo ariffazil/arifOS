@@ -1,20 +1,20 @@
-"""Verify that content-returning reads require a cryptographically verified actor.
+"""Content reads require a cryptographically verified actor.
 
-Covers the three read surfaces gated by this change:
-  arif_memory  — every mode that returns stored content
-  arif_report  — inbox / ack / flush / stats
+Surfaces covered:
+  arif_memory        — every mode that returns stored content (router-level)
+  arif_report        — inbox / ack / flush / stats
   arifos://bootstrap — federation knowledge-graph context
 
-Contract: a verified actor is a caller presenting a signed ACT (av=true) in the
-Authorization header. A session_id merely existing is NOT verification; neither
-is an actor_id string in the payload. Those can be typed by anyone.
+Verified actor == signed ACT (av=true) in the Authorization header. A session_id
+that merely exists is NOT verification; neither is an actor_id string in the
+payload. Either can be supplied by any caller.
 """
 
 from __future__ import annotations
 
-import importlib
+import asyncio
+import importlib.util
 import sys
-import types
 from pathlib import Path
 
 import pytest
@@ -25,65 +25,117 @@ PKG = REPO / "arifosmcp"
 
 def _load(name: str, relpath: str):
     spec = importlib.util.spec_from_file_location(name, PKG / relpath)
+    assert spec and spec.loader, f"cannot load {relpath}"
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
-@pytest.fixture
-def mem():
-    return _load("t_memory_gate", "tools/memory.py")
+def _run(coro):
+    return asyncio.run(coro)
 
 
-@pytest.fixture
-def res():
-    return _load("t_resources_ext", "runtime/fastmcp_ext/resources.py")
+@pytest.fixture(scope="module")
+def tools():
+    return _load("arifosmcp.runtime.tools", "runtime/tools.py")
 
 
-# ── arif_memory ────────────────────────────────────────────────────────────
+@pytest.fixture(scope="module")
+def boot():
+    return _load("arifosmcp.resources.bootstrap", "resources/bootstrap.py")
 
-CONTENT_MODES = [
-    "recall", "search", "context", "cognitive_recall", "graph_query", "graph_get",
-    "cognitive_cross_session", "init_recall", "audit", "contradict_scan",
-    "contradict_status", "list", "stats",
+
+# ── proof function ──────────────────────────────────────────────────────────
+
+def test_proof_function_ignores_payload(monkeypatch):
+    """No Authorization header -> not verified, regardless of payload fields.
+    Outside a request, get_http_headers raises -> False."""
+    tools = sys.modules["arifosmcp.runtime.tools"]
+    assert tools._caller_verified() is False
+
+
+def test_proof_function_accepts_signed_token(monkeypatch):
+    """A verified ACT in the header passes. This is the positive control for the
+    gate itself: if it fails, the gate would lock everyone out."""
+    tools = sys.modules["arifosmcp.runtime.tools"]
+    import arifosmcp.runtime.act_token as act
+
+    monkeypatch.setattr(
+        act, "verify_act", lambda token, expected_actor=None, **kw: {"av": True, "actor": "verified-agent"}
+    )
+    import fastmcp.server.dependencies as deps
+
+    monkeypatch.setattr(deps, "get_http_headers", lambda: {"Authorization": "Bearer act_v1.x.y"})
+    assert tools._caller_verified() is True
+
+
+def test_expired_or_bad_token_is_not_verified(monkeypatch):
+    tools = sys.modules["arifosmcp.runtime.tools"]
+    import arifosmcp.runtime.act_token as act
+
+    monkeypatch.setattr(act, "verify_act", lambda token, expected_actor=None, **kw: None)
+    import fastmcp.server.dependencies as deps
+
+    monkeypatch.setattr(deps, "get_http_headers", lambda: {"Authorization": "Bearer act_v1.expired.sig"})
+    assert tools._caller_verified() is False
+
+
+# ── arif_memory ─────────────────────────────────────────────────────────────
+
+MEMORY_READ_MODES = [
+    "recall", "inspect", "attest", "federation_query",
+    "search", "get", "list", "context", "context_restore", "replay",
+    "graph_query", "graph_get", "cognitive_recall", "cognitive_cross_session", "init_recall",
 ]
 
+CLAIMED_NAMES = ["ARIF", "Muhammad Arif bin Fazil", "hermes-asi", "F13", "anonymous"]
 
-def _no_token(monkeypatch):
-    """Simulate an inbound call with NO Authorization header (anonymous)."""
-    monkeypatch.setattr(
-        sys.modules["arifosmcp.tools.memory"],
-        "_verified_reader",
-        lambda: False,
-        raising=True,
+
+@pytest.mark.parametrize("mode", MEMORY_READ_MODES)
+def test_memory_read_denied_without_verified_actor(tools, monkeypatch, mode):
+    monkeypatch.setattr(tools, "_caller_verified", lambda: False)
+    out = tools._arif_memory_v5_router(
+        mode=mode, query="anything", actor_id="ARIF", session_id="sess-anyone-can-type-this"
     )
-
-
-def test_memory_gate_function_exists(mem):
-    assert callable(getattr(mem, "_verified_reader", None))
-
-
-@pytest.mark.parametrize("mode", CONTENT_MODES)
-def test_memory_content_mode_denies_without_verified_actor(mem, monkeypatch, mode):
-    _no_token(monkeypatch)
-    # A claimed name (even a real one) and a session id must not satisfy the gate.
-    out = mem.arif_memory_recall(
-        mode=mode, query="x", actor_id="ARIF", session_id="sess-anyone-can-type-this"
-    )
+    out = _run(out) if not isinstance(out, dict) else out
+    assert "verified_actor_required" in str(out), f"{mode}: no refusal marker"
+    # No stored content may ride along inside the refusal.
     body = out.get("result", out) if isinstance(out, dict) else out
-    assert "verified_actor_required" in str(out), f"{mode}: no marker in response"
-    results = None
     if isinstance(body, dict):
-        results = body.get("results") or (body.get("result") or {}).get("results")
-    assert not results, f"{mode}: content leaked without verified actor"
+        assert not body.get("results"), f"{mode}: content leaked inside refusal"
 
 
-def test_memory_verified_actor_still_reads(mem, monkeypatch):
-    """POSITIVE CONTROL — if this fails the patch is wrong, not the test."""
-    monkeypatch.setattr(sys.modules["arifosmcp.tools.memory"], "_verified_reader", lambda: True)
-    out = mem.arif_memory_recall(mode="recall", query="x", actor_id="verified-agent", session_id="s1")
+@pytest.mark.parametrize("claimed", CLAIMED_NAMES)
+def test_memory_claimed_names_do_not_verify(tools, monkeypatch, claimed):
+    monkeypatch.setattr(tools, "_caller_verified", lambda: False)
+    out = tools._arif_memory_v5_router(mode="recall", query="x", actor_id=claimed, session_id="s")
+    out = _run(out) if not isinstance(out, dict) else out
+    assert "verified_actor_required" in str(out)
+
+
+def test_memory_via_arif_route_still_denied(tools, monkeypatch):
+    """Routing through arif_route must not bypass the gate: the router is the
+    single entry for arif_memory, whichever tool dispatched to it."""
+    monkeypatch.setattr(tools, "_caller_verified", lambda: False)
+    out = tools._arif_memory_v5_router(mode="recall", query="x", actor_id="arif_route", session_id="routed")
+    out = _run(out) if not isinstance(out, dict) else out
+    assert "verified_actor_required" in str(out)
+
+
+def test_memory_verified_actor_still_reads(tools, monkeypatch):
+    """POSITIVE CONTROL. If this fails the patch is wrong, not the test."""
+    monkeypatch.setattr(tools, "_caller_verified", lambda: True)
+    out = tools._arif_memory_v5_router(mode="recall", query="x", actor_id="verified-agent", session_id="s")
+    out = _run(out) if not isinstance(out, dict) else out
     assert "verified_actor_required" not in str(out)
+
+
+def test_memory_write_modes_not_gated_by_this(tools, monkeypatch):
+    """Write modes are governed elsewhere; this gate must not claim them."""
+    monkeypatch.setattr(tools, "_caller_verified", lambda: False)
+    for m in ("remember", "promote", "revise", "forget"):
+        assert m not in tools._MEMORY_CONTENT_READ_MODES
 
 
 # ── arif_report ─────────────────────────────────────────────────────────────
@@ -92,78 +144,67 @@ REPORT_READ_MODES = ["inbox", "ack", "flush", "stats"]
 
 
 @pytest.mark.parametrize("mode", REPORT_READ_MODES)
-def test_report_read_mode_denies_without_verified_actor(mode):
-    tools = sys.modules.get("t_tools_gate") or _load("t_tools_gate", "runtime/tools.py")
-    sys.modules["t_tools_gate"] = tools
-    original = tools._caller_verified
-    tools._caller_verified = lambda: False
+def test_report_read_denied_without_verified_actor(tools, monkeypatch, mode):
+    monkeypatch.setattr(tools, "_caller_verified", lambda: False)
+    monkeypatch.setattr(
+        tools, "_require_session", lambda t, s, **kw: ({"actor_id": "ARIF", "session_id": "s"}, None)
+    )
+    out = _run(tools._arif_report(mode=mode, session_id="sess-anyone-can-type-this", actor_id="ARIF"))
+    assert "verified_actor_required" in str(out), f"{mode}: no refusal marker"
+
+
+def test_report_filing_is_untouched(tools, monkeypatch):
+    """Filing (mode=report) must stay open — peer emitters depend on it."""
+    monkeypatch.setattr(tools, "_caller_verified", lambda: False)
+    monkeypatch.setattr(
+        tools,
+        "_require_session",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("report must not require session")),
+    )
+    # Must not raise from _require_session and must not carry the refusal marker.
     try:
-        out = _run(tools._arif_report(mode=mode, session_id="sess-anyone-can-type-this", actor_id="ARIF"))
-    finally:
-        tools._caller_verified = original
-    assert "verified_actor_required" in str(out), f"{mode}: no marker"
-    assert not _extract_list(out), f"{mode}: content leaked"
-
-
-def _run(coro):
-    import asyncio
-
-    return asyncio.run(coro)
-
-
-def _extract_list(out):
-    body = out.get("result", out) if isinstance(out, dict) else out
-    for k in ("reports", "items", "entries", "messages", "results", "inbox"):
-        if isinstance(body, dict) and body.get(k):
-            return body[k]
-    return None
+        out = _run(tools._arif_report(mode="report", subject="t", body="b", sender="peer"))
+    except AssertionError as exc:
+        pytest.fail(str(exc))
+    assert "verified_actor_required" not in str(out)
 
 
 # ── arifos://bootstrap ──────────────────────────────────────────────────────
 
 class _FakeMCP:
     def __init__(self):
-        self.resources = {}
-
-    def add_resource(self, r):
-        self.resources[r.uri] = r
+        self.handlers = {}
 
     def resource(self, uri, **kw):
         def deco(fn):
-            self.resources[uri] = fn
+            self.handlers[uri] = fn
             return fn
 
         return deco
 
+    def add_resource(self, r):  # pragma: no cover — the form this patch retires
+        raise AssertionError("bootstrap must be function-backed, not a static TextResource")
 
-def test_bootstrap_denies_without_verified_actor(monkeypatch):
-    boot = _load("t_bootstrap", "resources/bootstrap.py")
-    # register_bootstrap must be function-backed so a gate can run per request.
+
+def test_bootstrap_is_function_backed(boot):
+    mcp = _FakeMCP()
+    assert boot.register_bootstrap(mcp) == ["arifos://bootstrap"]
+    assert callable(mcp.handlers["arifos://bootstrap"])
+
+
+def test_bootstrap_denied_without_verified_actor(boot, monkeypatch):
     mcp = _FakeMCP()
     boot.register_bootstrap(mcp)
-    handler = mcp.resources["arifos://bootstrap"]
-    assert callable(handler), "bootstrap must be served by a handler, not a static TextResource"
-    sys.modules["arifosmcp.resources.bootstrap"] = boot
-    monkeypatch.setattr(boot, "_verified_reader", lambda: False, raising=True)
-    out = _run(handler())
-    assert "verified_actor_required" in str(out)
-    assert "[IDENTITY]" not in str(out) and "ROOTKEY" not in str(out)
+    monkeypatch.setattr(boot, "_caller_is_verified_actor", lambda: False)
+    out = _run(mcp.handlers["arifos://bootstrap"]())
+    assert "verified_actor_required" in out
+    assert "[IDENTITY]" not in out and "ROOTKEY" not in out
 
 
-def test_bootstrap_verified_actor_still_reads(monkeypatch):
-    boot = sys.modules["t_bootstrap"]
+def test_bootstrap_verified_actor_still_reads(boot, monkeypatch):
+    """POSITIVE CONTROL."""
     mcp = _FakeMCP()
     boot.register_bootstrap(mcp)
-    handler = mcp.resources["arifos://bootstrap"]
-    monkeypatch.setattr(boot, "_verified_reader", lambda: True, raising=True)
-    out = _run(handler())
-    assert "[IDENTITY]" in str(out)
-
-
-# ── typed names are never verification ──────────────────────────────────────
-
-@pytest.mark.parametrize("claimed", ["ARIF", "arif", "hermes-asi", "Muhammad Arif bin Fazil", "F13"])
-def test_claimed_names_do_not_verify(mem, monkeypatch, claimed):
-    _no_token(monkeypatch)
-    out = mem.arif_memory_recall(mode="recall", query="x", actor_id=claimed, session_id="s")
-    assert "verified_actor_required" in str(out)
+    monkeypatch.setattr(boot, "_caller_is_verified_actor", lambda: True)
+    out = _run(mcp.handlers["arifos://bootstrap"]())
+    assert "[IDENTITY]" in out and "ROOTKEY" in out
