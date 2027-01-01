@@ -70,15 +70,40 @@ def test_read_modes_refuse_anonymous_caller(mode):
 
 @pytest.mark.parametrize("mode", GATED_MODES)
 def test_read_modes_accept_bound_session(monkeypatch, mode):
+    """A bound session PLUS a verified actor passes the read gate.
+
+    Contract tightened 2027-01-02 (F13): a session that merely exists is no
+    longer sufficient to read peer reports — any caller can create one via
+    arif_init. The read now also requires a cryptographically verified actor
+    (signed ACT, av=true). The positive control therefore presents both.
+    """
     sid = f"sess-{uuid.uuid4().hex[:12]}"
     _seed_session(monkeypatch, sid)
+    monkeypatch.setattr(_tools, "_caller_verified", lambda: True)
     kwargs: dict = {"mode": mode, "session_id": sid}
     if mode == "ack":
         kwargs["report_id"] = "r-probe-nonexistent"  # lane-level miss, NOT an auth hold
     out = asyncio.run(_arif_report(**kwargs))
     reasons = " ".join(str(r) for r in out.get("reasons", []))
     assert "L11 AUTH" not in reasons, f"mode={mode} with a bound session must pass the gate"
+    assert "verified_actor_required" not in reasons
     assert out.get("verdict") != "HOLD", f"mode={mode} with a bound session must not HOLD on auth"
+
+
+@pytest.mark.parametrize("mode", GATED_MODES)
+def test_read_modes_refuse_bound_session_without_verified_actor(monkeypatch, mode):
+    """A bound session alone (no signed token) must NOT read peer reports.
+
+    This is the case the previous version of this file accepted. It was the
+    hole: `{'created_at': ...}` carries no actor_id and no actor_verified.
+    """
+    sid = f"sess-{uuid.uuid4().hex[:12]}"
+    _seed_session(monkeypatch, sid)
+    monkeypatch.setattr(_tools, "_caller_verified", lambda: False)
+    out = asyncio.run(_arif_report(mode=mode, session_id=sid, actor_id="ARIF"))
+    assert out.get("verdict") == "HOLD", f"mode={mode}: a session alone must not read"
+    assert "verified_actor_required" in str(out)
+    assert "results" not in out and "reports" not in out, "no payload rows may leak"
 
 
 def test_read_modes_refuse_expired_session(monkeypatch):
