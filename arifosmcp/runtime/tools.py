@@ -2809,6 +2809,16 @@ def _derive_affordance_verdict(
         if current_verdict == "HOLD":
             return "OBSERVE_ONLY"
 
+    # Rule 4 (2026-12-31): an OBSERVE-class call that is not an approval
+    # surface may never emit the close-class SEAL verdict — even for a
+    # verified actor. SEAL belongs to the 888 judge lane only.
+    if (
+        current_verdict == "SEAL"
+        and is_observe
+        and affordance.get("output_is_approval") is not True
+    ):
+        return "OBSERVE_ONLY"
+
     return current_verdict
 
 
