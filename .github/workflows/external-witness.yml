@@ -68,6 +68,78 @@ jobs:
           EOF
           echo "kernel=godel_active" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout witness registry
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/witness
+          persist-credentials: false
+
+      # ── Lane witness (2026-12-13, FI-008) ──────────────────────────────────────
+      # A registered lane may witness this PR with its own key, so W3 is not
+      # permanently unsatisfiable in this fleet. The signature is verified against
+      # .github/witness/allowed_signers (published lane public keys). Runs BEFORE the
+      # attest step so its outputs exist when attest reads them (2026-12-30 fix). Fail closed:
+      # no allowed_signers file, or no valid signature -> no lane witness.
+      - name: Verify lane-witnessed attestation
+        id: lane_witness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ALLOWED=.github/witness/allowed_signers
+          if [ ! -r "$ALLOWED" ]; then
+            echo "no allowed_signers file -> no lane witness"; exit 0
+          fi
+          PR="${{ github.event.pull_request.number }}"
+          # Which lane authored this PR? From the commit trailers (Co-Authored-By: <lane>).
+          # Unknown author lane -> no lane attestation is accepted (fail closed): otherwise a
+          # lane could witness a PR it authored itself.
+          AUTHOR_LANE=$(gh api "repos/${{ github.repository }}/pulls/$PR/commits" --jq '.[].commit.message' 2>/dev/null \
+            | grep -iE '^(Co-Authored-By|Commit-by):[[:space:]]*(kimi-code/FI-008|claude-code/FI-002|333-AGI|FI-003|antigravity|hermes/555-asi|grok-build/FI-007|irfanclaw|openclaw/FI-017)' \
+            | head -1 | sed -E 's/.*:[[:space:]]*//; s/[^A-Za-z0-9._/-].*$//' || true)
+          if [ -z "$AUTHOR_LANE" ]; then
+            echo "author lane unknown -> lane witness not accepted (fail closed)"; exit 0
+          fi
+          echo "author lane: $AUTHOR_LANE"
+          COMMENTS=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --jq '.[] | select(.body | test("witness_lane")) | .body' 2>/dev/null || true)
+          [ -z "$COMMENTS" ] && { echo "no lane-signed attestation comment"; exit 0; }
+          TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+          printf '%s' "$COMMENTS" > "$TMP/comments.txt"
+          python3 - "$TMP/comments.txt" > "$TMP/att.txt" <<'PYEOF'
+          import json, re, sys
+          body = open(sys.argv[1]).read()
+          best = None
+          for m in re.finditer(r'```json\s*(\{.*?\})\s*```', body, re.S):
+              try: a = json.loads(m.group(1))
+              except Exception: continue
+              if a.get('witness_lane') and a.get('signature'): best = m.group(1)
+          print(best or '')
+          # NOTE: the original bytes are printed on purpose - the signature
+          # covers these exact bytes, not a re-serialised copy.
+          PYEOF
+          ATT=$(cat "$TMP/att.txt")
+          [ -z "$ATT" ] && { echo "no parseable lane attestation"; exit 0; }
+          LANE=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("witness_lane",""))')
+          if [ "$LANE" = "$AUTHOR_LANE" ]; then
+            echo "lane $LANE authored this PR -> self-witness rejected"; exit 0
+          fi
+          SIG=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("signature",""))')
+          python3 - "$TMP/att.txt" > "$TMP/payload.json" <<'CANONEOF'
+          import json, sys
+          obj = json.load(open(sys.argv[1]))
+          obj.pop('signature', None)          # the signature cannot cover itself
+          sys.stdout.write(json.dumps(obj, sort_keys=True, separators=(',', ':')))
+          CANONEOF
+          printf '%s' "$SIG" > "$TMP/sig.asc"
+          if ssh-keygen -Y verify -f "$ALLOWED" -I "$LANE" -n arifos-witness -s "$TMP/sig.asc" < "$TMP/payload.json" >/dev/null 2>&1; then
+            echo "lane attestation from $LANE verified"
+            echo "lane_verified=true" >> "$GITHUB_OUTPUT"
+            echo "lane_attestation=$(python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))))' "$TMP/payload.json")" >> "$GITHUB_OUTPUT"
+          else
+            echo "lane attestation from $LANE did not verify"
+          fi
+
+
       - name: Validate SHA-bound external witness attestation
         env:
           LANE_WITNESS_VERIFIED: ${{ steps.lane_witness.outputs.lane_verified }}
@@ -115,11 +187,47 @@ jobs:
               per_page: 100
             });
 
+            // ── Signature verification (2026-12-30) ──
+            // A human witness signature must verify against an SSH *signing* key the
+            // commenter has registered on GitHub (namespace arifos-witness, canonical
+            // payload = attestation without "signature", sort_keys, no spaces).
+            // The explicit marker "unsigned-github-account-attestation" is accepted but
+            // recorded as ACCOUNT-strength, never as signed. Any other string fails.
+            const UNSIGNED = 'unsigned-github-account-attestation';
+            const { execFileSync } = require('child_process');
+            const fs = require('fs'); const os = require('os'); const path = require('path');
+            function canonical(v) {
+              if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+              if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+              return JSON.stringify(v);
+            }
+            async function verifySignature(att, login) {
+              if (att.signature === UNSIGNED) return 'account';
+              const { data: keys } = await github.request('GET /users/{username}/ssh_signing_keys', { username: login });
+              if (!keys.length) return null;
+              const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'w3-'));
+              fs.writeFileSync(path.join(dir, 'allowed'), keys.map(k => `${login} ${k.key}`).join('\n') + '\n');
+              fs.writeFileSync(path.join(dir, 'sig'), att.signature);
+              const { signature, ...rest } = att;
+              try {
+                execFileSync('ssh-keygen', ['-Y', 'verify', '-f', path.join(dir, 'allowed'), '-I', login,
+                  '-n', 'arifos-witness', '-s', path.join(dir, 'sig')], { input: canonical(rest), stdio: ['pipe', 'ignore', 'ignore'] });
+                return 'key';
+              } catch { return null; }
+            }
+
             const validAttestations = [];
             for (const c of comments.data) {
               const att = parseAttestation(c.body);
               if (!att) continue;
               const errors = validateAttestation(att, headSha, pr.number);
+              if (att.witness && att.witness.id && att.witness.id !== `github:${c.user.login}`)
+                errors.push(`witness.id ${att.witness.id} does not match commenter github:${c.user.login}`);
+              if (errors.length === 0) {
+                const strength = await verifySignature(att, c.user.login);
+                if (!strength) errors.push('signature did not verify against commenter\'s GitHub SSH signing keys');
+                else att._strength = strength;
+              }
               if (errors.length === 0) {
                 validAttestations.push({ user: c.user.login, id: c.id, att });
               }
@@ -158,7 +266,9 @@ jobs:
                 '  • scope: "constitutional" | "execution" | "governance"\n' +
                 '  • issued_at: ISO-8601 timestamp\n' +
                 '  • expires_at: ISO-8601 timestamp (max 72h from issued_at)\n' +
-                '  • signature: Ed25519 or SSH signature\n\n' +
+                '  • signature: SSH signature (ssh-keygen -Y sign -n arifos-witness) over the\n' +
+                '    attestation without "signature" (sorted keys, no spaces), verified against\n' +
+                '    your GitHub SSH signing keys; or the literal "unsigned-github-account-attestation"\n\n' +
                 'Format: wrap the JSON object in a ```json code block.\n' +
                 'Label "external-witness-attested" is advisory only — it does not replace attestation.'
               );
@@ -172,70 +282,9 @@ jobs:
             core.setOutput('witness_user', best.user);
             core.setOutput('witness_verdict', best.att.verdict);
             core.setOutput('witness_scope', best.att.scope);
-
-      # ── Lane witness (2026-12-13, FI-008) ──────────────────────────────────────
-      # A registered lane may witness this PR with its own key, so W3 is not
-      # permanently unsatisfiable in this fleet. The signature is verified against
-      # .github/witness/allowed_signers (published lane public keys). Fail closed:
-      # no allowed_signers file, or no valid signature -> no lane witness.
-      - name: Verify lane-witnessed attestation
-        id: lane_witness
-        if: always()
-        run: |
-          set -euo pipefail
-          ALLOWED=.github/witness/allowed_signers
-          if [ ! -r "$ALLOWED" ]; then
-            echo "no allowed_signers file -> no lane witness"; exit 0
-          fi
-          PR="${{ github.event.pull_request.number }}"
-          LANE=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("witness_lane",""))')
-          # Which lane authored this PR? From the commit trailers (Co-Authored-By: <lane>).
-          # Unknown author lane -> no lane attestation is accepted (fail closed): otherwise a
-          # lane could witness a PR it authored itself.
-          AUTHOR_LANE=$(gh api "repos/${{ github.repository }}/pulls/$PR/commits" --jq '.[].commit.message' 2>/dev/null \"
-            | grep -iE '^(Co-Authored-By|Commit-by):[[:space:]]*(kimi-code/FI-008|claude-code/FI-002|333-AGI|FI-003|antigravity|hermes/555-asi|grok-build/FI-007|irfanclaw|openclaw/FI-017)' \"
-            | head -1 | sed -E 's/.*:[[:space:]]*//; s/[^A-Za-z0-9._/-].*$//')
-          if [ -z "$AUTHOR_LANE" ]; then
-            echo "author lane unknown -> lane witness not accepted (fail closed)"; exit 0
-          fi
-          echo "author lane: $AUTHOR_LANE"
-          if [ "$LANE" = "$AUTHOR_LANE" ]; then
-            echo "lane $LANE authored this PR -> self-witness rejected"; exit 0
-          fi
-          COMMENTS=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --jq '.[] | select(.body | test("witness_lane")) | .body' 2>/dev/null || true)
-          [ -z "$COMMENTS" ] && { echo "no lane-signed attestation comment"; exit 0; }
-          TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-          printf '%s' "$COMMENTS" > "$TMP/comments.txt"
-          python3 - "$TMP/comments.txt" > "$TMP/att.txt" <<'PYEOF'
-          import json, re, sys
-          body = open(sys.argv[1]).read()
-          best = None
-          for m in re.finditer(r'```json\s*(\{.*?\})\s*```', body, re.S):
-              try: a = json.loads(m.group(1))
-              except Exception: continue
-              if a.get('witness_lane') and a.get('signature'): best = a
-          print(m.group(1) if best else '')
-          # NOTE: the original bytes are printed on purpose - the signature
-          # covers these exact bytes, not a re-serialised copy.
-          PYEOF
-          ATT=$(cat "$TMP/att.txt")
-          [ -z "$ATT" ] && { echo "no parseable lane attestation"; exit 0; }
-          SIG=$(printf '%s' "$ATT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("signature",""))')
-          python3 - "$TMP/att.txt" > "$TMP/payload.json" <<'CANONEOF'
-          import json, sys
-          obj = json.load(open(sys.argv[1]))
-          obj.pop('signature', None)          # the signature cannot cover itself
-          sys.stdout.write(json.dumps(obj, sort_keys=True, separators=(',', ':')))
-          CANONEOF
-          printf '%s' "$SIG" > "$TMP/sig.asc"
-          printf '%s' "$SIG" > "$TMP/sig.asc"
-          if ssh-keygen -Y verify -f "$ALLOWED" -I "$LANE" -n arifos-witness -s "$TMP/sig.asc" < "$TMP/payload.json" >/dev/null 2>&1; then
-            echo "lane attestation from $LANE verified"
-            echo "lane_verified=true" >> "$GITHUB_OUTPUT"
-            echo "lane_attestation=$(python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))))' "$TMP/payload.json")" >> "$GITHUB_OUTPUT"
-          else
-            echo "lane attestation from $LANE did not verify"
-          fi
+            core.setOutput('witness_strength', best.att._strength || 'lane-key');
+            if (best.att._strength === 'account')
+              core.warning('Witness attestation is ACCOUNT-strength (unsigned): it rests on the GitHub login only, not a key.');
 
       - name: Audit receipt
         if: success()
@@ -247,6 +296,7 @@ jobs:
           echo "- Witness: @${{ steps.attest.outputs.witness_user }}"
           echo "- Verdict: ${{ steps.attest.outputs.witness_verdict }}"
           echo "- Scope: ${{ steps.attest.outputs.witness_scope }}"
+          echo "- Strength: ${{ steps.attest.outputs.witness_strength }}"
           echo "- Attested: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "W³ witnesses:"
