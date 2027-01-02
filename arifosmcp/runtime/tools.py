@@ -26852,7 +26852,7 @@ def _caller_verified() -> bool:
     try:
         from fastmcp.server.dependencies import get_http_headers
 
-        headers = get_http_headers() or {}
+        headers = get_http_headers(include={"authorization"}) or {}
     except Exception:
         return False
     auth = str(headers.get("authorization") or headers.get("Authorization") or "")
@@ -26908,7 +26908,7 @@ def _caller_actor() -> str:
     try:
         from fastmcp.server.dependencies import get_http_headers
 
-        headers = get_http_headers() or {}
+        headers = get_http_headers(include={"authorization"}) or {}
     except Exception:
         return "anonymous"
     auth = str(headers.get("authorization") or headers.get("Authorization") or "")

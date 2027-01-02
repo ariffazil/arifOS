@@ -55,9 +55,20 @@ def test_proof_function_ignores_payload(monkeypatch):
     assert tools._caller_verified() is False
 
 
+def _make_stripping_headers(token: str):
+    """Mirror FastMCP 4.x get_http_headers: strip 'authorization' unless requested."""
+
+    def _fake(include_all: bool = False, include: set[str] | None = None):
+        inc = {h.lower() for h in (include or ())}
+        if include_all or "authorization" in inc:
+            return {"authorization": f"Bearer {token}"}
+        return {}
+
+    return _fake
+
+
 def test_proof_function_accepts_signed_token(monkeypatch):
-    """A verified ACT in the header passes. This is the positive control for the
-    gate itself: if it fails, the gate would lock everyone out."""
+    """A verified ACT in the header passes even with FastMCP default header stripping."""
     tools = sys.modules["arifosmcp.runtime.tools"]
     import arifosmcp.runtime.act_token as act
 
@@ -66,8 +77,27 @@ def test_proof_function_accepts_signed_token(monkeypatch):
     )
     import fastmcp.server.dependencies as deps
 
-    monkeypatch.setattr(deps, "get_http_headers", lambda: {"Authorization": "Bearer act_v1.x.y"})
+    monkeypatch.setattr(deps, "get_http_headers", _make_stripping_headers("act_v1.x.y"))
     assert tools._caller_verified() is True
+
+
+def test_all_header_readers_request_authorization(monkeypatch, boot):
+    """Regression: FastMCP strips 'authorization' unless include={'authorization'} is passed."""
+    tools = sys.modules["arifosmcp.runtime.tools"]
+    import arifosmcp.runtime.act_token as act
+    import fastmcp.server.dependencies as deps
+
+    monkeypatch.setattr(
+        act, "verify_act", lambda token, expected_actor=None, **kw: {"av": True, "actor": "opencode"}
+    )
+    monkeypatch.setattr(deps, "get_http_headers", _make_stripping_headers("act_v2.real.sig"))
+
+    assert tools._caller_verified() is True
+    assert tools._caller_actor() == "opencode"
+    assert boot._caller_is_verified_actor() is True
+
+    res_mod = _load("arifosmcp.runtime.fastmcp_ext.resources", "runtime/fastmcp_ext/resources.py")
+    assert res_mod._request_claims() == {"av": True, "actor": "opencode"}
 
 
 def test_expired_or_bad_token_is_not_verified(monkeypatch):
@@ -77,7 +107,7 @@ def test_expired_or_bad_token_is_not_verified(monkeypatch):
     monkeypatch.setattr(act, "verify_act", lambda token, expected_actor=None, **kw: None)
     import fastmcp.server.dependencies as deps
 
-    monkeypatch.setattr(deps, "get_http_headers", lambda: {"Authorization": "Bearer act_v1.expired.sig"})
+    monkeypatch.setattr(deps, "get_http_headers", _make_stripping_headers("act_v1.expired.sig"))
     assert tools._caller_verified() is False
 
 
