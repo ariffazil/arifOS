@@ -165,7 +165,7 @@ def generate_llms_txt() -> str:
     lines.append(
         f"> Total MCP: {total_tools} Tools | {len(resources)} Resources | Status: {_status}"
     )
-    lines.append(f"> Port: 8088 | License: AGPL-3.0 | Status: {_status}")
+    lines.append(f"> License: AGPL-3.0 | Status: {_status}")
     try:
         from importlib.metadata import version as _pkg_version
 
@@ -236,14 +236,17 @@ def generate_llms_txt() -> str:
         lines.append(f"- {tier}: {count} tools")
     lines.append("")
 
-    # Canonical tools (full constitutional_map)
-    lines.append(f"### Constitutional Map (full internal table — {len(canonical)} entries)")
+    # Canonical tools (public constitutional_map entries only — omit internal_only)
+    public_canonical = [t for t in canonical if t.get("access") != "internal_only"]
     lines.append(
-        "These are all constitutional_map.CANONICAL_TOOLS entries. Not all are exposed via /tools/list — see the 'Canonical Kernel Tools' section above for the live MCP surface."
+        f"### Constitutional Map (public entries — {len(public_canonical)} of {len(canonical)})"
+    )
+    lines.append(
+        "Public constitutional_map.CANONICAL_TOOLS entries only; internal-only entries are omitted from the public manifest. See 'Canonical Kernel Tools' above for the live MCP surface."
     )
     lines.append("| Tool | Stage | Access | Reversible | Modes |")
     lines.append("|------|-------|--------|------------|-------|")
-    for t in canonical:
+    for t in public_canonical:
         rev = chr(10003) if not t["irreversible"] else chr(10007) + " HOLD"
         modes = ", ".join(t["modes"][:6])
         if len(t["modes"]) > 6:
@@ -375,25 +378,25 @@ def generate_llms_txt() -> str:
     lines.append("")
     lines.append("## Federation Organs - MCP Endpoints")
     lines.append("")
-    lines.append("| Organ | Internal endpoint | Public surface | Role | Tool truth source |")
-    lines.append("|------|-------------------|----------------|------|-------------------|")
+    lines.append("| Organ | Public surface | Role | Tool truth source |")
+    lines.append("|------|----------------|------|-------------------|")
     lines.append(
-        f"| **arifOS** | `127.0.0.1:8088/mcp` | `mcp.arif-fazil.com/mcp` | Governance kernel | Generated registry: {len(_canonical_tool_list())} canonical + {len(_operational_tool_list())} operational |"
+        f"| **arifOS** | `mcp.arif-fazil.com/mcp` | Governance kernel | Generated registry: {len(_canonical_tool_list())} canonical + {len(_operational_tool_list())} operational |"
     )
     lines.append(
-        "| **A-FORGE** | `127.0.0.1:7072/mcp` | canonical gateway via arifOS | Engineering actuator | Live `tools/list` / schema fingerprint |"
+        "| **A-FORGE** | canonical gateway via arifOS | Engineering actuator | Live `tools/list` / schema fingerprint |"
     )
     lines.append(
-        "| **GEOX** | `127.0.0.1:8081/mcp` | `geox.arif-fazil.com/mcp` compatibility | Earth intelligence | Live `tools/list` / schema fingerprint |"
+        "| **GEOX** | `geox.arif-fazil.com/mcp` compatibility | Earth intelligence | Live `tools/list` / schema fingerprint |"
     )
     lines.append(
-        "| **WEALTH** | `127.0.0.1:18082/mcp` | `wealth.arif-fazil.com/mcp` compatibility | Capital intelligence | Live `tools/list` / schema fingerprint |"
+        "| **WEALTH** | `wealth.arif-fazil.com/mcp` compatibility | Capital intelligence | Live `tools/list` / schema fingerprint |"
     )
     lines.append(
-        "| **WELL** | `127.0.0.1:18083/mcp` | `well.arif-fazil.com/mcp` compatibility | Human readiness | Live `tools/list` / schema fingerprint |"
+        "| **WELL** | `well.arif-fazil.com/mcp` compatibility | Human readiness | Live `tools/list` / schema fingerprint |"
     )
     lines.append(
-        "| **AAA** | `127.0.0.1:3001` | `aaa.arif-fazil.com` | A2A/control-plane cockpit | Live A2A card and health |"
+        "| **AAA** | `aaa.arif-fazil.com` | A2A/control-plane cockpit | Live A2A card and health |"
     )
     lines.append("")
     lines.append(
@@ -408,9 +411,9 @@ def generate_llms_txt() -> str:
     lines.append("5. Reversible-first: create a rollback point before big changes (F1 AMANAH)")
     lines.append("")
     lines.append("### Tool Location Rules")
-    lines.append("- arifOS (8088) = governance only (judge, seal, reason, critique, lease, attest)")
+    lines.append("- arifOS = governance only (judge, seal, reason, critique, lease, attest)")
     lines.append(
-        "- A-FORGE MCP (7072) = engineering only (forge_*, filesystem, git, docker, postgres, shell, job)"
+        "- A-FORGE MCP = engineering only (forge_*, filesystem, git, docker, postgres, shell, job)"
     )
     lines.append("- forge_* on arifOS = governed bridge/proxy, never local self-authorization")
     lines.append("- GEOX/WEALTH/WELL = domain evidence organs")
@@ -420,7 +423,7 @@ def generate_llms_txt() -> str:
     lines.append("- canonical_tools + operational_tools == tools_exposed_via_mcp")
     lines.append(f"- Manifest hash: {mhash}")
     lines.append(
-        "- tools.json: intentionally returns 401 — internal tool surface protected by EDGE CLOSE F13 2026-10-03. Served manifest = llms.txt + live /tools/list. Do NOT advertise the fenced URL."
+        "- tools.json: public read-only tool catalog (HTTP 200) at https://mcp.arif-fazil.com/tools.json"
     )
     lines.append("")
     lines.append(f"--- Auto-generated {datetime.datetime.now(datetime.UTC).isoformat()} ---")
