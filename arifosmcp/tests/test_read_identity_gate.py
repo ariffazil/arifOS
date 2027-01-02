@@ -88,7 +88,9 @@ def test_all_header_readers_request_authorization(monkeypatch, boot):
     import fastmcp.server.dependencies as deps
 
     monkeypatch.setattr(
-        act, "verify_act", lambda token, expected_actor=None, **kw: {"av": True, "actor": "opencode"}
+        act,
+        "verify_act",
+        lambda token, expected_actor=None, **kw: {"av": True, "actor": "opencode", "actor_id": "opencode"},
     )
     monkeypatch.setattr(deps, "get_http_headers", _make_stripping_headers("act_v2.real.sig"))
 
@@ -97,7 +99,7 @@ def test_all_header_readers_request_authorization(monkeypatch, boot):
     assert boot._caller_is_verified_actor() is True
 
     res_mod = _load("arifosmcp.runtime.fastmcp_ext.resources", "runtime/fastmcp_ext/resources.py")
-    assert res_mod._request_claims() == {"av": True, "actor": "opencode"}
+    assert res_mod._request_claims() == {"av": True, "actor": "opencode", "actor_id": "opencode"}
 
 
 def test_expired_or_bad_token_is_not_verified(monkeypatch):
