@@ -348,6 +348,21 @@ def trim_for_verbosity(response: Any, verbosity: str | None) -> Any:
             }
             _vc.setdefault("session_id", _rec.get("session_id"))
             _init_out["result"] = _vc
+        elif (
+            str(_rec.get("mode") or "") == "challenge"
+            and not _blocked_compact
+            and _res_in.get("nonce")
+            and _res_in.get("signature_payload")
+        ):
+            # mode=challenge: the nonce IS the answer. Without it the caller cannot
+            # sign and the Ed25519 bind can never complete (meta.next_safe_action
+            # still says "Sign signature_payload"). Carry only the three fields
+            # the ceremony needs; the nonce is single-use and TTL-bound.
+            _init_out["result"] = {
+                k: _res_in.get(k)
+                for k in ("nonce", "expires_in_seconds", "signature_payload")
+                if k in _res_in
+            }
         elif _status_out.upper() in ("HOLD", "ERROR", "VOID"):
             _init_out["result"] = {
                 "status": _status_out,
