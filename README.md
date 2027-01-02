@@ -19,6 +19,32 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 
 ### Intelligence proposes. Authority decides. Reality verifies.
 
+**A permit-to-work system for AI agents.**
+
+An AI agent wants to deploy a change. It has the tools, it understands the task, and
+every check is green. Who gave it permission?
+
+arifOS evaluates a proposed action against thirteen constitutional rules before a
+connected executor may act. A human keeps the final veto.
+
+[See it run](#see-it-run) · [Connect an agent](#the-governed-agent-lifecycle) · [Inspect the evidence](CURRENT_VERIFIED_STATE.md) · [Source](https://github.com/ariffazil/arifOS)
+
+<details>
+<summary><strong>Contents</strong></summary>
+
+- [See it run](#see-it-run) · [In 30 seconds](#in-30-seconds)
+- [Why arifOS exists](#why-arifos-exists)
+- [What arifOS is](#what-arifos-is) · [Where it runs](#where-it-runs)
+- [Who maintains this](#who-maintains-this) · [The human remains sovereign](#the-human-remains-sovereign)
+- [One federation, distinct responsibilities](#one-federation-distinct-responsibilities)
+- [How the federation works](#how-the-federation-works)
+- [The constitution](#the-constitution) · [Constitutional verdicts](#constitutional-verdicts)
+- [For AI agents](#for-ai-agents) · [Agent entry points](#agent-entry-points) · [Agent-to-agent interoperability](#agent-to-agent-interoperability) · [The governed agent lifecycle](#the-governed-agent-lifecycle) · [Quick start](#quick-start)
+- [Reality before claims](#reality-before-claims) · [What is not yet proven](#what-is-not-yet-proven)
+- [Repository guide](#repository-guide) · [Branch policy and contributing](#branch-policy-and-contributing) · [Federation Identity](#-federation-identity)
+
+</details>
+
 **A constitutional governance kernel for human-directed AI agents.**
 
 **Ships** [![PyPI](https://img.shields.io/pypi/v/arifos?style=flat-square)](https://pypi.org/project/arifos/) [![Python](https://img.shields.io/pypi/pyversions/arifos?style=flat-square)](https://pypi.org/project/arifos/) [![Downloads](https://img.shields.io/pypi/dm/arifos?style=flat-square)](https://pypi.org/project/arifos/) [![License](https://img.shields.io/github/license/ariffazil/arifOS?style=flat-square)](LICENSE)
@@ -32,6 +58,38 @@ generated_by: scripts/update_readme_sot.py re-stamps live_commit, source_commit,
 <sub>Each badge is read live from a registry, a CI run or a generated state file. Red and grey badges stay visible on purpose: they show what is failing or not yet measured.</sub>
 
 [Project site](https://arifos.arif-fazil.com) · [Federation contract](FEDERATION_CONTRACT.md) · [Agent instructions](AGENTS.md) · [Verified state](CURRENT_VERIFIED_STATE.md) · [Contributing](CONTRIBUTING.md)
+
+## Start here
+
+| Connect in 60 seconds | Read next |
+|---|---|
+| **Try it.** Point any MCP client at `https://mcp.arif-fazil.com/mcp`. Connecting is not authorization; a governed session begins at `arif_init`. Config: `{"mcpServers":{"arifos":{"url":"https://mcp.arif-fazil.com/mcp"}}}` | **[See it run](#see-it-run)** — one `curl`, no install |
+| **Agent?** Read [AGENTS.md](AGENTS.md), then [FEDERATION_CONTRACT.md](FEDERATION_CONTRACT.md), then [What is not yet proven](#what-is-not-yet-proven). | **[What arifOS is](#what-arifos-is)** · **[The constitution](#the-constitution)** — thirteen floors |
+| **Human?** The one question this answers: *may this action proceed?* Verdicts: SEAL · SABAR · HOLD · VOID. | **[Constitutional verdicts](#constitutional-verdicts)** · **[Where it runs](#where-it-runs)** |
+| **Skeptic?** Start at [What is not yet proven](#what-is-not-yet-proven) and [CURRENT_VERIFIED_STATE.md](CURRENT_VERIFIED_STATE.md). Unmeasured is not pass. | **[Repository guide](#repository-guide)** · **[Federation Identity](#-federation-identity)** |
+
+## See it run
+
+One command, no install, no login:
+
+```bash
+curl -fsS https://mcp.arif-fazil.com/health
+```
+
+On **2027-01-01** that endpoint returned these values *together*:
+
+| Constitutional checks | Service | Execution readiness |
+|---|---|---|
+| `partial` — 12 of 13 floors pass, F6 unmeasured | `green` | `held` |
+
+A component can be healthy inside a system that is still not ready to act — and a
+governed system can withhold authority even when every check reads green. That gap
+between *measured* and *permitted* is the whole point: passing a check and holding
+the right to act are not the same thing.
+
+This shows the distinction is real and live. It does not yet prove that a *specific*
+action was blocked — that needs a decision receipt and an independent executor
+witness, which is not yet published (see [What is not yet proven](#what-is-not-yet-proven)).
 
 ## In 30 seconds
 
@@ -305,12 +363,17 @@ Unmeasured is not pass. Unknown is not false. A claim grows stronger through evi
 
 ## What is not yet proven
 
+<details>
+<summary><strong>Show the measured gaps</strong> — unmeasured is not pass</summary>
+
 Independent reconstruction: no external verifier bound. Actor binding: observed calls unsigned.
 Receipt fidelity: HOLD persisted as ok:true on the invocation-telemetry surface. Sink agreement:
 one event omitted from organ counters. Unmeasured is not pass. Sources:
 [`CURRENT_VERIFIED_STATE.md`](CURRENT_VERIFIED_STATE.md) · [`CLAIM_REGISTRY.yaml`](CLAIM_REGISTRY.yaml).
 
 The existence of governance mechanisms does not show that every execution path is enforced correctly. Live observations carry a date and a scope. An older independent audit is not replaced by a newer self-reported health reading: the generated block at the end of this page keeps both.
+
+</details>
 
 ## Repository guide
 
