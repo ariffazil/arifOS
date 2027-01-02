@@ -6,7 +6,6 @@ but arifOS remains the constitutional authority."
 
 This package provides:
 - opa_bridge.py: OPA HTTP eval client + policy bundle loader
-- cedar_bridge.py: Cedar policy evaluator (Phase 2, stub)
 - rego/: policy bundles (lease, tool, mutation)
 
 Constitutional binding:
@@ -15,7 +14,6 @@ Constitutional binding:
 - F13 SOVEREIGN: arifOS can always override OPA verdicts
 """
 
-from .cedar_bridge import CedarBridge  # Phase 2
 from .opa_bridge import OPABridge, PolicyInput, PolicyVerdict
 
-__all__ = ["OPABridge", "PolicyVerdict", "PolicyInput", "CedarBridge"]
+__all__ = ["OPABridge", "PolicyVerdict", "PolicyInput"]
