@@ -23,7 +23,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger("arifos.reality_anchors")
 
@@ -58,8 +58,61 @@ _ORGAN_SRCS: dict[str, str] = {
 
 _CONSENSUS_CACHE: dict[str, Any] = {"ts": 0.0, "value": None}
 
+# WELL contract: self-report older than 4h is NOT_RECENT, not a health failure.
+# Do not inject biometrics to manufacture freshness.
+_SELF_REPORT_STALE_S = 4 * 3600
 
-def probe_federation_consensus(kernel_substrate: str = "HEALTHY", ttl_s: float = 30.0) -> dict[str, Any]:
+
+def well_consensus_view(wd: dict[str, Any]) -> dict[str, Any]:
+    """Read a WELL /health body. Stale self-report is not a contest.
+
+    WELL F13 ruling W (2026-11-20, server.py health_handler): top-level
+    status = organ health only; substrate freshness lives in freshness_band
+    / human_lanes. So:
+      - organ status DEGRADED/UNHEALTHY/CRITICAL -> genuine disagreement
+        (a real contradiction keeps alarming, even alongside staleness),
+      - self-report older than _SELF_REPORT_STALE_S (4h) -> human_unconfirmed
+        (no disagreement, no biometric nag),
+      - fresh -> aligned, no flags.
+    """
+    w_fresh = str(wd.get("freshness_band") or "").upper()
+    w_stat = str(wd.get("status") or "UNKNOWN").upper()
+    well_state = f"{w_stat}/{w_fresh}" if w_fresh else w_stat
+    lanes = wd.get("human_lanes") or {}
+    sr = (lanes.get("lanes") or {}).get("self_report") or {}
+    age = sr.get("age_seconds")
+    sr_band = str(sr.get("freshness_band") or "").upper()
+    organ_bad = w_stat in {"DEGRADED", "UNHEALTHY", "CRITICAL"}
+    # Top-level EXPIRED = state.json self-report older than WELL_STALE_AFTER_S
+    # (14400s = 4h) or an age WELL could not witness (fail-closed EXPIRED).
+    # Either way the human side is unconfirmed, not contradicted.
+    stale_self = (
+        w_fresh == "EXPIRED"
+        or sr_band in {"EXPIRED", "NOT_RECENT"}
+        or (
+            isinstance(age, (int, float))
+            and not isinstance(age, bool)
+            and age > _SELF_REPORT_STALE_S
+        )
+    )
+    if organ_bad:
+        return {
+            "well_state": well_state,
+            "disagreement": f"WELL={well_state}",
+            "human_unconfirmed": False,
+        }
+    if stale_self:
+        return {
+            "well_state": well_state,
+            "disagreement": None,
+            "human_unconfirmed": True,
+        }
+    return {"well_state": well_state, "disagreement": None, "human_unconfirmed": False}
+
+
+def probe_federation_consensus(
+    kernel_substrate: str = "HEALTHY", ttl_s: float = 30.0
+) -> dict[str, Any]:
     """Cross-organ consensus check (F2/RSI 2026-12-06): returns CONTESTED when
     FRAME drift or WELL readiness disagrees with kernel substrate health."""
     now_t = time.time()
@@ -70,11 +123,14 @@ def probe_federation_consensus(kernel_substrate: str = "HEALTHY", ttl_s: float =
     frame_state = "UNKNOWN"
     well_state = "UNKNOWN"
     disagreements: list[str] = []
+    human_unconfirmed = False
 
     try:
         with urllib.request.urlopen("http://127.0.0.1:18085/frame/drift", timeout=2.0) as r:
             fd = json.loads(r.read().decode("utf-8", errors="replace"))
-            frame_state = str(fd.get("overall_verdict") or fd.get("drift_status") or "UNKNOWN").upper()
+            frame_state = str(
+                fd.get("overall_verdict") or fd.get("drift_status") or "UNKNOWN"
+            ).upper()
             _n_drifts = int(fd.get("total_drifts") or 0)
             if frame_state in ("DEGRADING", "DEGRADED", "DRIFTING", "CRITICAL"):
                 disagreements.append(
@@ -86,16 +142,20 @@ def probe_federation_consensus(kernel_substrate: str = "HEALTHY", ttl_s: float =
     try:
         with urllib.request.urlopen("http://127.0.0.1:18083/health", timeout=1.5) as r:
             wd = json.loads(r.read().decode("utf-8", errors="replace"))
-            w_fresh = str(wd.get("freshness_band") or "").upper()
-            w_stat = str(wd.get("status") or "UNKNOWN").upper()
-            well_state = f"{w_stat}/{w_fresh}" if w_fresh else w_stat
-            if w_fresh == "EXPIRED" or w_stat in ("DEGRADED", "UNHEALTHY"):
-                disagreements.append(f"WELL={well_state} vs kernel_substrate={kernel_substrate}")
+            view = well_consensus_view(wd)
+            well_state = view["well_state"]
+            human_unconfirmed = bool(view["human_unconfirmed"])
+            if view["disagreement"]:
+                disagreements.append(
+                    f"{view['disagreement']} vs kernel_substrate={kernel_substrate}"
+                )
     except Exception:
-        pass
+        human_unconfirmed = False
 
     ks = str(kernel_substrate or "UNKNOWN").upper()
-    if disagreements and ks == "HEALTHY":
+    if human_unconfirmed and not disagreements and ks == "HEALTHY":
+        state = "ALIGNED (human unconfirmed)"
+    elif disagreements and ks == "HEALTHY":
         state = "CONTESTED"
     elif frame_state == "UNKNOWN" and well_state == "UNKNOWN":
         state = "UNKNOWN"
