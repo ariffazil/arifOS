@@ -27,6 +27,12 @@ source /root/arifOS/scripts/immutability_cycle.sh
 immutability_unlock "$BACKUP_DIR"
 
 tar -czf "$TARFILE" \
+  --exclude='/root/.local/share/arifos/carry_forward_backups' \
+  --exclude='/root/.local/share/arifos/carry_forward_archive' \
+  --exclude='/root/.local/share/arifos/quarantine' \
+  --exclude='/root/.local/share/arifos/backups' \
+  --exclude='*.bak' \
+  --exclude='*.bak-*' \
   /root/arifOS/arifosmcp/core/apex_collapse_trigger.py \
   /root/arifOS/GENESIS/ \
   /root/AAA/agents/ \
