@@ -1,0 +1,55 @@
+# Official MCP conformance suite against the LIVE arifOS endpoint.
+# Uses an expected-failures baseline: fails only on NEW regressions.
+# Not run on pull_request — it tests what is deployed, not the PR's code.
+
+name: 🔌 MCP Conformance (live, official suite)
+
+on:
+  schedule:
+    - cron: "17 1 * * *"   # 09:17 MYT daily
+  push:
+    branches: [main]
+    paths:
+      - '.github/conformance/baseline.yml'
+      - '.github/workflows/06b-mcp-conformance-live.yml'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "MCP endpoint"
+        default: "https://mcp.arif-fazil.com/mcp"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-conformance-live
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    name: Official suite vs live endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MCP_URL: ${{ inputs.url || 'https://mcp.arif-fazil.com/mcp' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Run conformance (spec 2026-07-28, active suite)
+        run: |
+          npx -y @modelcontextprotocol/conformance@0.2.0 server \
+            --url "$MCP_URL" \
+            --expected-failures .github/conformance/baseline.yml \
+            -o conformance-results
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mcp-conformance-results
+          path: conformance-results/
+          retention-days: 30
