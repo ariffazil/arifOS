@@ -11,6 +11,7 @@ ledgers can be re-linked to a human through side channels:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -87,8 +88,16 @@ class TestCrossLedgerJoinability(unittest.TestCase):
             self.assertNotIn("human_id", row)
 
     def test_cannot_bound_paths_documented(self) -> None:
-        spec = Path("/root/AAA/forge_work/specs/f6-maruah-spec-v0-draft.md")
-        if not spec.exists():
+
+        # ZEN-REALITY-CLOSURE-20261220: on a runner whose /root is 0700, Path.exists() raises
+        # PermissionError before the skip below can fire. Treat any OSError as not present.
+        spec = Path(os.environ.get("ARIFOS_F6_SPEC_PATH", "/root/AAA/forge_work/specs/f6-maruah-spec-v0-draft.md"))
+        try:
+            present = spec.exists()
+        except OSError as exc:
+            self.skipTest("spec not readable in this environment (" + type(exc).__name__ + ")")
+            return
+        if not present:
             self.skipTest("spec not present in this environment")
             return
         text = spec.read_text()
