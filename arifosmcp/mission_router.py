@@ -52,6 +52,10 @@ class OrganStage:
     stage: int  # execution order
     tools_hint: list[str] = field(default_factory=list)  # suggested tools (router selects)
     can_parallel: bool = False  # can run concurrently with previous stage
+    # Declared hand-off: arg name on this stage's tool -> "ORGAN.tool.field" it must
+    # be fed from. arif_route returns a plan only (it does not run stages), so the
+    # caller carries these values; the plan states the contract.
+    inputs_from: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -524,6 +528,7 @@ def plan_to_dict(plan: MissionPlan) -> dict[str, Any]:
                 "capability": s.capability,
                 "tools_hint": s.tools_hint,  # engine-room only; not for human display
                 "can_parallel": s.can_parallel,
+                **({"inputs_from": dict(s.inputs_from)} if s.inputs_from else {}),
             }
             for s in plan.organ_pipeline
         ],
@@ -644,8 +649,22 @@ def classify_mission(intent: str) -> MissionPlan:
             human_label="Interpret — General / Human inquiry deliberation",
             organ_pipeline=[
                 OrganStage("arifOS", "observe", 1, tools_hint=["arif_observe"], can_parallel=False),
-                OrganStage("HERMES", "sense", 2, tools_hint=["hermes_qualia_boundary"], can_parallel=True),
-                OrganStage("arifOS", "synthesize", 3, tools_hint=["arif_think"], can_parallel=False),
+                # Human-modeling scope first (plan mcp-human-modeling-distill-v0.1):
+                # WELL decides principal / evidence / interior scope; HERMES may
+                # only narrow it, so HERMES must wait for it (never parallel).
+                OrganStage("WELL", "scope", 2, tools_hint=["well_guard_dignity"], can_parallel=False),
+                OrganStage(
+                    "HERMES",
+                    "sense",
+                    3,
+                    tools_hint=["hermes_qualia_boundary"],
+                    can_parallel=False,
+                    inputs_from={
+                        "well_scope": "WELL.well_guard_dignity.human_modeling_scope",
+                        "source_language_terms": "WELL.human_modeling_scope.source_language_terms",
+                    },
+                ),
+                OrganStage("arifOS", "synthesize", 4, tools_hint=["arif_think"], can_parallel=False),
             ],
             output_format=MISSION_TEMPLATES[best_mission]["output"],
             autonomy=("888_HOLD" if escalation else "ASK"),
