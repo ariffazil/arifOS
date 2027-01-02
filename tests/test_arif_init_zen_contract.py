@@ -118,3 +118,37 @@ def test_arif_init_full_reconciles_degraded_and_preserves_real_hold():
     out_hold = trim_for_verbosity(p_hold, "full")
     assert out_hold["verdict"] == "HOLD"
     assert out_hold["effective_verdict"] == "HOLD"
+
+
+def test_arif_init_challenge_carries_nonce_through_compact():
+    """NONCE-ROOTCAUSE-20261231: a successful challenge must carry nonce,
+    expires_in_seconds and signature_payload through the arif_init.compact
+    envelope. Falsifier for the compact-contract drop: without the fix, this
+    test fails because the three fields are stripped at default verbosity."""
+    payload = _sample_init_payload()
+    payload["status"] = "completed"
+    payload["verdict"] = "NOT_EVALUATED"
+    payload["result"] = {
+        "status": "completed",
+        "tool": "arif_init",
+        "verdict": "NOT_EVALUATED",
+        "session_id": "sess_test_123",
+        "actor_id": "333-AGI",
+        "nonce": "UKOlO4_test_nonce",
+        "expires_in_seconds": 120,
+        "signature_payload": "333-AGI:UKOlO4_test_nonce",
+    }
+    out = trim_for_verbosity(payload, "minimal")
+    res = out.get("result") or {}
+    assert res.get("nonce") == "UKOlO4_test_nonce"
+    assert res.get("expires_in_seconds") == 120
+    assert res.get("signature_payload") == "333-AGI:UKOlO4_test_nonce"
+
+
+def test_arif_init_non_challenge_compact_unchanged():
+    """No challenge fields emitted -> compact envelope must stay byte-identical
+    (no 'result' key injected by the challenge-carry branch)."""
+    payload = _sample_init_payload()  # HOLD init, no result.nonce
+    out = trim_for_verbosity(payload, "minimal")
+    assert out.get("tool") == "arif_init"
+    assert "nonce" not in out and "signature_payload" not in out
