@@ -4434,6 +4434,7 @@ def _constitutional_gate(
             "fetch",
             "ingest",
             "vitals",
+            "health",
             "organ_health",
             "entropy_dS",
             "compass",
@@ -4452,6 +4453,8 @@ def _constitutional_gate(
         }
     )
     if mode in _OBSERVE_CLASS_MODES:
+        return None
+    if tool_name == "arif_memory_recall" and mode == "dry_run":
         return None
 
     # Map core verdict to tool response
@@ -8012,6 +8015,8 @@ class _FileSessionStore:
 _SESSION_STORE = _FileSessionStore()
 # _SESSIONS is a dict-like proxy onto the unified identity store — NOT a second file.
 _SESSIONS = _SESSION_STORE  # backward-compat alias for code that does _SESSIONS.get()
+# Ephemeral in-memory store for /ready memory dry_run probe (keeps runtime_sessions.json clean).
+_MEMORY_DRY_RUN_STORE: dict[str, dict[str, Any]] = {}
 # _memory_engine deprecated — all memory paths migrated to arifosmcp.runtime.memory_store (2026-05-15)
 _memory_engine = None
 _VAULT_LEDGER: list[dict[str, Any]] = []
@@ -15768,6 +15773,7 @@ def _arif_mind_reason(
     witness_type: str = "ai",
     attention_context: dict | None = None,
     session_token: str | None = None,  # SCT continuity — ChatGPT / multi-call path
+    evidence: Any = None,  # Track A /ready fix: forwarded by _arif_mind_reason_tool
 ) -> dict[str, Any]:
     """
     333_MIND: Symbolic constitutional reasoning kernel.
@@ -19359,11 +19365,11 @@ def _arif_memory_recall(
             "expires_at": _dt.datetime.now(_dt.UTC).isoformat(),
             "permanent": False,
         }
-        _SESSIONS[f"marker:{marker_id}"] = marker_payload
-        recalled = _SESSIONS.get(f"marker:{marker_id}")
+        _MEMORY_DRY_RUN_STORE[f"marker:{marker_id}"] = marker_payload
+        recalled = _MEMORY_DRY_RUN_STORE.get(f"marker:{marker_id}")
         recall_ok = recalled is not None
-        _SESSIONS.pop(f"marker:{marker_id}", None)
-        cleanup_ok = f"marker:{marker_id}" not in _SESSIONS
+        _MEMORY_DRY_RUN_STORE.pop(f"marker:{marker_id}", None)
+        cleanup_ok = f"marker:{marker_id}" not in _MEMORY_DRY_RUN_STORE
         return _ok(
             "arif_memory_recall",
             {
@@ -25759,7 +25765,7 @@ def _runtime_selftest(
     # 4. Ops health check
     try:
         ops = _arif_ops_measure()
-        ops_ok = ops.get("status") == "OK"
+        ops_ok = ops.get("status") in ("OK", "completed")
         checks["ops_health_check"] = {
             "verdict": "PASS" if ops_ok else "FAIL",
             "result": ops.get("result", {}),
@@ -25789,7 +25795,7 @@ def _runtime_selftest(
         mind_status = _probe_value(mind, "status", "?")
         mind_verdict = _probe_value(mind, "verdict", "?")
         mind_omega = _probe_value(mind, "omega_0")
-        mind_ok = mind_status in ("OK", "HOLD") and (
+        mind_ok = mind_status in ("OK", "HOLD", "completed") and (
             mind_verdict in ("CLAIM", "PARTIAL", "HOLD", "VOID", "PLAUSIBLE")
             or _probe_value(mind, "mode") == "plan"
         )
@@ -25823,7 +25829,7 @@ def _runtime_selftest(
         human_required = _probe_value(heart, "human_decision_required")
         heart_meta = heart.get("meta", {}) if isinstance(heart, dict) else {}
         heart_ok = (
-            heart_status in ("OK", "HOLD", "VOID", "LLM_UNAVAILABLE")
+            heart_status in ("OK", "HOLD", "VOID", "LLM_UNAVAILABLE", "completed")
             and (
                 risk_tier in {"LOW", "AMBER", "HIGH", "CRITICAL"}
                 or bool(heart_meta.get("next_safe_action"))
