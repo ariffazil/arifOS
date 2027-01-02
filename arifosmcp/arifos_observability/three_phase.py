@@ -67,7 +67,7 @@ class FlowReceiptProxy:
     def __init__(
         self,
         endpoint: Optional[str] = None,
-        actor_id: str = "kimi-code/FI-008",
+        actor_id: str = "kimi-code",
         timeout_s: float = DEFAULT_TIMEOUT_S,
     ) -> None:
         self.endpoint = endpoint or self.DEFAULT_ENDPOINT
@@ -310,7 +310,7 @@ class AAAFlowEngine:
 
     def __init__(
         self,
-        actor_id: str = "kimi-code/FI-008",
+        actor_id: str = "kimi-code",
         arifflow_endpoint: Optional[str] = None,
     ) -> None:
         self.receipts = FlowReceiptProxy(

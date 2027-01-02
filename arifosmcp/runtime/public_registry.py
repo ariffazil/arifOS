@@ -297,7 +297,7 @@ _COMMON_PARAM_DOCS: dict[str, str] = {
         "is yours; without it the kernel treats you as unauthenticated."
     ),
     "actor_id": (
-        "Your agent identity, e.g. 'kimi-code/FI-008' or 'claude/sonnet'. Recorded "
+        "Your agent identity, e.g. 'kimi-code' or 'claude/sonnet'. Recorded "
         "in the audit log so this action is attributed to you."
     ),
     # _envelope REMOVED from advertised surface 2026-10-15 (input-contract
@@ -635,7 +635,7 @@ _PARAM_DOCS: dict[str, dict[str, str]] = {
             "include pointers to evidence (paths, URLs, receipt ids), not bare "
             "assertions."
         ),
-        "sender": ("Filing agent identity, e.g. 'kimi-code/FI-008'. Defaults to actor_id."),
+        "sender": ("Filing agent identity, e.g. 'kimi-code'. Defaults to actor_id."),
         "platform": ("Originating surface tag, e.g. 'mcp' (default), 'telegram'."),
         "thread_id": (
             "Thread to file into, read, or ack — groups related reports so a "
@@ -1218,7 +1218,7 @@ def _spec_for_name(name: str) -> Any:
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
                     "description": (
-                        "Your agent identity, e.g. 'kimi-code/FI-008' — recorded in the audit log."
+                        "Your agent identity, e.g. 'kimi-code' — recorded in the audit log."
                     ),
                 },
                 "constitutional_chain_id": {
@@ -1368,7 +1368,7 @@ def _spec_for_name(name: str) -> Any:
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
                     "description": (
-                        "Your agent identity, e.g. 'kimi-code/FI-008' — recorded in the audit log."
+                        "Your agent identity, e.g. 'kimi-code' — recorded in the audit log."
                     ),
                 },
                 "lease_id": {

@@ -30,6 +30,21 @@ from arifosmcp.schemas.enforcement_envelope import (
 
 DITEMPA_MOTTO = "DITEMPA, BUKAN DIBERI"
 
+# The FI codes are retired; agents use their plain names. Old callers may still
+# send a code, so this one table maps it to the agent's own card. It must agree
+# with AGENT_REGISTRY in arifosmcp/boot/capability_surface.py.
+RETIRED_FI_CODES: dict[str, str] = {
+    "fi-001": "opencode",
+    "fi-002": "claude-code",
+    "fi-003": "qwen-code",
+    "fi-005": "codex",
+    "fi-006": "copilot",
+    "fi-007": "grok-build",
+    "fi-008": "kimi-code",
+    "fi-009": "antigravity",
+    "fi-011": "continue-cli",
+}
+
 # State emoji — load-bearing cognitive signal, not decoration.
 # Humans read state faster through symbols; agents read state through structured fields.
 _STATE_EMOJI: dict[str, str] = {
@@ -3441,18 +3456,8 @@ def arif_init(
 
             _ac_actor = _canonical_actor_id or actor_id
             _actor_candidates = [_ac_actor, _ac_actor.lower(), _ac_actor.upper()]
-            _fi_alias_map = {
-                "fi-001": "claude-code",
-                "fi-002": "opencode",
-                "fi-003": "qwen-code",
-                "fi-004": "codex",
-                "fi-005": "openclaw",
-                "fi-006": "antigravity",
-                "fi-007": "grok-build",
-                "fi-008": "kimi-code",
-            }
-            if _ac_actor.lower() in _fi_alias_map:
-                _actor_candidates.append(_fi_alias_map[_ac_actor.lower()])
+            if _ac_actor.lower() in RETIRED_FI_CODES:
+                _actor_candidates.append(RETIRED_FI_CODES[_ac_actor.lower()])
 
             _card_found = None
             _card_path_found = None
