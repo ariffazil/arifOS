@@ -85,7 +85,7 @@ def test_expired_or_bad_token_is_not_verified(monkeypatch):
 
 MEMORY_READ_MODES = [
     "recall", "inspect", "attest", "federation_query",
-    "search", "get", "list", "context", "context_restore", "replay",
+    "search", "repo_search", "get", "list", "context", "context_restore", "replay",
     "graph_query", "graph_get", "cognitive_recall", "cognitive_cross_session", "init_recall",
 ]
 

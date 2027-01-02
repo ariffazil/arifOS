@@ -46,7 +46,10 @@ def _sample_init_payload() -> dict:
 
 
 def test_arif_init_minimal_single_truth_fields():
-    out = trim_for_verbosity(_sample_init_payload(), "minimal")
+    # Normal non-refusal init reconciles to NOT_EVALUATED.
+    p = _sample_init_payload()
+    p["status"] = "completed"
+    out = trim_for_verbosity(p, "minimal")
     # Single actor_id, never openclaw-anon split
     assert out["actor_id"] == "anonymous"
     if isinstance(out.get("meta"), dict) and "actor_id" in out["meta"]:
@@ -73,9 +76,15 @@ def test_arif_init_minimal_single_truth_fields():
     ):
         assert internal not in out, f"Internal field leaked at default verbosity: {internal}"
 
+    # ZEN 2026-12-30: a HOLD refusal is a decision and must NOT be laundered to NOT_EVALUATED.
+    out_hold = trim_for_verbosity(_sample_init_payload(), "minimal")
+    assert out_hold["verdict"] == "HOLD"
+
 
 def test_arif_init_full_preserves_internals_but_reconciles_identity():
-    out = trim_for_verbosity(_sample_init_payload(), "full")
+    p = _sample_init_payload()
+    p["status"] = "completed"
+    out = trim_for_verbosity(p, "full")
     assert "verdicts" in out
     assert "live_kernel_envelope" in out
     assert out["actor_id"] == "anonymous"
@@ -86,11 +95,20 @@ def test_arif_init_full_preserves_internals_but_reconciles_identity():
 
 def test_arif_init_full_reconciles_degraded_and_preserves_real_hold():
     p = _sample_init_payload()
+    p["status"] = "completed"
     p["verdict"] = "DEGRADED"
     p["effective_verdict"] = "HOLD"
     out = trim_for_verbosity(p, "full")
     assert out["verdict"] == "NOT_EVALUATED"
     assert out["effective_verdict"] == "NOT_EVALUATED"
+
+    # ZEN 2026-12-30: status=HOLD preserves DEGRADED/HOLD refusal instead of laundering to NOT_EVALUATED.
+    p_refusal = _sample_init_payload()
+    p_refusal["verdict"] = "DEGRADED"
+    p_refusal["effective_verdict"] = "HOLD"
+    out_refusal = trim_for_verbosity(p_refusal, "full")
+    assert out_refusal["verdict"] == "DEGRADED"
+    assert out_refusal["effective_verdict"] == "HOLD"
 
     # Genuine HOLD on an evaluated action must NOT be softened to NOT_EVALUATED
     p_hold = _sample_init_payload()

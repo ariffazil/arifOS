@@ -26882,6 +26882,7 @@ _MEMORY_CONTENT_READ_MODES: frozenset[str] = frozenset(
         "federation_query",
         # legacy function — direct reads
         "search",
+        "repo_search",
         "get",
         "list",
         "context",
