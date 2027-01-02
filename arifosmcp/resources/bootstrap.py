@@ -257,29 +257,12 @@ _BOOTSTRAP_REQUIRED = (
 def _caller_is_verified_actor() -> bool:
     """True only when the caller presents a cryptographically verified ACT.
 
-    Same proof class as runtime.fastmcp_ext.resources._caller_is_verified_actor
-    and runtime.tools._caller_verified: signed token, av=true. No payload or
-    session field participates.
+    Delegates to runtime.tools._caller_verified so all read gates share a
+    single proof implementation (signed token, av=true).
     """
-    try:
-        from fastmcp.server.dependencies import get_http_headers
+    from arifosmcp.runtime.tools import _caller_verified
 
-        headers = get_http_headers() or {}
-    except Exception:
-        return False
-    auth = headers.get("authorization") or headers.get("Authorization") or ""
-    if not str(auth).lower().startswith("bearer "):
-        return False
-    token = str(auth).split(" ", 1)[1].strip()
-    if not token:
-        return False
-    try:
-        from arifosmcp.runtime.act_token import verify_act
-
-        claims = verify_act(token, expected_actor=None)
-    except Exception:
-        return False
-    return bool(isinstance(claims, dict) and claims.get("av") is True)
+    return _caller_verified()
 
 
 def register_bootstrap(mcp: FastMCP) -> list[str]:

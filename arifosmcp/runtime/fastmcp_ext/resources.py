@@ -28,7 +28,7 @@ def _request_claims() -> dict[str, Any] | None:
     try:
         from fastmcp.server.dependencies import get_http_headers
 
-        headers = get_http_headers() or {}
+        headers = get_http_headers(include={"authorization"}) or {}
     except Exception:
         return None
     auth = headers.get("authorization") or headers.get("Authorization") or ""
